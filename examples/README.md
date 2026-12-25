@@ -10,9 +10,10 @@
 | `data/zh_template.csv` | 中文模板数据，480行，32列，中文真实政策段落加围绕文本生成的半合成因果字段 |
 | `data/en_template.csv` | 英文模板数据，480行，33列，在中文字段基础上增加`source_blog` |
 | `build_template_datasets.py` | 重新生成两套模板数据的脚本 |
-| `run_template_demo.py` | 在模板数据上运行全部主题模型、因果角色、外置主题模型适配与全部因果估计器的演示脚本 |
+| `run_template_demo.py` | 在模板数据上运行全部主题模型、因果角色、外置主题模型适配、全部因果估计器与可视化面板的演示脚本 |
 | `output/zh_demo_report.json` | 最近一次中文默认演示的机器可读报告 |
 | `output/en_demo_report.json` | 最近一次英文默认演示的机器可读报告 |
+| `output/figures/` | 最近一次中英文演示生成的主题模型、K寻优、交叉验证与因果效应图件 |
 
 ## 数据来源与真实性边界
 
@@ -67,6 +68,8 @@ python examples\run_template_demo.py --lang en --topic-rows 96 --json-out exampl
 python examples\run_template_demo.py --lang zh --topic-rows 72 --max-vocab 400 --quick
 ```
 
+默认把图件写入 `examples/output/figures/`，文件名以 `zh_` 或 `en_` 开头；无需绘图时追加 `--no-viz`，需要单独目录时传 `--viz-dir`。中英文各生成15项可视化检查：主题词条形图、主题相似度、主题健康度、一致性前沿、分组流行率热力图、时间演化、主题相关、CLR-PCA文档地图与交互HTML、Dashboard交互HTML、带留出困惑度的K寻优曲线与CSV、LDA交叉验证图、SupervisedLDA交叉验证图、STM效应森林图、STM内容协变量视图与TopicsOverTime时间演化。中文图件自动启用系统已安装的中文字体。
+
 重新生成模板数据需要指定中文真实语料目录；英文默认读取本目录`poliblog.csv`：
 
 ```powershell
@@ -85,8 +88,9 @@ Python 3.12环境使用默认参数`--topic-rows 96 --max-vocab 500`时，中文
 | 因果层 | 9 | 0 | 约0.01秒 | 约0.01秒 |
 | 因果估计器 | 36 | 0 | 小于1秒 | 小于1秒 |
 | 外置主题模型 | 1 | 0 | 小于0.01秒 | 小于0.01秒 |
+| 可视化 | 15 | 0 | 约3.9秒 | 约4.9秒 |
 
-总耗时主要由`STS`的迭代采样贡献，其余主题模型通常在0.2秒内完成。每次运行的耗时、主题词、因果层结果摘要与失败堆栈都写入`--json-out`指定文件，便于回归比较。
+中文默认演示总耗时约39.5秒，英文约25.9秒。总耗时主要由`STS`的迭代采样贡献，其余主题模型通常在0.2秒内完成。每次运行的耗时、主题词、因果层结果摘要与失败堆栈都写入`--json-out`指定文件，便于回归比较。
 
 ## 调试中发现并修复的问题
 
@@ -96,3 +100,6 @@ Python 3.12环境使用默认参数`--topic-rows 96 --max-vocab 500`时，中文
 - BERTopic适配器在丢弃离群文档时未同步裁剪`theta_draws`，现按保留掩码同步裁剪并校验形状。
 - `causal.blind_topics`原先只识别四个内置无处理模型，外置模型会被断言为使用了处理或结局；现允许外置包装显式声明`treatment_blind=True`，未声明时给出针对性错误提示。
 - 模板数据生成初版把`event_time`写成相对期，而`empirical.event_study`要求首次处理期，现已统一修正并重新生成两套CSV。
+- `viz.document_map`包装函数曾把`method`传给不接受该参数的`DocumentMap`，现已恢复`method`与`projection`参数，支持高维嵌入PCA、可选UMAP与t-SNE投影以及外部投影回调。
+- 中文图件原先使用DejaVu Sans导致主题词显示为方框，`viz.base`现按平台已安装字体优先选择微软雅黑、黑体、苹方或Noto CJK作为回退。
+- 交叉验证与K寻优首次接入演示时，`best_k`默认按留出困惑度取最大值并在扫描边界重复告警，演示改为报告`frontier`选择并保留底层告警供调用者使用。

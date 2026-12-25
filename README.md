@@ -395,7 +395,7 @@ python examples/run_template_demo.py --lang zh --topic-rows 96 --json-out exampl
 python examples/run_template_demo.py --lang en --topic-rows 96 --json-out examples/output/en_demo_report.json
 ```
 
-当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36，外置 NMF 主题模型接入通过；中文耗时约 34.7 秒，英文约 20.0 秒，主要耗时来自 STS。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要与外置适配结果。示例脚本只依赖 tbci 与 NumPy，外置 NMF 适配演示不导入 sklearn。
+当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 15/15，外置 NMF 主题模型接入通过；中文总耗时约 39.5 秒，英文约 25.9 秒，主要耗时来自 STS，可视化阶段约 4 秒。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果与各图件路径。主题模型、因果层、因果估计与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值检查，或加 `--viz-dir` 指定图件输出目录。
 
 ### 等价性验证与边界
 
@@ -427,7 +427,45 @@ frame = viz.topic_health(m).to_frame()
 print(frame[["topic", "flag"]])
 ```
 
-可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。删除的 `SearchK`、`plot_cv`、`CrossValidationPlot` 不属于公开接口。
+可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图与 `Dashboard` 组合报告。
+
+### K寻优与交叉验证
+
+```python
+import numpy as np
+import tbci
+import tbci.select as select
+import tbci.validation as validation
+import tbci.viz as viz
+
+docs = [["cat", "dog"], ["star", "moon"], ["cat", "pet"], ["planet", "star"]] * 8
+rows = select.search_k(docs, [2, 3], model="lda", held_out=docs[:8],
+                       iters=30, coherence_n=6)
+fig_k = viz.search_k(rows).to_png("search_k.png")
+
+cv = validation.cross_validate(
+    lambda seed_fold: tbci.LDA(2, seed=seed_fold),
+    docs, folds=3, seed=13, fit_kwargs={"iters": 30},
+    coherence_type="u_mass", topn=6,
+)
+fig_cv = viz.plot_cv(cv).to_png("crossval.png")
+```
+
+- `tbci.select.search_k` 内置 `lda` 与 `stm`，其他模型通过 `fit=(k, seed)` 接入；输出逐K的一致性、排他性、残差离散度与可选留出困惑度，`SearchKResult.best_k` 会按指标方向选择，并在最大值落在扫描边界时明确警告。
+- `quality_frontier(model)` 返回逐主题一致性、排他性与平均流行率，是 `viz.coherence_frontier` 的数值入口。
+- `tbci.validation.make_folds` 支持 `kfold`、`grouped` 与 `temporal` 三种切分；分组切分保证同组文档不跨训练与测试，时间切分保证训练集最大时间严格小于测试集最小时间，同一时间戳不会被拆到两侧。
+- `tbci.validation.cross_validate` 在每折用 `factory(seed_fold)` 构造新模型，主题路径报告留出困惑度、折内一致性与排他性，监督路径报告折外预测的RMSE、MAE、R²、校准斜率与截距。
+- `viz.plot_cv(cv)` 绘制逐折指标与均值带；监督结果绘制折外校准散点与逐折误差分布。
+
+### 文档地图投影
+
+`viz.DocumentMap` 接受三种坐标来源：
+
+- 直接传入 `(D, 2)` 坐标时原样保留，不旋转也不中心化；
+- 传入 `(D, d)` 高维嵌入并用 `method="pca"`、`method="umap"`、`method="tsne"` 投影，或通过 `projection=callable` 交给外部降维库；
+- 不传嵌入时对 `doc_topic` 做CLR后取前两主成分。
+
+PCA由NumPy实现且不需要额外依赖；UMAP与t-SNE只在显式选择时按需导入对应库，缺失时给出明确安装提示或改用 `projection=`。UMAP与t-SNE图注标明距离非度量，聚类间的远近与簇大小不应作定量解释。
 
 ## 保存格式与兼容
 

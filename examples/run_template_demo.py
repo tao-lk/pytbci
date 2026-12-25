@@ -4,11 +4,14 @@ The script fits all 13 native tbci topic models, passes every fitted model
 through ``tbci.causal.extract``, exercises the five-role causal helpers on
 models that support them, wraps an external NMF-style topic model, runs every
 native causal estimator on the template panel columns, and registers an
-external callable estimator through ``tbci.empirical.adapters``.
+external callable estimator through ``tbci.empirical.adapters``. It also renders
+the native visualization panels, a K-selection curve, and topic plus supervised
+cross-validation figures for both languages.
 
 Usage:
     python examples/run_template_demo.py --lang zh
     python examples/run_template_demo.py --lang en --topic-rows 96
+    python examples/run_template_demo.py --lang zh --no-viz
 """
 
 from __future__ import annotations
@@ -669,6 +672,265 @@ def run_external_topic_demo(data):
     }
 
 
+def _artifact_label(path):
+    try:
+        return str(Path(path).resolve().relative_to(ROOT))
+    except ValueError:
+        return str(path)
+
+
+def _save_png(panel, path):
+    import matplotlib.pyplot as plt
+
+    fig = panel.to_png(str(path))
+    plt.close(fig)
+    return str(path)
+
+
+def _save_html(panel, path):
+    import matplotlib.pyplot as plt
+
+    fig = panel.to_html(str(path))
+    close = getattr(fig, "close", None)
+    if close is not None:
+        close()
+    plt.close("all")
+    return str(path)
+
+
+def _holdout_split(docs):
+    n = len(docs)
+    holdout = max(4, n // 5)
+    if n - holdout < 8:
+        holdout = max(1, n // 4)
+    return docs[:-holdout], docs[-holdout:]
+
+
+def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
+    """Render native topic, K-selection, and cross-validation panels."""
+    import tbci.viz as viz
+
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    checks = []
+
+    def record(name, build):
+        started = time.time()
+        try:
+            result = build()
+            artifacts = result.get("artifacts", []) if isinstance(result, dict) else []
+            entry = {
+                "name": name,
+                "status": "pass",
+                "seconds": round(time.time() - started, 3),
+                "artifacts": [_artifact_label(path) for path in artifacts],
+            }
+            if isinstance(result, dict):
+                for key, value in result.items():
+                    if key != "artifacts":
+                        entry[key] = value
+            checks.append(entry)
+            return result
+        except Exception as exc:
+            checks.append({
+                "name": name,
+                "status": "fail",
+                "seconds": round(time.time() - started, 3),
+                "error": "%s: %s" % (type(exc).__name__, exc),
+                "traceback": traceback.format_exc(limit=4),
+            })
+            return None
+
+    prefix = language + "_"
+    lda = fitted.get("LDA")
+    stm = fitted.get("STM")
+    tot = fitted.get("TopicsOverTime")
+
+    if lda is not None:
+        record("lda_terms", lambda: {
+            "artifacts": [_save_png(
+                viz.term_barchart(lda, topic=0, n=8, mode="prob"),
+                out_path / (prefix + "lda_terms_topic0.png"),
+            )],
+        })
+        record("lda_topic_similarity", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_similarity(lda), out_path / (prefix + "lda_topic_similarity.png")
+            )],
+        })
+        record("lda_topic_health", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_health(lda), out_path / (prefix + "lda_topic_health.png")
+            )],
+        })
+        record("lda_coherence_frontier", lambda: {
+            "artifacts": [_save_png(
+                viz.coherence_frontier(lda, topic_data.docs, coherence_type="c_v", n=8),
+                out_path / (prefix + "lda_coherence_frontier.png"),
+            )],
+        })
+        record("lda_prevalence_heatmap", lambda: {
+            "artifacts": [_save_png(
+                viz.prevalence_heatmap(lda, topic_data.groups),
+                out_path / (prefix + "lda_prevalence_heatmap.png"),
+            )],
+        })
+        record("lda_topics_over_time", lambda: {
+            "artifacts": [_save_png(
+                viz.topics_over_time(lda, topic_data.timestamps),
+                out_path / (prefix + "lda_topics_over_time.png"),
+            )],
+        })
+        record("lda_topic_correlation", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_correlation(lda),
+                out_path / (prefix + "lda_topic_correlation.png"),
+            )],
+        })
+        record("lda_document_map", lambda: {
+            "artifacts": [
+                _save_png(
+                    viz.document_map(lda),
+                    out_path / (prefix + "lda_document_map.png"),
+                ),
+                _save_html(
+                    viz.document_map(lda),
+                    out_path / (prefix + "lda_document_map.html"),
+                ),
+            ],
+        })
+        record("lda_dashboard_html", lambda: {
+            "artifacts": [_save_dashboard_html(lda, topic_data, out_path / (prefix + "lda_dashboard.html"))],
+        })
+
+        def build_search_k():
+            train_docs, heldout_docs = _holdout_split(topic_data.docs)
+            ks = [2, 3] if quick else [2, 3, 4]
+            rows = tbci.select.search_k(
+                train_docs,
+                ks,
+                model="lda",
+                held_out=heldout_docs,
+                iters=30 if quick else 60,
+                num_samples=2,
+                sample_interval=5,
+                seed=13,
+                coherence_n=8,
+                coherence_type="u_mass",
+            )
+            image = _save_png(viz.search_k(rows), out_path / (prefix + "search_k.png"))
+            table_path = out_path / (prefix + "search_k.csv")
+            rows.to_frame().to_csv(table_path, index=False)
+            import warnings
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                try:
+                    best_k = int(rows.best_k(metric="frontier"))
+                except ValueError:
+                    best_k = int(rows.best_k())
+            return {
+                "artifacts": [image, str(table_path)],
+                "scanned_k": [row["k"] for row in rows],
+                "best_k": best_k,
+                "selection_metric": "frontier",
+            }
+
+        record("search_k_curve", build_search_k)
+
+        def build_cv_lda():
+            result = tbci.validation.cross_validate(
+                lambda seed_fold: tbci.LDA(3, seed=seed_fold),
+                topic_data.docs,
+                folds=3,
+                seed=13,
+                fit_kwargs={"iters": 30 if quick else 60},
+                coherence_type="u_mass",
+                topn=8,
+            )
+            image = _save_png(
+                viz.plot_cv(result), out_path / (prefix + "crossval_lda.png")
+            )
+            return {
+                "artifacts": [image],
+                "kind": result.kind,
+                "aggregate": result.aggregate,
+            }
+
+        record("crossval_topic_lda", build_cv_lda)
+
+        def build_cv_supervised():
+            result = tbci.validation.cross_validate(
+                lambda seed_fold: tbci.SupervisedLDA(3, seed=seed_fold),
+                topic_data.docs,
+                y=topic_data.y,
+                folds=3,
+                seed=13,
+                fit_kwargs={"iters": 4 if quick else 8, "var_iters": 4},
+                coherence_type="u_mass",
+                topn=8,
+            )
+            image = _save_png(
+                viz.plot_cv(result),
+                out_path / (prefix + "crossval_supervised_lda.png"),
+            )
+            return {
+                "artifacts": [image],
+                "kind": result.kind,
+                "aggregate": {
+                    key: value for key, value in result.aggregate.items()
+                    if isinstance(value, (int, float))
+                },
+            }
+
+        record("crossval_supervised_lda", build_cv_supervised)
+
+    if stm is not None:
+        record("stm_effect_x1", lambda: {
+            "artifacts": [_save_png(
+                viz.effect_plot(
+                    stm,
+                    topic_data.docs,
+                    X=topic_data.prev,
+                    feature_names=["x1", "x2", "treatment"],
+                    feature="x1",
+                    nsims=4 if quick else 10,
+                    seed=0,
+                ),
+                out_path / (prefix + "stm_effect_x1.png"),
+            )],
+        })
+        record("stm_content_covariate", lambda: {
+            "artifacts": [_save_png(
+                viz.content_covariate(stm, topic=0, n=6),
+                out_path / (prefix + "stm_content_covariate_topic0.png"),
+            )],
+        })
+
+    if tot is not None:
+        record("tot_topics_over_time", lambda: {
+            "artifacts": [_save_png(
+                viz.topics_over_time(tot, topic_data.timestamps),
+                out_path / (prefix + "tot_topics_over_time.png"),
+            )],
+        })
+    return checks
+
+
+def _save_dashboard_html(model, topic_data, path):
+    import tbci.viz as viz
+    import matplotlib.pyplot as plt
+
+    dash = viz.dashboard(
+        model,
+        topic_data.docs,
+        groups=topic_data.groups,
+        timestamps=topic_data.timestamps,
+    )
+    dash.to_html(str(path))
+    plt.close("all")
+    return str(path)
+
+
 def _summarize(checks):
     return {
         "total": len(checks),
@@ -686,6 +948,9 @@ def main(argv=None):
     parser.add_argument("--quick", action="store_true",
                         help="use fewer iterations for faster smoke runs")
     parser.add_argument("--json-out", default=None)
+    parser.add_argument("--viz-dir", default=str(ROOT / "examples" / "output" / "figures"))
+    parser.add_argument("--no-viz", action="store_true",
+                        help="skip the visualization stage")
     args = parser.parse_args(argv)
 
     data_path = Path(args.data_dir) / ("%s_template.csv" % args.lang)
@@ -701,6 +966,9 @@ def main(argv=None):
     causal_checks = run_causal_layer(topic_data, fitted, args.lang)
     empirical_checks = run_empirical_suite(rows, args.lang)
     external_topic = run_external_topic_demo(topic_data)
+    viz_checks = [] if args.no_viz else run_visualizations(
+        topic_data, fitted, args.lang, args.viz_dir, quick=args.quick,
+    )
 
     report = {
         "language": args.lang,
@@ -711,10 +979,12 @@ def main(argv=None):
         "causal_layer": causal_checks,
         "empirical_models": empirical_checks,
         "external_topic_model": external_topic,
+        "visualizations": viz_checks,
         "summary": {
             "topic_models": _summarize(topic_checks),
             "causal_layer": _summarize(causal_checks),
             "empirical_models": _summarize(empirical_checks),
+            "visualizations": _summarize(viz_checks),
         },
     }
     print("topic models: %d/%d" % (
@@ -726,12 +996,20 @@ def main(argv=None):
     print("empirical: %d/%d" % (
         report["summary"]["empirical_models"]["passed"], report["summary"]["empirical_models"]["total"],
     ))
+    if not args.no_viz:
+        print("visualizations: %d/%d -> %s" % (
+            report["summary"]["visualizations"]["passed"],
+            report["summary"]["visualizations"]["total"],
+            args.viz_dir,
+        ))
     failures = [
         ("topic", check) for check in topic_checks if check["status"] == "fail"
     ] + [
         ("causal", check) for check in causal_checks if check["status"] == "fail"
     ] + [
         ("empirical", check) for check in empirical_checks if check["status"] == "fail"
+    ] + [
+        ("viz", check) for check in viz_checks if check["status"] == "fail"
     ]
     for group, check in failures:
         print("FAIL [%s] %s: %s" % (group, check["name"], check.get("error")))
