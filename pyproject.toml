@@ -23,6 +23,8 @@ module-name = "tbci._tbci"
 features = ["python"]
 include = [
     "python/tbci/shared/_data/stopwords_iso.json",
+    "python/tbci/shared/_data/stopwords_merged.json",
+    "python/tbci/shared/_data/stopwords_merged_manifest.json",
     "python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt",
     "python/tbci/shared/datasets/_data/*.csv",
 ]

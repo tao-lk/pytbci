@@ -1,0 +1,553 @@
+{
+  "jieba_extra": 31,
+  "languages": 66,
+  "local_files": {
+    "baidu_stopwords.txt": 1395,
+    "cn_stopwords.txt": 746,
+    "hit_stopwords.txt": 766,
+    "scu_stopwords.txt": 976,
+    "stopwords.txt": 1224
+  },
+  "nltk_fileids": [
+    "albanian",
+    "arabic",
+    "azerbaijani",
+    "basque",
+    "belarusian",
+    "bengali",
+    "catalan",
+    "chinese",
+    "danish",
+    "dutch",
+    "english",
+    "finnish",
+    "french",
+    "german",
+    "greek",
+    "hebrew",
+    "hinglish",
+    "hungarian",
+    "indonesian",
+    "italian",
+    "kazakh",
+    "nepali",
+    "norwegian",
+    "portuguese",
+    "romanian",
+    "russian",
+    "slovene",
+    "spanish",
+    "swedish",
+    "tajik",
+    "tamil",
+    "turkish",
+    "uzbek"
+  ],
+  "sources": {
+    "af": {
+      "stopwords_iso": {
+        "added": 51,
+        "read": 51
+      }
+    },
+    "ar": {
+      "nltk_arabic": {
+        "added": 372,
+        "read": 754
+      },
+      "stopwords_iso": {
+        "added": 480,
+        "read": 480
+      }
+    },
+    "az": {
+      "nltk_azerbaijani": {
+        "added": 165,
+        "read": 165
+      }
+    },
+    "be": {
+      "nltk_belarusian": {
+        "added": 224,
+        "read": 224
+      }
+    },
+    "bg": {
+      "stopwords_iso": {
+        "added": 259,
+        "read": 259
+      }
+    },
+    "bn": {
+      "nltk_bengali": {
+        "added": 0,
+        "read": 398
+      },
+      "stopwords_iso": {
+        "added": 398,
+        "read": 398
+      }
+    },
+    "br": {
+      "stopwords_iso": {
+        "added": 1203,
+        "read": 1203
+      }
+    },
+    "ca": {
+      "nltk_catalan": {
+        "added": 0,
+        "read": 278
+      },
+      "stopwords_iso": {
+        "added": 278,
+        "read": 278
+      }
+    },
+    "cs": {
+      "stopwords_iso": {
+        "added": 423,
+        "read": 423
+      }
+    },
+    "da": {
+      "nltk_danish": {
+        "added": 0,
+        "read": 94
+      },
+      "stopwords_iso": {
+        "added": 170,
+        "read": 170
+      }
+    },
+    "de": {
+      "nltk_german": {
+        "added": 3,
+        "read": 232
+      },
+      "stopwords_iso": {
+        "added": 620,
+        "read": 620
+      }
+    },
+    "el": {
+      "nltk_greek": {
+        "added": 0,
+        "read": 265
+      },
+      "stopwords_iso": {
+        "added": 847,
+        "read": 847
+      }
+    },
+    "en": {
+      "nltk_english": {
+        "added": 6,
+        "read": 198
+      },
+      "stopwords_iso": {
+        "added": 1298,
+        "read": 1298
+      }
+    },
+    "eo": {
+      "stopwords_iso": {
+        "added": 173,
+        "read": 173
+      }
+    },
+    "es": {
+      "nltk_spanish": {
+        "added": 7,
+        "read": 313
+      },
+      "stopwords_iso": {
+        "added": 732,
+        "read": 732
+      }
+    },
+    "et": {
+      "stopwords_iso": {
+        "added": 35,
+        "read": 35
+      }
+    },
+    "eu": {
+      "nltk_basque": {
+        "added": 162,
+        "read": 326
+      },
+      "stopwords_iso": {
+        "added": 98,
+        "read": 98
+      }
+    },
+    "fa": {
+      "stopwords_iso": {
+        "added": 799,
+        "read": 799
+      }
+    },
+    "fi": {
+      "nltk_finnish": {
+        "added": 0,
+        "read": 235
+      },
+      "stopwords_iso": {
+        "added": 847,
+        "read": 847
+      }
+    },
+    "fr": {
+      "nltk_french": {
+        "added": 6,
+        "read": 157
+      },
+      "stopwords_iso": {
+        "added": 691,
+        "read": 691
+      }
+    },
+    "ga": {
+      "stopwords_iso": {
+        "added": 109,
+        "read": 109
+      }
+    },
+    "gl": {
+      "stopwords_iso": {
+        "added": 160,
+        "read": 160
+      }
+    },
+    "gu": {
+      "stopwords_iso": {
+        "added": 224,
+        "read": 224
+      }
+    },
+    "ha": {
+      "stopwords_iso": {
+        "added": 39,
+        "read": 39
+      }
+    },
+    "he": {
+      "nltk_hebrew": {
+        "added": 10,
+        "read": 221
+      },
+      "stopwords_iso": {
+        "added": 194,
+        "read": 194
+      }
+    },
+    "hi": {
+      "nltk_hinglish": {
+        "added": 1036,
+        "read": 1036
+      },
+      "stopwords_iso": {
+        "added": 225,
+        "read": 225
+      }
+    },
+    "hr": {
+      "stopwords_iso": {
+        "added": 179,
+        "read": 179
+      }
+    },
+    "hu": {
+      "nltk_hungarian": {
+        "added": 0,
+        "read": 199
+      },
+      "stopwords_iso": {
+        "added": 789,
+        "read": 789
+      }
+    },
+    "hy": {
+      "stopwords_iso": {
+        "added": 45,
+        "read": 45
+      }
+    },
+    "id": {
+      "nltk_indonesian": {
+        "added": 0,
+        "read": 758
+      },
+      "stopwords_iso": {
+        "added": 758,
+        "read": 758
+      }
+    },
+    "it": {
+      "nltk_italian": {
+        "added": 0,
+        "read": 279
+      },
+      "stopwords_iso": {
+        "added": 632,
+        "read": 632
+      }
+    },
+    "ja": {
+      "stopwords_iso": {
+        "added": 134,
+        "read": 134
+      }
+    },
+    "kk": {
+      "nltk_kazakh": {
+        "added": 276,
+        "read": 324
+      }
+    },
+    "ko": {
+      "stopwords_iso": {
+        "added": 679,
+        "read": 679
+      }
+    },
+    "ku": {
+      "stopwords_iso": {
+        "added": 62,
+        "read": 62
+      }
+    },
+    "la": {
+      "stopwords_iso": {
+        "added": 49,
+        "read": 49
+      }
+    },
+    "lt": {
+      "stopwords_iso": {
+        "added": 474,
+        "read": 474
+      }
+    },
+    "lv": {
+      "stopwords_iso": {
+        "added": 161,
+        "read": 161
+      }
+    },
+    "mr": {
+      "stopwords_iso": {
+        "added": 99,
+        "read": 99
+      }
+    },
+    "ms": {
+      "stopwords_iso": {
+        "added": 475,
+        "read": 475
+      }
+    },
+    "ne": {
+      "nltk_nepali": {
+        "added": 254,
+        "read": 255
+      }
+    },
+    "nl": {
+      "nltk_dutch": {
+        "added": 0,
+        "read": 101
+      },
+      "stopwords_iso": {
+        "added": 413,
+        "read": 413
+      }
+    },
+    "no": {
+      "nltk_norwegian": {
+        "added": 0,
+        "read": 176
+      },
+      "stopwords_iso": {
+        "added": 221,
+        "read": 221
+      }
+    },
+    "pl": {
+      "stopwords_iso": {
+        "added": 329,
+        "read": 329
+      }
+    },
+    "pt": {
+      "nltk_portuguese": {
+        "added": 1,
+        "read": 207
+      },
+      "stopwords_iso": {
+        "added": 560,
+        "read": 560
+      }
+    },
+    "ro": {
+      "nltk_romanian": {
+        "added": 0,
+        "read": 356
+      },
+      "stopwords_iso": {
+        "added": 434,
+        "read": 434
+      }
+    },
+    "ru": {
+      "nltk_russian": {
+        "added": 0,
+        "read": 151
+      },
+      "stopwords_iso": {
+        "added": 559,
+        "read": 559
+      }
+    },
+    "sk": {
+      "stopwords_iso": {
+        "added": 418,
+        "read": 418
+      }
+    },
+    "sl": {
+      "nltk_slovene": {
+        "added": 1531,
+        "read": 1784
+      },
+      "stopwords_iso": {
+        "added": 446,
+        "read": 446
+      }
+    },
+    "so": {
+      "stopwords_iso": {
+        "added": 30,
+        "read": 30
+      }
+    },
+    "sq": {
+      "nltk_albanian": {
+        "added": 237,
+        "read": 237
+      }
+    },
+    "st": {
+      "stopwords_iso": {
+        "added": 31,
+        "read": 31
+      }
+    },
+    "sv": {
+      "nltk_swedish": {
+        "added": 0,
+        "read": 114
+      },
+      "stopwords_iso": {
+        "added": 418,
+        "read": 418
+      }
+    },
+    "sw": {
+      "stopwords_iso": {
+        "added": 74,
+        "read": 74
+      }
+    },
+    "ta": {
+      "nltk_tamil": {
+        "added": 125,
+        "read": 125
+      }
+    },
+    "tg": {
+      "nltk_tajik": {
+        "added": 163,
+        "read": 163
+      }
+    },
+    "th": {
+      "stopwords_iso": {
+        "added": 116,
+        "read": 116
+      }
+    },
+    "tl": {
+      "stopwords_iso": {
+        "added": 147,
+        "read": 147
+      }
+    },
+    "tr": {
+      "nltk_turkish": {
+        "added": 0,
+        "read": 53
+      },
+      "stopwords_iso": {
+        "added": 504,
+        "read": 504
+      }
+    },
+    "uk": {
+      "stopwords_iso": {
+        "added": 73,
+        "read": 73
+      }
+    },
+    "ur": {
+      "stopwords_iso": {
+        "added": 517,
+        "read": 517
+      }
+    },
+    "uz": {
+      "nltk_uzbek": {
+        "added": 287,
+        "read": 288
+      }
+    },
+    "vi": {
+      "stopwords_iso": {
+        "added": 645,
+        "read": 645
+      }
+    },
+    "yo": {
+      "stopwords_iso": {
+        "added": 60,
+        "read": 60
+      }
+    },
+    "zh": {
+      "jieba": {
+        "added": 0,
+        "read": 31
+      },
+      "local_stopwords_master": {
+        "added": 1867,
+        "read": 5107
+      },
+      "nltk_chinese": {
+        "added": 0,
+        "read": 841
+      },
+      "stopwords_iso": {
+        "added": 794,
+        "read": 794
+      }
+    },
+    "zu": {
+      "stopwords_iso": {
+        "added": 29,
+        "read": 29
+      }
+    }
+  },
+  "total_entries": 28439
+}

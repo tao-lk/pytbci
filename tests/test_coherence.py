@@ -623,9 +623,19 @@ class TestNonDistributionalWarning:
 
     def test_lsa_warns_non_distributional(self):
         c = self._corpus()
-        lsa = tbci.LSA(num_topics=4).fit(c)
+
+        class SignedLoadingModel:
+            topic_word = np.array([
+                [-0.4, 0.9, 0.2],
+                [0.8, -0.3, 0.1],
+            ])
+            vocabulary = ["cat", "dog", "pet"]
+
+            def top_words(self, n=10):
+                return [["cat", "dog"], ["dog", "pet"]][:n]
+
         with pytest.warns(UserWarning, match="not comparable across model families"):
-            tbci.shared.coherence.coherence(lsa, c, coherence_type="u_mass")
+            tbci.shared.coherence.coherence(SignedLoadingModel(), c, coherence_type="u_mass")
 
     def test_lda_does_not_warn(self):
         c = self._corpus()

@@ -63,11 +63,14 @@ def _sha256(path: Path) -> str:
 
 
 def _vendored_path(record: dict) -> Path:
-    from importlib.resources import as_file, files
-
-    resource = files(__name__).joinpath("_data", record["vendored"])
-    with as_file(resource) as p:
-        path = Path(p)
+    try:
+        from importlib.resources import as_file, files
+    except ImportError:
+        path = Path(__file__).resolve().parent / "_data" / record["vendored"]
+    else:
+        resource = files(__name__).joinpath("_data", record["vendored"])
+        with as_file(resource) as p:
+            path = Path(p)
     if not path.exists():
         raise FileNotFoundError(
             f"vendored dataset {record['vendored']!r} is missing from the install"

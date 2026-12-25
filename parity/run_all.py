@@ -40,8 +40,20 @@ def load_gold(name):
             f"gold fixture {npz_path} not found; regenerate it with the matching "
             "source driver"
         )
-    with np.load(npz_path, allow_pickle=True) as g:
-        arrays = {k: g[k] for k in g.files}
+    try:
+        with np.load(npz_path, allow_pickle=True) as g:
+            arrays = {k: g[k] for k in g.files}
+    except ModuleNotFoundError as exc:
+        if "numpy._core" not in str(exc):
+            raise
+        import numpy.core
+        import numpy.core.multiarray
+        import numpy.core.numeric
+        sys.modules.setdefault("numpy._core", numpy.core)
+        sys.modules.setdefault("numpy._core.multiarray", numpy.core.multiarray)
+        sys.modules.setdefault("numpy._core.numeric", numpy.core.numeric)
+        with np.load(npz_path, allow_pickle=True) as g:
+            arrays = {k: g[k] for k in g.files}
     meta = json.loads(json_path.read_text()) if json_path.exists() else {}
     return arrays, meta
 
@@ -554,6 +566,43 @@ def _recovered(spec, recovery):
         return recovery["effective_paths"] >= spec.eff_paths_bar
     return (recovery["block_purity"] >= spec.purity_bar
             and recovery["blocks_covered"] >= spec.coverage_bar)
+
+
+def run(spec, verbose: bool = True) -> dict:
+    arrays, meta = load_gold(spec.name)
+    gold_tw = arrays["topic_word"]
+    gold_vocab = list(arrays["vocab"])
+    cosine_bar = float(meta.get("cosine_bar", spec.cosine_bar))
+
+    model = spec._fit_model()
+    refit_tw = topic_word_on(model, gold_vocab)
+    _, _, theta, n_topics, recovery = _measure(spec, model)
+
+    cosine, _ = align_cosine(gold_tw, refit_tw)
+    jaccard = top_word_jaccard(gold_tw, refit_tw, n=spec.top_n)
+    recovered = _recovered(spec, recovery)
+
+    assert_finite(theta, model=spec.name)
+    if n_topics > 1:
+        assert_healthy_theta(theta, n_topics, model=spec.name)
+
+    result = {
+        "cosine": cosine,
+        "jaccard": jaccard,
+        "cosine_bar": cosine_bar,
+        "margin_over_bar": cosine - cosine_bar,
+        "recovery": recovery,
+        "recovered": bool(recovered),
+        "passes": bool(cosine >= cosine_bar and recovered),
+    }
+    if verbose:
+        print(f"gold: {meta.get('reference')}")
+        print(f"  refit-vs-gold cosine : {cosine:.4f} (bar {cosine_bar:.2f}, "
+              f"jaccard {jaccard:.3f})")
+        print(f"  recovery             : {recovery} -> {'OK' if recovered else 'FAIL'}")
+        print(f"  verdict: {'PASS' if result['passes'] else 'FAIL'} "
+              f"(margin {result['margin_over_bar']:+.4f})")
+    return result
 
 
 # --- stm ---
@@ -2257,10 +2306,10 @@ def _load_detm():
         regenerate(SPEC)
 
 
-    def run(verbose: bool = True) -> dict:
+    def runner(verbose: bool = True) -> dict:
         return run(SPEC, verbose=verbose)
 
-    return run
+    return runner
 
 
 run_detm = _load_detm()
@@ -3644,10 +3693,10 @@ def _load_supervisedlda():
         regenerate(SPEC)
 
 
-    def run(verbose: bool = True) -> dict:
+    def runner(verbose: bool = True) -> dict:
         return run(SPEC, verbose=verbose)
 
-    return run
+    return runner
 
 
 run_supervisedlda = _load_supervisedlda()

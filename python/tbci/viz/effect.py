@@ -93,16 +93,18 @@ class EffectPlot(Panel):
             e = self._effects[t]
             se = float(e.se[j])
             reliable = not np.isnan(se)
-            rows.append({
+            row = {
                 "topic": t,
                 "label": self._labels[t] if t < len(self._labels) else f"topic_{t}",
                 "feature": self.feature,
                 "coef": float(e.coef[j]),
                 "se": se,
-                "ci_low": float(e.ci_low[j]),
-                "ci_high": float(e.ci_high[j]),
                 "reliable": reliable,
-            })
+            }
+            if self.has_ci:
+                row["ci_low"] = float(e.ci_low[j])
+                row["ci_high"] = float(e.ci_high[j])
+            rows.append(row)
         return pd.DataFrame(rows)
 
     def _figsize(self):

@@ -50,159 +50,159 @@ use topics_over_time::TopicsOverTime;
 mod coh {
     use super::HashMap;
 
-pub const SENTINEL: u32 = u32::MAX;
+    pub const SENTINEL: u32 = u32::MAX;
 
-fn merged_starts(positions: &[u32], w: u32, s_max: u32) -> Vec<(u32, u32)> {
-    let mut out: Vec<(u32, u32)> = Vec::with_capacity(positions.len());
-    for &p in positions {
-        let lo = p.saturating_sub(w - 1);
-        let hi = p.min(s_max);
-        if lo > hi {
-            continue;
-        }
-        if let Some(last) = out.last_mut() {
-            if lo <= last.1 + 1 {
-                // Overlapping or adjacent: extend the current run.
-                if hi > last.1 {
-                    last.1 = hi;
-                }
+    fn merged_starts(positions: &[u32], w: u32, s_max: u32) -> Vec<(u32, u32)> {
+        let mut out: Vec<(u32, u32)> = Vec::with_capacity(positions.len());
+        for &p in positions {
+            let lo = p.saturating_sub(w - 1);
+            let hi = p.min(s_max);
+            if lo > hi {
                 continue;
             }
+            if let Some(last) = out.last_mut() {
+                if lo <= last.1 + 1 {
+                    // Overlapping or adjacent: extend the current run.
+                    if hi > last.1 {
+                        last.1 = hi;
+                    }
+                    continue;
+                }
+            }
+            out.push((lo, hi));
         }
-        out.push((lo, hi));
-    }
-    out
-}
-
-fn interval_len(merged: &[(u32, u32)]) -> u64 {
-    merged.iter().map(|&(lo, hi)| (hi - lo + 1) as u64).sum()
-}
-
-fn intersect_len(a: &[(u32, u32)], b: &[(u32, u32)]) -> u64 {
-    let (mut i, mut j) = (0usize, 0usize);
-    let mut total = 0u64;
-    while i < a.len() && j < b.len() {
-        let lo = a[i].0.max(b[j].0);
-        let hi = a[i].1.min(b[j].1);
-        if lo <= hi {
-            total += (hi - lo + 1) as u64;
-        }
-        if a[i].1 < b[j].1 {
-            i += 1;
-        } else {
-            j += 1;
-        }
-    }
-    total
-}
-
-pub fn cooccurrence(
-    docs: &[Vec<u32>],
-    num_relevant: usize,
-    pairs: &[(u32, u32)],
-    window: u32,
-) -> (Vec<f64>, Vec<f64>, f64) {
-    let mut occ = vec![0.0f64; num_relevant];
-    let mut co = vec![0.0f64; pairs.len()];
-    let mut n_windows = 0.0f64;
-
-    // Adjacency keyed on the smaller endpoint, so each pair is visited once.
-    let mut adj: Vec<Vec<(u32, u32)>> = vec![Vec::new(); num_relevant];
-    for (pidx, &(a, b)) in pairs.iter().enumerate() {
-        adj[a as usize].push((b, pidx as u32));
+        out
     }
 
-    let mut posmap: HashMap<u32, Vec<u32>> = HashMap::new();
-    let mut merged: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+    fn interval_len(merged: &[(u32, u32)]) -> u64 {
+        merged.iter().map(|&(lo, hi)| (hi - lo + 1) as u64).sum()
+    }
 
-    for doc in docs {
-        let l = doc.len();
-        if l == 0 {
-            continue;
-        }
-        let w = if window > 0 { window as usize } else { l };
-        let num_win = if l <= w { 1 } else { l - w + 1 };
-        n_windows += num_win as f64;
-
-        // Group the relevant tokens by word; positions stay ascending.
-        posmap.clear();
-        for (i, &id) in doc.iter().enumerate() {
-            if id != SENTINEL {
-                posmap.entry(id).or_default().push(i as u32);
+    fn intersect_len(a: &[(u32, u32)], b: &[(u32, u32)]) -> u64 {
+        let (mut i, mut j) = (0usize, 0usize);
+        let mut total = 0u64;
+        while i < a.len() && j < b.len() {
+            let lo = a[i].0.max(b[j].0);
+            let hi = a[i].1.min(b[j].1);
+            if lo <= hi {
+                total += (hi - lo + 1) as u64;
+            }
+            if a[i].1 < b[j].1 {
+                i += 1;
+            } else {
+                j += 1;
             }
         }
-        if posmap.is_empty() {
-            continue;
+        total
+    }
+
+    pub fn cooccurrence(
+        docs: &[Vec<u32>],
+        num_relevant: usize,
+        pairs: &[(u32, u32)],
+        window: u32,
+    ) -> (Vec<f64>, Vec<f64>, f64) {
+        let mut occ = vec![0.0f64; num_relevant];
+        let mut co = vec![0.0f64; pairs.len()];
+        let mut n_windows = 0.0f64;
+
+        // Adjacency keyed on the smaller endpoint, so each pair is visited once.
+        let mut adj: Vec<Vec<(u32, u32)>> = vec![Vec::new(); num_relevant];
+        for (pidx, &(a, b)) in pairs.iter().enumerate() {
+            adj[a as usize].push((b, pidx as u32));
         }
 
-        if l <= w {
-            // One whole-document window: boolean presence per word / pair.
-            for &a in posmap.keys() {
-                occ[a as usize] += 1.0;
-                for &(b, pidx) in &adj[a as usize] {
-                    if posmap.contains_key(&b) {
-                        co[pidx as usize] += 1.0;
+        let mut posmap: HashMap<u32, Vec<u32>> = HashMap::new();
+        let mut merged: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+
+        for doc in docs {
+            let l = doc.len();
+            if l == 0 {
+                continue;
+            }
+            let w = if window > 0 { window as usize } else { l };
+            let num_win = if l <= w { 1 } else { l - w + 1 };
+            n_windows += num_win as f64;
+
+            // Group the relevant tokens by word; positions stay ascending.
+            posmap.clear();
+            for (i, &id) in doc.iter().enumerate() {
+                if id != SENTINEL {
+                    posmap.entry(id).or_default().push(i as u32);
+                }
+            }
+            if posmap.is_empty() {
+                continue;
+            }
+
+            if l <= w {
+                // One whole-document window: boolean presence per word / pair.
+                for &a in posmap.keys() {
+                    occ[a as usize] += 1.0;
+                    for &(b, pidx) in &adj[a as usize] {
+                        if posmap.contains_key(&b) {
+                            co[pidx as usize] += 1.0;
+                        }
+                    }
+                }
+            } else {
+                let s_max = (l - w) as u32; // valid starts: [0, s_max], count l - w + 1
+                merged.clear();
+                for (&a, positions) in posmap.iter() {
+                    let m = merged_starts(positions, w as u32, s_max);
+                    occ[a as usize] += interval_len(&m) as f64;
+                    merged.insert(a, m);
+                }
+                for &a in posmap.keys() {
+                    let ma = &merged[&a];
+                    for &(b, pidx) in &adj[a as usize] {
+                        if let Some(mb) = merged.get(&b) {
+                            co[pidx as usize] += intersect_len(ma, mb) as f64;
+                        }
                     }
                 }
             }
-        } else {
-            let s_max = (l - w) as u32; // valid starts: [0, s_max], count l - w + 1
-            merged.clear();
-            for (&a, positions) in posmap.iter() {
-                let m = merged_starts(positions, w as u32, s_max);
-                occ[a as usize] += interval_len(&m) as f64;
-                merged.insert(a, m);
-            }
-            for &a in posmap.keys() {
-                let ma = &merged[&a];
-                for &(b, pidx) in &adj[a as usize] {
-                    if let Some(mb) = merged.get(&b) {
-                        co[pidx as usize] += intersect_len(ma, mb) as f64;
-                    }
-                }
-            }
         }
+        (occ, co, n_windows)
     }
-    (occ, co, n_windows)
-}
 }
 
 mod hdp {
     use rand::Rng;
 
-// Divergence backstop for resampled concentrations.
-pub(crate) const DEFAULT_CONCENTRATION_MAX: f64 = 1e6;
+    // Divergence backstop for resampled concentrations.
+    pub(crate) const DEFAULT_CONCENTRATION_MAX: f64 = 1e6;
 
-fn sample_normal<R: Rng>(rng: &mut R) -> f64 {
-    // Box-Muller.
-    let u1: f64 = rng.gen::<f64>().max(1e-300);
-    let u2: f64 = rng.gen::<f64>();
-    (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
-}
+    fn sample_normal<R: Rng>(rng: &mut R) -> f64 {
+        // Box-Muller.
+        let u1: f64 = rng.gen::<f64>().max(1e-300);
+        let u2: f64 = rng.gen::<f64>();
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
 
-pub fn sample_gamma<R: Rng>(shape: f64, rng: &mut R) -> f64 {
-    if shape < 1.0 {
-        let g = sample_gamma(shape + 1.0, rng);
-        let u: f64 = rng.gen::<f64>().max(1e-300);
-        return g * u.powf(1.0 / shape);
+    pub fn sample_gamma<R: Rng>(shape: f64, rng: &mut R) -> f64 {
+        if shape < 1.0 {
+            let g = sample_gamma(shape + 1.0, rng);
+            let u: f64 = rng.gen::<f64>().max(1e-300);
+            return g * u.powf(1.0 / shape);
+        }
+        let d = shape - 1.0 / 3.0;
+        let c = 1.0 / (9.0 * d).sqrt();
+        loop {
+            let x = sample_normal(rng);
+            let v = (1.0 + c * x).powi(3);
+            if v <= 0.0 {
+                continue;
+            }
+            let u: f64 = rng.gen::<f64>();
+            if u < 1.0 - 0.0331 * x * x * x * x {
+                return d * v;
+            }
+            if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
+                return d * v;
+            }
+        }
     }
-    let d = shape - 1.0 / 3.0;
-    let c = 1.0 / (9.0 * d).sqrt();
-    loop {
-        let x = sample_normal(rng);
-        let v = (1.0 + c * x).powi(3);
-        if v <= 0.0 {
-            continue;
-        }
-        let u: f64 = rng.gen::<f64>();
-        if u < 1.0 - 0.0331 * x * x * x * x {
-            return d * v;
-        }
-        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
-            return d * v;
-        }
-    }
-}
 }
 
 /// Run `f` on a rayon pool of `num_threads` workers, or on the global pool (all
@@ -3509,7 +3509,9 @@ pub(crate) fn coherence_dispatch<'py>(
     let kwargs = pyo3::types::PyDict::new_bound(py);
     kwargs.set_item("coherence_type", coherence_type)?;
     kwargs.set_item("n", n)?;
-    let coh = py.import_bound("tbci")?.getattr("coherence")?;
+    let coh = py
+        .import_bound("tbci.shared.coherence")?
+        .getattr("coherence")?;
     let result = match texts {
         Some(t) => coh.call((topics, t.clone()), Some(&kwargs))?,
         None => {
@@ -12640,6 +12642,6 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(_sts_poisson_lasso, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_residual_dispersion, m)?)?;
     m.add("DEFAULT_TOKEN_REGEX", corpus::DEFAULT_TOKEN_REGEX)?;
-    m.add("__version__", env!("CARGO_PKG_VERSION"))?;
+    m.add("__version__", crate::__version__)?;
     Ok(())
 }

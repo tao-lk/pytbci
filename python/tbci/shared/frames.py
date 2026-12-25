@@ -12,7 +12,7 @@ import re
 import warnings
 from typing import Sequence
 
-from ._tbci import Corpus, tokenize_many
+from .._tbci import Corpus, tokenize_many
 
 # HTML tags/entities and http/www URLs, removed by from_dataframe(strip_html=True).
 _HTML_TAG = re.compile(r"<[^>]+>")
@@ -97,6 +97,9 @@ def from_dataframe(
     metadata_cols=None,
     tokenizer=None,
     stopwords=None,
+    keep_words=None,
+    custom_stopwords=None,
+    domain_dict=None,
     strip_html=False,
     min_length=1,
     min_doc_freq=1,
@@ -146,10 +149,19 @@ def from_dataframe(
         web-boilerplate terms triggers a warning pointing here.
     stopwords : iterable of str or str, optional
         Words to drop during tokenizing. Pass an iterable of words (a set, or the
-        bundled :data:`tbci.data.ENGLISH_STOPWORDS`), or a language name/code string
-        like ``"english"`` / ``"en"``, which is resolved through
-        :func:`tbci.data.stopwords` (the larger stopwords-iso list). Ignored when a
+        bundled :data:`tbci.shared.stopwords.ENGLISH_STOPWORDS`), or a language
+        name/code string like ``"english"`` / ``"en"`` / ``"zh"``, which is
+        resolved through :func:`tbci.shared.stopwords.stopwords`, the merged
+        stopword resource. Ignored when a custom ``tokenizer`` is given.
+    keep_words : iterable of str, optional
+        Words retained with priority over every stopword source. Ignored when a
         custom ``tokenizer`` is given.
+    custom_stopwords : iterable of str, optional
+        Extra stopwords added for this call. Ignored when a custom ``tokenizer``
+        is given.
+    domain_dict : iterable of str, mapping, or path, optional
+        Domain terms protected from splitting during tokenization. Ignored when
+        a custom ``tokenizer`` is given.
     tokenizer : callable, optional
         ``str -> list[str]``. Defaults to :func:`tbci.tokenize` with the
         ``stopwords`` and ``min_length`` arguments below. This is also where you
@@ -186,21 +198,30 @@ def from_dataframe(
 
     reporter = _build_reporter(verbose, len(texts), label="corpus")
     if tokenizer is None:
-        if isinstance(stopwords, str):
-            # A bare string is a language name/code (the scikit-learn
-            # stop_words="english" habit), not an iterable of words. Resolve it
-            # once here rather than letting list("english") shatter it into
-            # single characters that remove nothing useful (#766).
-            from .stopwords import stopwords as _resolve_stopwords
-
-            stopwords = _resolve_stopwords(stopwords)
-        sw = list(stopwords) if stopwords is not None else None
-        # Batch tokenizer: compiles the regex and builds the stopword set once,
-        # then tokenizes multi-core with the GIL released — far faster than a
-        # Python loop over single-doc tokenize() on a large corpus (#786).
-        
         safe = [t if isinstance(t, str) else "" for t in texts]
-        docs = tokenize_many(safe, stopwords=sw, min_length=min_length, progress=reporter)
+        if domain_dict is not None:
+            from .tokenization import Tokenizer
+            tokenizer_adapter = Tokenizer(
+                backend="regex", stopwords=stopwords,
+                custom_stopwords=custom_stopwords, keep_words=keep_words,
+                domain_dict=domain_dict, min_length=min_length,
+            )
+            docs = []
+            total = len(safe)
+            step = max(1, total // 200)
+            for i, text in enumerate(safe, 1):
+                docs.append(tokenizer_adapter(text))
+                if reporter is not None and (i % step == 0 or i == total):
+                    reporter(i, total, {})
+        else:
+            from .stopwords import resolve_stopwords
+            effective = resolve_stopwords(
+                stopwords, custom_stopwords=custom_stopwords,
+                keep_words=keep_words, lowercase=True,
+            )
+            sw = list(effective) if effective is not None else None
+            docs = tokenize_many(safe, stopwords=sw, min_length=min_length,
+                                 progress=reporter)
     else:
         # A custom tokenizer is an arbitrary Python callable, so it cannot be
         # parallelized under the GIL; loop, but still report progress if asked.

@@ -205,7 +205,7 @@ def test_adjusted_design_has_intercept_first():
 
 
 def test_sentiment_profile_accepts_sts_rejects_lda(models):
-    frame = sentiment_profile(models["sts"], nsims=5, seed=0)
+    frame = sentiment_profile(models["sts"], nsims=5, seed=0).to_frame()
     for col in ("topic", "sentiment_mean", "ci_low", "ci_high"):
         assert col in frame.columns
     assert len(frame) == 2
@@ -222,7 +222,7 @@ def test_wording_contrast_only_accepts_sage(models):
             [[0.1, 0.1, 0.6, 0.2], [0.4, 0.3, 0.2, 0.1]],
         ])
 
-    frame = wording_contrast(SAGE(), topic=0, n=3)
+    frame = wording_contrast(SAGE(), topic=0, n=3).to_frame()
     assert list(frame.columns) == ["topic", "word", "group", "weight"]
     assert len(frame) == 3 * 2
     with pytest.raises(ValueError, match="SAGE"):
@@ -236,7 +236,7 @@ def test_time_trajectory_accepts_topics_over_time_and_rejects_lda(models):
         topic_names = ["t0", "t1"]
 
     times = np.array([0, 1] * (d // 2))
-    frame = time_trajectory(TopicsOverTime(), times)
+    frame = time_trajectory(TopicsOverTime(), times).to_frame()
     assert list(frame.columns) == ["time", "topic", "prevalence"]
     assert len(frame) == 2 * 2
     with pytest.raises(ValueError, match="time structure"):

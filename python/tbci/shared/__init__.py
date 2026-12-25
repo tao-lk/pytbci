@@ -59,7 +59,6 @@ from .design import (
     _bs_knots,
     _bspline_derivs,
     _bspline_order_bases,
-    _restricted_natural_cubic_basis,
     _shove_boundary_knots,
     align_corpus,
     bs,
@@ -102,7 +101,6 @@ from .inspect import (
 )
 from .coherence import (
     CoherenceCI,
-    coherence,
     coherence_ci,
     document_intrusion,
     embedding_coherence,
@@ -117,7 +115,6 @@ from .stopwords import (
     ENGLISH_STOPWORDS,
     SENTIMENT_STOPWORDS,
     stopword_languages,
-    stopwords,
 )
 from .datasets import (
     Bunch,

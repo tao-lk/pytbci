@@ -35,7 +35,7 @@ pub(crate) fn stopwords_set(stopwords: Option<&Bound<'_, PyAny>>) -> PyResult<Ha
             let iterable = if obj.is_instance_of::<PyString>() {
                 resolved = obj
                     .py()
-                    .import_bound("tbci")?
+                    .import_bound("tbci.shared.stopwords")?
                     .getattr("stopwords")?
                     .call1((obj,))?;
                 &resolved

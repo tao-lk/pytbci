@@ -504,18 +504,18 @@ class TestRefactorInvariance:
 
 class TestExports:
     def test_toplevel_export(self):
-        assert hasattr(tbci, "predicted_prevalence")
-        assert hasattr(tbci, "PredictedPrevalence")
-        assert tbci.shared.effects.predicted_prevalence is tbci.core.stm.predicted_prevalence
-        assert tbci.shared.effects.predicted_prevalence is tbci.shared.effects.effects.predicted_prevalence
+        assert hasattr(tbci.shared, "predicted_prevalence")
+        assert hasattr(tbci.shared, "PredictedPrevalence")
+        assert tbci.shared.predicted_prevalence is tbci.core.stm.predicted_prevalence
+        assert tbci.shared.predicted_prevalence is tbci.shared.effects.predicted_prevalence
 
     def test_stm_module_export(self):
-        assert hasattr(tbci.stm, "predicted_prevalence")
-        assert hasattr(tbci.stm, "PredictedPrevalence")
+        assert hasattr(tbci.core.stm, "predicted_prevalence")
+        assert hasattr(tbci.core.stm, "PredictedPrevalence")
 
     def test_effects_module_export(self):
-        assert hasattr(tbci.shared.effects.effects, "predicted_prevalence")
-        assert hasattr(tbci.shared.effects.effects, "PredictedPrevalence")
+        assert hasattr(tbci.shared.effects, "predicted_prevalence")
+        assert hasattr(tbci.shared.effects, "PredictedPrevalence")
 
 
 # ---------------------------------------------------------------------------

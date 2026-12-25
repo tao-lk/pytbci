@@ -30,9 +30,9 @@ def test_model_classes_are_same_object_in_root_and_subpackage():
         (tbci.DETM, tbci.design.DETM, tbci.design.temporal.DETM),
         (tbci.TopicsOverTime, tbci.design.TopicsOverTime, tbci.design.temporal.TopicsOverTime),
         (tbci.LDA, tbci.measure.LDA, tbci.measure.blind.LDA),
-        (tbci.CTM, tbci.measure.CTM, tbci.measure.representation.CTM),
+        (tbci.CTM, tbci.measure.CTM, tbci.measure.blind.CTM),
         (tbci.Scholar, tbci.measure.Scholar, tbci.measure.representation.Scholar),
-        (tbci.SupervisedLDA, tbci.measure.SupervisedLDA, tbci.measure.blind.SupervisedLDA),
+        (tbci.SupervisedLDA, tbci.measure.SupervisedLDA, tbci.measure.representation.SupervisedLDA),
     ]
     for root, sub, mod in pairs:
         assert root is sub is mod

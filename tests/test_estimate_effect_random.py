@@ -100,9 +100,10 @@ def test_random_intercept_matches_lme4():
     tmp = tempfile.mkdtemp()
     p = os.path.join(tmp, "d.csv")
     pd.DataFrame({"y": y, "x": x, "grp": group}).to_csv(p, index=False)
+    p_r = p.replace("\\", "/")
     script = f"""
     ok <- suppressMessages(require(lme4)); if (!ok) quit(status = 42)
-    d <- read.csv("{p}"); d$grp <- factor(d$grp)
+    d <- read.csv("{p_r}"); d$grp <- factor(d$grp)
     m <- lmer(y ~ x + (1 | grp), data = d, REML = TRUE,
               control = lmerControl(calc.derivs = FALSE))
     fe <- fixef(m); se <- sqrt(diag(as.matrix(vcov(m))))
@@ -110,7 +111,10 @@ def test_random_intercept_matches_lme4():
     cat(fe[1], fe[2], se[1], se[2],
         vc$sdcor[vc$grp == "grp"], vc$sdcor[vc$grp == "Residual"])
     """
-    res = subprocess.run(["Rscript", "-e", script], capture_output=True, text=True)
+    r_script = os.path.join(tmp, "lme4.R")
+    with open(r_script, "w", encoding="utf-8") as fh:
+        fh.write(script)
+    res = subprocess.run(["Rscript", r_script], capture_output=True, text=True)
     assert res.returncode == 0, res.stderr
     r_int, r_x, r_se_int, r_se_x, r_sd_grp, r_sd_resid = map(float, res.stdout.split())
 

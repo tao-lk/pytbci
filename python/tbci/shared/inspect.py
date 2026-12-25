@@ -111,7 +111,7 @@ def frex(topic_word, vocabulary=None, *, w=0.5, n=10, word_counts=None, corpus=N
         raise ValueError(f"w (frequency weight) must be in [0, 1], got {w!r}")
     if not isinstance(n, (int, np.integer)) or n < 1:
         raise ValueError(f"n must be a positive integer, got {n!r}")
-    from ._tbci import inspect_frex_scores
+    from .._tbci import inspect_frex_scores
 
     vocabulary = _vocabulary_of(topic_word, vocabulary)
     phi = _as_topic_word(topic_word)
@@ -246,7 +246,7 @@ def label_topics(topic_word, vocabulary=None, *, n=10, word_counts=None, corpus=
     `topic_word` is a fitted model (uses its ``topic_word`` and ``vocabulary``)
     or a ``(K, V)`` array, in which case pass ``vocabulary``.
     """
-    from ._tbci import inspect_lift_scores, inspect_score_scores
+    from .._tbci import inspect_lift_scores, inspect_score_scores
 
     vocabulary = _vocabulary_of(topic_word, vocabulary)
     phi = _as_topic_word(topic_word)
@@ -291,9 +291,9 @@ class TopicTable(list):
 
     It is a ``list`` subclass, so it iterates, indexes, and hands to
     ``pandas.DataFrame(...)`` exactly like the plain list it always returned.
-    ``.to_frame()`` is the same tidy shape :func:`search_k` and the effect /
-    robustness results expose, so you do not have to remember which helpers wrap
-    their output and which do not.
+    ``.to_frame()`` is the same tidy shape the effect and robustness results
+    expose, so you do not have to remember which helpers wrap their output and
+    which do not.
     """
 
     def to_frame(self):
@@ -1055,8 +1055,8 @@ class EffectList(list):
     :class:`TopicEffect` objects, one per topic.
 
     It *is* a plain ``list`` (index it, iterate it, ``len()`` it), with one
-    convenience the siblings :func:`search_k` / :func:`topic_table` /
-    :func:`bootstrap_stability` also give: a container-level :meth:`to_frame`, so
+    convenience the sibling containers :func:`topic_table` also give: a
+    container-level :meth:`to_frame`, so
     ``estimate_effect(...).to_frame()`` works without the
     ``pd.concat([e.to_frame() for e in effects])`` boilerplate.
 
@@ -1197,9 +1197,8 @@ def check_residuals(model, docs, *, tol=0.01):
 
     Under a correctly specified model the multinomial residuals have dispersion
     ``σ² = 1``. A dispersion well above 1 (small p-value) is evidence the latent
-    topics cannot absorb the overdispersion — i.e. K is too low. Run it alongside
-    :func:`search_k`. `docs` are the tokenized training documents aligned to
-    ``model.doc_topic``'s rows.
+    topics cannot absorb the overdispersion — i.e. K is too low. `docs` are the
+    tokenized training documents aligned to ``model.doc_topic``'s rows.
 
     Returns a :class:`ResidualCheck` with ``dispersion`` (σ²), ``pvalue`` (χ²
     test of σ²=1 vs σ²>1), and ``df``.
@@ -1209,7 +1208,7 @@ def check_residuals(model, docs, *, tol=0.01):
     Stata plugin consume), so every host reports one stm-faithful number. Only the
     upper-tail χ² p-value is formed here.
     """
-    from ._tbci import inspect_residual_dispersion
+    from .._tbci import inspect_residual_dispersion
 
     phi = np.asarray(model.topic_word, dtype=np.float64)
     theta = np.asarray(model.doc_topic, dtype=np.float64)
@@ -1523,13 +1522,13 @@ def topic_stability(runs, *, num_topics=None, k=None, seeds=None, model_factory=
     - **From fitted runs** (the base form): ``runs`` is a list of fitted models
       or topic-word arrays over the *same* vocabulary (e.g. fits at different
       seeds, or on bootstrap resamples). You control exactly what is compared.
-    - **From a corpus** (the convenience overload, matching
-      :func:`bootstrap_stability`'s ``docs`` + ``num_topics`` convention): pass
-      the corpus as ``runs`` together with ``num_topics=`` (``k=`` is accepted as
-      an alias, matching :func:`bootstrap_stability`) and/or ``seeds=``, and it
-      fits one model per seed for you (``LDA(num_topics=k, seed=s)`` by default, or
-      your ``model_factory``) before scoring. ``seeds`` defaults to ``range(5)``;
-      extra keywords / ``fit_kwargs=`` forward to each ``fit``.
+    - **From a corpus** (the convenience overload, using the same ``docs`` +
+      ``num_topics`` convention as robustness diagnostics): pass the corpus as
+      ``runs`` together with ``num_topics=`` (``k=`` is accepted as an alias) and/or
+      ``seeds=``, and it fits one model per seed for you
+      (``LDA(num_topics=k, seed=s)`` by default, or your ``model_factory``)
+      before scoring. ``seeds`` defaults to ``range(5)``; extra keywords /
+      ``fit_kwargs=`` forward to each ``fit``.
 
     Either way, each later run's topics are matched to the first run's, and
     stability is the mean Jaccard overlap of their top-`topn` words. Returns a
@@ -1547,8 +1546,7 @@ def topic_stability(runs, *, num_topics=None, k=None, seeds=None, model_factory=
     ``init="random"`` (which does respond to ``seed``) or measure stability on
     bootstrap resamples of the documents instead.
     """
-    # k= is bootstrap_stability's name for the topic count; accept it here too so
-    # the two robustness siblings share one convention (issue #755 follow-up).
+    # accept k as an alias for num_topics so robustness helpers share one convention
     if k is not None:
         if num_topics is not None and int(k) != int(num_topics):
             raise ValueError(

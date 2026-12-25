@@ -24,7 +24,7 @@ def test_cvb0_models_reproduce_same_seed():
     fits = [
         lambda: tbci.LDA(3, sampler="cvb0", seed=7).fit(_DOCS, iters=15),
         lambda: tbci.DMR(3, sampler="cvb0", seed=7).fit(
-            _DOCS, prevalence=_PREVALENCE, iters=15),
+            _DOCS, features=_PREVALENCE, iters=15),
         lambda: tbci.KeyATM(_KEYWORDS, num_topics=3, sampler="cvb0", seed=7).fit(
             _DOCS, iters=15),
     ]
@@ -40,7 +40,7 @@ def test_cvb0_thread_count_does_not_change_result():
         lambda threads: tbci.LDA(3, sampler="cvb0", seed=7).fit(
             _DOCS, iters=15, num_threads=threads),
         lambda threads: tbci.DMR(3, sampler="cvb0", seed=7).fit(
-            _DOCS, prevalence=_PREVALENCE, iters=15, num_threads=threads),
+            _DOCS, features=_PREVALENCE, iters=15, num_threads=threads),
         lambda threads: tbci.KeyATM(_KEYWORDS, num_topics=3, sampler="cvb0",
                                     seed=7).fit(_DOCS, iters=15, num_threads=threads),
     ):
@@ -51,8 +51,11 @@ def test_cvb0_thread_count_does_not_change_result():
 
 
 def test_stm_and_ctm_reproduce_same_seed():
+    prevalence = np.column_stack([
+        np.ones(len(_DOCS)), np.array([float(i % 2) for i in range(len(_DOCS))])
+    ])
     for make in (
-        lambda: tbci.STM(3, seed=7).fit(_DOCS, iters=15),
+        lambda: tbci.STM(3, seed=7).fit(_DOCS, prevalence=prevalence, iters=15),
         lambda: tbci.CTM(3, seed=7).fit(_DOCS, iters=15),
     ):
         a = make()

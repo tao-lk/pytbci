@@ -72,6 +72,37 @@ print(m.topic_word.shape)
 | measure | `Scholar` | 嵌入正则化主题模型 | `none` | 无主题比例后验，需外部 bootstrap |
 | measure | `SupervisedLDA` | 监督主题模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
 
+## 文本预处理与停用词
+
+停用词资源由 `scripts/update_stopwords.py` 合并去重生成，来源包括 `stopwords-iso`、NLTK 可用语言停用词、项目根目录 `stopwords-master` 中文词库与 jieba 分析器已配置停用词。`tbci.shared.stopwords.stopwords("zh")` 和 `stopwords("en")` 默认读取合并后的词表，`merged=False` 可回到原始 ISO 词表。
+
+`tbci.shared.stopwords.filter_stopwords`、`tbci.tokenize` 与 `tbci.from_dataframe` 接受 `keep_words`、`custom_stopwords` 与 `domain_dict`。保留词优先级高于内置停用词和自定义停用词。
+
+```python
+import tbci
+from tbci.shared.tokenization import Tokenizer
+
+tokens = tbci.tokenize(
+    "国务院发布人工智能政策",
+    stopwords="zh",
+    custom_stopwords={"发布"},
+    keep_words={"国务院"},
+    domain_dict=["国务院", "人工智能", "政策"],
+)
+
+tok = Tokenizer(
+    backend="auto",
+    language="zh",
+    stopwords="zh",
+    keep_words={"基层治理"},
+    custom_stopwords={"本文"},
+    domain_dict={"基层治理": 50000, "人工智能": 50000},
+)
+docs = [tok("本文讨论基层治理与人工智能政策")]
+```
+
+`Tokenizer` 不绑定具体语言或分词实现。`backend` 支持 `regex`、`jieba`、`auto` 与自定义可调用对象；领域词典会作为保留词加入 jieba 私有分词器，避免领域词被切碎。未安装 jieba 时 `auto` 自动退回正则分词。
+
 ## 五角色因果适配层
 
 `tbci.causal` 把13个模型的输出整理为结果、中介、暴露、混杂、机制五类测量与设计产物，只提供矩阵、抽样、设计表、折编号和分层结果，不拟合因果估计器，也不为无后验模型伪造区间。

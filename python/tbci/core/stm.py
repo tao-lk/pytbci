@@ -1,18 +1,23 @@
 """STM, the structural topic model."""
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import numpy as np
 
 from .._tbci import STM as _STM
 from ..shared.design import (
+    _bs_knots, _bspline_derivs, _bspline_order_bases, _shove_boundary_knots,
     align_corpus, bs, interaction, s, spline,
 )
 from ..shared.effects import (
+    _normal_ppf,
     EffectList, TopicEffect, average_marginal_effects, ame,
     composition_theta, dirichlet_theta_samples, estimate_effect, model_family,
     posterior_theta_samples, predicted_prevalence, PredictedPrevalence,
     prevalence_ci, standard_errors,
 )
+from ..shared.inspect import topic_correlation
 
 __all__ = ["STM", "TopicCorrelationCI", "transform", "beta_from_reference",
            "topic_correlation_ci"]

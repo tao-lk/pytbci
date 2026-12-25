@@ -10,8 +10,11 @@
 
 pub use tbci_core::{corpus, ctm, cvb0, estimator, inspect, linalg, spectral, variational};
 
-pub mod cvb0_ext;
+#[allow(non_upper_case_globals)]
+pub const __version__: &str = env!("CARGO_PKG_VERSION");
+
 pub mod conformance;
+pub mod cvb0_ext;
 pub mod detm;
 pub mod dmr;
 pub mod dtm;

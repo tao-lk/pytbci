@@ -9,6 +9,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from .inspect import TopicEffect, EffectList, _coerce_design
+from .results import StrataPrevalence
 
 __all__ = [
     "estimate_effect", "EffectList", "TopicEffect", "average_marginal_effects", "ame",
@@ -2835,10 +2836,10 @@ def posterior_theta_samples(model, nsims=25, seed=0, *, uncertainty="local"):
                 f"{cls_name} needs at least 2 topics for sentiment draws; "
                 f"doc_topic has {k} columns"
             )
-        if lam.shape[1] != k - 1:
+        if lam.shape[1] != 2 * k - 1:
             raise ValueError(
                 f"{cls_name} eta_mean has {lam.shape[1]} columns but doc_topic has "
-                f"{k} columns; expected eta_mean with doc_topic columns - 1"
+                f"{k} columns; expected eta_mean with 2 * doc_topic columns - 1"
             )
         lam = lam[:, : k - 1]
         cov = cov[:, : k - 1, : k - 1]

@@ -8,6 +8,7 @@ import pytest
 
 import tbci
 from tbci.core import keyatm
+from tbci.shared import effects
 
 A = ["tax", "market", "trade"]
 B = ["war", "troop", "militari"]
@@ -75,7 +76,7 @@ def test_top_topics_shape_and_sorting():
     docs, _ = _corpus()
     m = tbci.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
     m.fit(docs, iters=150)
-    tt = keyatm.top_topics(m, n=2)
+    tt = effects.top_topics(m, n=2)
     assert len(tt) == len(docs)
     for row in tt:
         assert len(row) == 2
@@ -85,7 +86,7 @@ def test_top_topics_shape_and_sorting():
 
 def test_top_topics_from_raw_theta():
     theta = np.array([[0.1, 0.7, 0.2], [0.6, 0.3, 0.1]])
-    tt = keyatm.top_topics(theta, n=1, topic_names=["a", "b", "c"])
+    tt = effects.top_topics(theta, n=1, topic_names=["a", "b", "c"])
     assert tt[0][0] == ("b", pytest.approx(0.7))
     assert tt[1][0] == ("a", pytest.approx(0.6))
 
@@ -94,7 +95,7 @@ def test_by_strata_recovers_group_structure():
     docs, strata = _corpus()
     m = tbci.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
     m.fit(docs, iters=200)
-    res = keyatm.by_strata(m, strata)
+    res = effects.by_strata(m, strata)
     levels = {s.stratum: s for s in res}
     assert set(levels) == {"C", "L"}
     for s in res:
@@ -111,7 +112,7 @@ def test_by_strata_recovers_group_structure():
 def test_by_strata_validates_length():
     theta = np.full((5, 3), 1 / 3)
     with pytest.raises(ValueError):
-        keyatm.by_strata(theta, ["a", "b"])
+        effects.by_strata(theta, ["a", "b"])
 
 
 def test_all_out_of_vocab_seeded_topic_raises(recwarn):
@@ -132,3 +133,4 @@ def test_duplicate_keyword_string_fits_without_panicking():
     m = tbci.KeyATM({"econ": ["tax", "tax", "market"], "war": B}, num_topics=3, seed=1)
     m.fit(docs, iters=5)  # must not raise or panic
     assert np.isfinite(np.asarray(m.topic_word)).all()
+

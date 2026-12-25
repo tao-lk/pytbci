@@ -306,7 +306,7 @@ def _occurrences(texts, vocab, tops, window):
     when available and falling back to the pure-Python scan otherwise. A
     ``window`` of 0 requests document-level co-occurrence (UMass)."""
     try:
-        from ._tbci import window_cooccurrence
+        from .._tbci import window_cooccurrence
     except ImportError:
         window_cooccurrence = None
 
@@ -922,7 +922,7 @@ def exclusivity(model_or_phi, *, n=10, w=0.7, rank="prob"):
         # per-word FREX scores the prob path uses, we pass `1 - w` here so the
         # exclusivity weight lines up (their frequency/exclusivity ranks already
         # match: log is monotone, so beta/colsum and logbeta-lse rank the same).
-        from ._tbci import inspect_frex_scores
+        from .._tbci import inspect_frex_scores
 
         scores = np.asarray(
             inspect_frex_scores(phi.tolist(), [], 1.0 - float(w)), dtype=np.float64
@@ -932,7 +932,7 @@ def exclusivity(model_or_phi, *, n=10, w=0.7, rank="prob"):
             [np.sort(scores[t])[::-1][:n].sum() for t in range(scores.shape[0])],
             dtype=np.float64,
         )
-    from ._tbci import inspect_exclusivity
+    from .._tbci import inspect_exclusivity
 
     return np.asarray(
         inspect_exclusivity(phi.tolist(), int(n), float(w)), dtype=np.float64
@@ -953,7 +953,7 @@ def semantic_coherence(model_or_phi, texts, vocabulary=None, *, n=10):
     a :class:`tbci.Corpus`, raw-string documents, or a list of token lists (raw
     strings are tokenized, not scored character-by-character; see issue #648).
     """
-    from ._tbci import inspect_semantic_coherence
+    from .._tbci import inspect_semantic_coherence
 
     phi = _as_topic_word(model_or_phi)
     # Fall back to the corpus's own vocabulary when the model/array carries none.

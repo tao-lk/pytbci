@@ -4,13 +4,47 @@ from __future__ import annotations
 
 import importlib
 
-from ._tbci import Corpus, DEFAULT_TOKEN_REGEX, __version__, tokenize
+from ._tbci import Corpus, DEFAULT_TOKEN_REGEX, __version__
+from ._tbci import tokenize as _rust_tokenize
 from .shared.frames import align, from_dataframe
-from .shared.design import one_hot
+from .shared.design import one_hot, spline, interaction
 from . import shared, core, design, measure, causal
 from .core import STM, KeyATM, STS
 from .design import DMR, GDMR, SAGE, DTM, DETM, TopicsOverTime
 from .measure import LDA, CTM, Scholar, SupervisedLDA
+
+
+def tokenize(text, *, lowercase=True, stopwords=None, token_regex=None,
+             min_length=1, keep_words=None, custom_stopwords=None,
+             domain_dict=None):
+    """Tokenize text with optional keep-word, custom stopword, and domain terms.
+
+    ``stopwords`` accepts a language code/name or an iterable of words.
+    ``keep_words`` wins over every stopword source, including
+    ``custom_stopwords``. A ``domain_dict`` protects the listed terms from being
+    split and keeps them in the output. The underlying implementation is
+    language-neutral; use :class:`tbci.shared.tokenization.Tokenizer` for full
+    Chinese jieba segmentation or a custom backend.
+    """
+    if domain_dict is not None:
+        from .shared.tokenization import Tokenizer
+        return Tokenizer(
+            backend="regex", stopwords=stopwords,
+            custom_stopwords=custom_stopwords, keep_words=keep_words,
+            domain_dict=domain_dict, min_length=min_length, lowercase=lowercase,
+            token_regex=token_regex,
+        )(text)
+    if keep_words is not None or custom_stopwords is not None:
+        from .shared.stopwords import resolve_stopwords
+        effective = resolve_stopwords(
+            stopwords, custom_stopwords=custom_stopwords,
+            keep_words=keep_words, lowercase=lowercase,
+        )
+        stopwords = list(effective) if effective is not None else None
+    return _rust_tokenize(
+        text, lowercase=lowercase, stopwords=stopwords,
+        token_regex=token_regex, min_length=min_length,
+    )
 
 __all__ = [
     "Corpus", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",

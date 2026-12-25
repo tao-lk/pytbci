@@ -154,7 +154,15 @@ def extract(model, *, corpus=None, nsims=25, seed=0, external_draws=None, source
     elif fam == "dirichlet":
         retained = getattr(model, "theta_draws", None)
         if retained is not None:
-            draws = np.asarray(retained, dtype=np.float64)
+            arr = np.asarray(retained, dtype=np.float64)
+            if arr.ndim == 3 and arr.shape[0] >= nsims:
+                draws = arr[:nsims]
+            elif arr.ndim == 3 and arr.shape[0] >= 1:
+                rng = np.random.default_rng(seed)
+                pick = rng.integers(0, arr.shape[0], size=nsims)
+                draws = arr[pick]
+            else:
+                draws = composition_theta(model, corpus, nsims=nsims, seed=seed)
         else:
             draws = composition_theta(model, corpus, nsims=nsims, seed=seed)
         uncertainty = "posterior"
