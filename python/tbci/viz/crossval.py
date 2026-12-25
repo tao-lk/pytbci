@@ -267,8 +267,8 @@ class CrossValidationPlot(Panel):
             ax.set_ylabel(theme.tr("Observed", "观测值"), fontsize=9.8, color=t["muted"])
             ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="left", fontsize=10.6,
                          color=t["ink_soft"], pad=8)
-            ax.legend(
-                loc="lower right", frameon=True, facecolor=t["surface"],
+            theme.auto_legend(
+                ax, frameon=True, facecolor=t["surface"],
                 edgecolor=t["border"], framealpha=0.94, fontsize=9.2,
                 borderpad=0.55, handlelength=1.0,
             )

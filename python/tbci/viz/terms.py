@@ -166,8 +166,8 @@ class TermBarchart(Panel):
         ax.xaxis.grid(True, color=t["grid"], lw=0.75, zorder=0)
         if self._overlay is not None or self._inclusion is not None:
             handles, labels = ax.get_legend_handles_labels()
-            ax.legend(
-                handles, labels, loc="lower right", frameon=True,
+            theme.auto_legend(
+                ax, handles, labels, frameon=True,
                 facecolor=t["surface"], edgecolor=t["border"], framealpha=0.92,
                 borderpad=0.6, handlelength=1.0, fontsize=9.8,
             )

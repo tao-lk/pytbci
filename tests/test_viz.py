@@ -523,3 +523,119 @@ def test_panel_titles_are_centered_and_large(lda):
     assert abs(float(ax.title.get_position()[0]) - 0.5) < 1e-6
     assert ax.title.get_fontweight() >= 600
     plt.close(fig)
+
+
+def test_auto_legend_anchors_inside_axes_away_from_lines():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    fig, ax = plt.subplots(figsize=(5.0, 3.4), layout="constrained")
+    x = np.linspace(0.0, 1.0, 40)
+    ax.plot(x, 0.75 * x + 0.1, label="treated")
+    ax.plot(x, 0.75 * x + 0.2, label="control")
+    legend = theme.auto_legend(ax, frameon=True)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    axes_box = ax.get_window_extent(renderer)
+    legend_box = legend.get_window_extent(renderer)
+    assert axes_box.x0 - 1.0 <= legend_box.x0
+    assert legend_box.x1 <= axes_box.x1 + 1.0
+    assert axes_box.y0 - 1.0 <= legend_box.y0
+    assert legend_box.y1 <= axes_box.y1 + 1.0
+    plt.close(fig)
+
+
+def test_title_and_subtitle_keep_vertical_separation():
+    plt = pytest.importorskip("matplotlib.pyplot")
+    fig = plt.figure(figsize=(6.4, 4.2), layout="constrained")
+    ax = fig.add_subplot(111)
+    theme.left_title(ax, "Panel title", "Panel subtitle")
+    theme.figure_title(fig, "Figure title", "Figure subtitle")
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    axes_title = ax.title.get_window_extent(renderer)
+    axes_subtitle = next(t for t in ax.texts if t.get_text() == "Panel subtitle")
+    sub_box = axes_subtitle.get_window_extent(renderer)
+    assert axes_title.y0 - sub_box.y1 >= 4.0
+    figure_title = fig._suptitle.get_window_extent(renderer)
+    figure_subtitle = next(t for t in fig.texts if t.get_text() == "Figure subtitle")
+    fig_sub_box = figure_subtitle.get_window_extent(renderer)
+    assert figure_title.y0 - fig_sub_box.y1 >= 4.0
+    plt.close(fig)
+
+
+def test_word_cloud_uses_canvas_and_keeps_terms_separated(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    panel = viz.WordCloud(lda, topic=0, n=min(24, len(lda.vocabulary)))
+    fig = panel.to_png(None)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    ax = fig.axes[0]
+    axes_box = ax.get_window_extent(renderer)
+    terms = set(panel.to_frame()["term"])
+    boxes = [
+        text.get_window_extent(renderer)
+        for text in ax.texts if text.get_text() in terms
+    ]
+    assert boxes
+    for i, first in enumerate(boxes):
+        for second in boxes[i + 1:]:
+            assert not first.overlaps(second)
+    left = min(box.x0 for box in boxes)
+    right = max(box.x1 for box in boxes)
+    bottom = min(box.y0 for box in boxes)
+    top = max(box.y1 for box in boxes)
+    assert (right - left) / axes_box.width >= 0.62
+    assert (top - bottom) / axes_box.height >= 0.55
+    plt.close(fig)
+
+
+def test_word_probability_histogram_reserves_median_headroom(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    panel = viz.WordProbabilityHistogram(lda, topic=0, n=min(40, len(lda.vocabulary)))
+    fig = panel.to_png(None)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    ax = fig.axes[0]
+    heights = [patch.get_height() for patch in ax.patches if patch.get_height() > 0]
+    assert heights
+    assert ax.get_ylim()[1] >= max(heights) * 1.15
+    median_text = next(
+        text for text in ax.texts
+        if text.get_text().startswith(("中位数", "median"))
+    )
+    median_box = median_text.get_window_extent(renderer)
+    above_bars = ax.transData.transform((0.0, max(heights)))[1]
+    assert median_box.y0 >= above_bars
+    plt.close(fig)
+
+
+def test_document_inspector_tokens_and_neighbors_stay_in_their_panels(lda, docs):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    long_docs = [list(doc) * 6 for doc in docs]
+    panel = viz.DocumentInspector(lda, long_docs, doc=0)
+    fig = panel.to_png(None)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    assert fig.get_size_inches()[1] > 7.0
+    theta_ax, text_ax, neigh_ax = fig.axes
+    assert theta_ax.get_position().y0 > text_ax.get_position().y0 > neigh_ax.get_position().y0
+    text_box = text_ax.get_window_extent(renderer)
+    term_texts = [
+        text for text in text_ax.texts
+        if text.get_text() in set(token for token, _topic, _prob in panel._tokens)
+    ]
+    assert len(term_texts) == len(panel._tokens)
+    token_boxes = [text.get_window_extent(renderer) for text in term_texts]
+    for box in token_boxes:
+        assert box.x0 >= text_box.x0 - 1.0
+        assert box.x1 <= text_box.x1 + 1.0
+        assert box.y0 >= text_box.y0 - 1.0
+        assert box.y1 <= text_box.y1 + 1.0
+    for i, first in enumerate(token_boxes):
+        for second in token_boxes[i + 1:]:
+            assert not first.overlaps(second)
+    neigh_box = neigh_ax.get_window_extent(renderer)
+    for text in neigh_ax.texts:
+        box = text.get_window_extent(renderer)
+        if box.y0 <= neigh_box.y1:
+            assert box.x1 <= neigh_box.x1 + 1.0
+    plt.close(fig)

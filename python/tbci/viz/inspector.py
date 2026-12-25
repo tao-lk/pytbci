@@ -113,36 +113,73 @@ class DocumentInspector(Panel):
         return self._neighbors
 
     # --- figure -------------------------------------------------------------
-    def _estimate_text_lines(self):
-        """Conservative line count for sizing the token panel before drawing."""
-        units = 0.0
-        lines = 1
-        for token, _topic, _prob in self._tokens:
-            weight = sum(1.15 if ord(ch) > 127 else 0.64 for ch in str(token)) + 0.9
-            if units > 0 and units + weight > 82.0:
-                lines += 1
-                units = 0.0
-            units += weight
+    def _token_font(self, token):
+        from matplotlib.font_manager import FontProperties
+
+        non_ascii = any(ord(ch) > 127 for ch in str(token))
+        family = "sans-serif" if non_ascii else "monospace"
+        return family, FontProperties(family=family, size=9.8)
+
+    def _layout_tokens(self, renderer, available_px):
+        """Break tokens into lines using the same font metrics as the drawing."""
+        pad_px = 0.24 * 9.8 * renderer.dpi / 72.0
+        gap_px = 5.0
+        lines = []
+        current = []
+        cursor = 0.0
+        for token, topic, _prob in self._tokens:
+            family, fp = self._token_font(token)
+            width, _height, _descent = renderer.get_text_width_height_descent(
+                str(token), fp, ismath=False,
+            )
+            colored = self._color_for(topic) is not None
+            chip_w = width + (2.0 * pad_px if colored else 0.0)
+            if current and cursor + chip_w > available_px:
+                lines.append(current)
+                current, cursor = [], 0.0
+            current.append((str(token), family, colored, topic, cursor, chip_w))
+            cursor += chip_w + gap_px
+        if current:
+            lines.append(current)
         return lines
 
-    def _panel_heights(self):
-        theta_h = max(1.15, 0.32 * len(self._top) + 0.65)
-        text_h = max(1.0, 0.25 * self._estimate_text_lines() + 0.72)
-        neigh_h = 0.46 * max(len(self._neighbors), 1) + 0.85
-        return theta_h, text_h, neigh_h
+    def _measure(self, fig):
+        fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        left, right = 0.055, 0.985
+        width_px = fig.get_size_inches()[0] * fig.dpi * (right - left) - 6.0
+        lines = self._layout_tokens(renderer, max(width_px, 20.0))
+        font_px = 9.8 * fig.dpi / 72.0
+        line_h = font_px * 1.5 + 4.0
+        return lines, line_h
 
     def _figure(self, *, figsize=None, **kwargs):
         plt = _require("matplotlib.pyplot", "viz")
         theme.apply_matplotlib(plt)
-        # This panel places token chips from renderer-measured pixel widths;
-        # constrained layout would re-flow the axes after those measurements.
-        fig = plt.figure(figsize=figsize or self._figsize())
-        self._draw(fig, **kwargs)
+        width = float(figsize[0]) if figsize else 8.6
+        # This panel places chips and cards from renderer-measured pixel widths,
+        # so the final canvas height is derived before drawing the axes.
+        probe = plt.figure(figsize=(width, 6.0))
+        lines, line_h = self._measure(probe)
+        plt.close(probe)
+        n_lines = len(lines)
+        text_extra = 1 if self._truncated else 0
+        text_h = max(0.38, (n_lines + text_extra) * line_h / probe.dpi + 0.10)
+        theta_h = max(0.95, 0.25 * len(self._top) + 0.45)
+        neigh_h = 0.56 * max(len(self._neighbors), 1) + 0.06
+        header = theme.header_reserve_in(16.0, subtitle=True)
+        section = 0.72
+        needed = (header + section + theta_h + 0.36 + 0.12
+                  + section + text_h + 0.12 + section + neigh_h + 0.10)
+        height = max(needed, float(figsize[1])) if figsize else needed
+        fig = plt.figure(figsize=(width, height))
+        self._draw(fig, lines=lines, line_h=line_h, theta_h=theta_h,
+                   text_h=text_h, neigh_h=neigh_h, header=header,
+                   section=section, fig_width=width)
         return fig
 
     def _figsize(self):
-        theta_h, text_h, neigh_h = self._panel_heights()
-        return (8.6, 0.9 + theta_h + text_h + neigh_h + 0.55)
+        return (8.6, 9.6)
 
     def _label(self, topic):
         return (
@@ -155,16 +192,27 @@ class DocumentInspector(Panel):
             return None
         return self._color.get(topic)
 
-    def _draw(self, fig):
-        theta_h, text_h, neigh_h = self._panel_heights()
-        gs = fig.add_gridspec(
-            3, 1,
-            height_ratios=[theta_h, text_h, neigh_h],
-            hspace=0.42, left=0.045, right=0.985, top=0.885, bottom=0.025,
-        )
-        self._draw_theta(fig.add_subplot(gs[0]))
-        self._draw_text(fig.add_subplot(gs[1]))
-        self._draw_neighbors(fig.add_subplot(gs[2]))
+    def _draw(self, fig, *, lines, line_h, theta_h, text_h, neigh_h,
+              header, section, fig_width):
+        height = fig.get_size_inches()[1]
+        left, right = 0.055, 0.985
+        width = right - left
+
+        def place(slot_in, height_in):
+            nonlocal cursor
+            top_axes = cursor - section
+            bottom_axes = top_axes - height_in
+            ax = fig.add_axes([left, bottom_axes / height, width, height_in / height])
+            cursor = bottom_axes - slot_in
+            return ax
+
+        cursor = height - header
+        theta_ax = place(0.36 + 0.12, theta_h)
+        text_ax = place(0.12, text_h)
+        neigh_ax = place(0.10, neigh_h)
+        self._draw_theta(theta_ax)
+        self._draw_text(text_ax, lines=lines, line_h=line_h)
+        self._draw_neighbors(neigh_ax)
         if theme.is_default_topic_label(self.dominant, self._label(self.dominant)):
             dominant_text = theme.tr("dominant topic {t}", "主导主题{t}", t=self.dominant)
         else:
@@ -174,7 +222,7 @@ class DocumentInspector(Panel):
         theme.figure_title(
             fig, theme.tr(self.title, "文档细读"),
             theme.tr("Document {d} · {dom}", "文档{d} · {dom}", d=self.doc, dom=dominant_text),
-            fontsize=12.5,
+            fontsize=16.0,
         )
 
     def _draw_theta(self, ax):
@@ -213,9 +261,7 @@ class DocumentInspector(Panel):
             fontsize=12.5, pad=25,
         )
 
-    def _draw_text(self, ax):
-        from matplotlib.font_manager import FontProperties
-
+    def _draw_text(self, ax, *, lines, line_h):
         t = theme.tokens()
         theme.style_axes(ax, grid=None, spines=("top", "right", "left", "bottom"))
         ax.set_xticks([])
@@ -229,46 +275,15 @@ class DocumentInspector(Panel):
                 ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
                 theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
                          "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
-                fontsize=12.5, pad=25,
+                fontsize=12.5,
             )
             return
 
-        # Measure each token with the real renderer so mixed CJK/Latin chips are
-        # packed without overlap; fixed character units cannot handle wide glyphs.
         fig = ax.figure
-        fig.canvas.draw()
         renderer = fig.canvas.get_renderer()
         bbox = ax.get_window_extent(renderer)
         inverse = ax.transAxes.inverted()
-
-        def font_for(token):
-            non_ascii = any(ord(ch) > 127 for ch in str(token))
-            family = "sans-serif" if non_ascii else "monospace"
-            return family, FontProperties(family=family, size=8.0)
-
-        pad_x = 8.0
-        gap_x = 4.0
-        avail = max(bbox.width - 4.0, 1.0)
-        lines = []
-        current = []
-        cursor = 0.0
-        for token, topic, _prob in self._tokens:
-            family, fp = font_for(token)
-            width, _height, _descent = renderer.get_text_width_height_descent(
-                str(token), fp, ismath=False,
-            )
-            colored = self._color_for(topic) is not None
-            chip_w = width + (pad_x if colored else 2.0)
-            if current and cursor + chip_w > avail:
-                lines.append(current)
-                current, cursor = [], 0.0
-            current.append((str(token), family, colored, topic, cursor, width + 2.0))
-            cursor += chip_w + gap_x
-        if current:
-            lines.append(current)
-
-        font_px = 8.0 * fig.dpi / 72.0
-        line_h = font_px * 1.78 + 5.0
+        line_h = line_h * fig.dpi / renderer.dpi
         top_px = bbox.y1 - 2.0
         for row, line in enumerate(lines):
             center_y = top_px - row * line_h - line_h * 0.5
@@ -286,13 +301,13 @@ class DocumentInspector(Panel):
                     fontsize=9.8, family=family, va="center", ha="left",
                     color=t["ink"], zorder=3,
                     bbox=dict(
-                        boxstyle="round,pad=0.18",
+                        boxstyle="round,pad=0.24",
                         facecolor=self._color_for(topic),
                         alpha=0.24, edgecolor="none",
                     ),
                 )
         if self._truncated:
-            _, y_trunc = inverse.transform((bbox.x0 + 2.0, top_px - len(lines) * line_h - 5.0))
+            _, y_trunc = inverse.transform((bbox.x0 + 2.0, top_px - len(lines) * line_h - 4.0))
             ax.text(
                 0.0, max(0.015, y_trunc), theme.tr("… truncated", "… 已截断"),
                 transform=ax.transAxes, fontsize=9.2,
@@ -302,8 +317,31 @@ class DocumentInspector(Panel):
             ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
             theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
                      "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
-            fontsize=12.5, pad=25,
+            fontsize=12.5,
         )
+
+    def _fit_text(self, text, renderer, max_px):
+        from matplotlib.font_manager import FontProperties
+
+        value = " ".join(str(text).split())
+        fp = FontProperties(family="sans-serif", size=9.8)
+
+        def width(candidate):
+            return renderer.get_text_width_height_descent(
+                candidate, fp, ismath=False,
+            )[0]
+
+        if width(value) <= max_px:
+            return value
+        ellipsis = "…"
+        low, high = 0, len(value)
+        while low < high:
+            middle = (low + high + 1) // 2
+            if width(value[:middle].rstrip() + ellipsis) <= max_px:
+                low = middle
+            else:
+                high = middle - 1
+        return value[:low].rstrip() + ellipsis
 
     def _draw_neighbors(self, ax):
         from matplotlib.patches import FancyBboxPatch
@@ -320,6 +358,9 @@ class DocumentInspector(Panel):
             ax.text(0.0, 0.55, theme.tr("No neighbor documents available", "没有近邻文档"),
                     transform=ax.transAxes, fontsize=10.6, color=t["muted"])
         else:
+            renderer = ax.figure.canvas.get_renderer()
+            bbox = ax.get_window_extent(renderer)
+            max_snippet = max(40.0, 0.80 * bbox.width - 6.0)
             slots = len(neighbors)
             top = 0.94
             bottom = 0.08
@@ -342,19 +383,19 @@ class DocumentInspector(Panel):
                     snippet = "".join(parts) if has_cjk else " ".join(parts)
                 else:
                     snippet = " ".join(str(text).split())
-                snippet = _trim_snippet(snippet, 58.0)
+                snippet = self._fit_text(snippet, renderer, max_snippet)
                 ax.text(
-                    0.018, y_top - height * 0.5, f"[{idx}]",
+                    0.014, y_top - height * 0.5, f"[{idx}]",
                     transform=ax.transAxes, fontsize=9.8, fontweight=600,
                     color=dominant_color, va="center", ha="left", zorder=2,
                 )
                 ax.text(
-                    0.075, y_top - height * 0.5, f"θ {prop:.2f}",
+                    0.105, y_top - height * 0.5, f"θ {prop:.2f}",
                     transform=ax.transAxes, fontsize=9.8, color=t["muted"],
                     va="center", ha="left", zorder=2,
                 )
                 ax.text(
-                    0.155, y_top - height * 0.5, snippet,
+                    0.172, y_top - height * 0.5, snippet,
                     transform=ax.transAxes, fontsize=9.8, color=t["ink_soft"],
                     va="center", ha="left", zorder=2,
                 )
@@ -368,5 +409,5 @@ class DocumentInspector(Panel):
                 "与主导主题{t}关联最强的文档 · {label}",
                 t=self.dominant, label=_short(self._label(self.dominant), 40))
         theme.left_title(
-            ax, theme.tr("Neighbors", "近邻文档"), neighbor_note, fontsize=12.5, pad=25,
+            ax, theme.tr("Neighbors", "近邻文档"), neighbor_note, fontsize=12.5,
         )

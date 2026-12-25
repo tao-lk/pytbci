@@ -85,7 +85,7 @@ class DynamicTermEvolution(Panel):
                     linewidth=1.7, color=colors[i % len(colors)], label=term, zorder=3)
         ax.set_xlabel(theme.tr("Time slice", "时间切片"))
         ax.set_ylabel(theme.tr("P(w | topic, time)", "P(词 | 主题, 时间)"))
-        ax.legend(loc="best", frameon=False, ncol=2)
+        theme.auto_legend(ax, frameon=False, ncol=2)
         label = _topic_names(self.model)[self.topic]
         theme.left_title(
             ax,
@@ -492,7 +492,7 @@ class GDMRResponse(Panel):
                     color=theme.topic_color(j, n=k), label=str(j), zorder=3)
         ax.set_xlabel(self._meta)
         ax.set_ylabel(theme.tr("Topic prevalence", "主题流行率"))
-        ax.legend(title=theme.tr("Topic", "主题"), ncol=min(k, 4), loc="best")
+        theme.auto_legend(ax, title=theme.tr("Topic", "主题"), ncol=min(k, 4))
         theme.left_title(
             ax,
             theme.tr("GDMR response curves", "GDMR连续元数据响应曲线"),
@@ -542,7 +542,7 @@ class DynamicPrevalence(Panel):
         ax.set_xticklabels(self._labels, rotation=30 if len(self._labels) > 5 else 0)
         ax.set_xlabel(theme.tr("Time segment", "时间片段"))
         ax.set_ylabel(theme.tr("Topic prevalence", "主题流行率"))
-        ax.legend(title=theme.tr("Topic", "主题"), ncol=min(k, 4), loc="best")
+        theme.auto_legend(ax, title=theme.tr("Topic", "主题"), ncol=min(k, 4))
         theme.left_title(
             ax,
             theme.tr("KeyATM dynamic prevalence", "KeyATM动态主题流行率"),

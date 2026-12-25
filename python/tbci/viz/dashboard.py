@@ -159,7 +159,7 @@ body {
   text-align: center;
 }
 .running-meta {
-  margin-top: 7px;
+  margin-top: 10px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
   font-size: 12px;
   color: var(--muted);
@@ -230,7 +230,7 @@ body {
   letter-spacing: -.005em;
 }
 .fig-note {
-  margin: 0 auto 10px auto;
+  margin: 4px auto 11px auto;
   max-width: 78ch;
   font-size: 12.8px;
   line-height: 1.5;

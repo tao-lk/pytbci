@@ -442,7 +442,7 @@ class PropensityOverlapPlot(Panel):
         ax.set_xlim(lo, hi)
         ax.set_xlabel(theme.tr("Estimated propensity score", "估计倾向得分"))
         ax.set_ylabel(theme.tr("Density", "密度"))
-        ax.legend(loc="upper center", frameon=False, ncol=2)
+        theme.auto_legend(ax, frameon=False, ncol=2)
         share = float(self._common.mean()) if self._common.size else 0.0
         subtitle = theme.tr(
             "Common support [{a:.3f}, {b:.3f}] · {p:.0%} of units inside",
@@ -542,7 +542,7 @@ class BalancePlot(Panel):
         handles.append(ax.plot([], [], "o", color=t["primary"], ms=6.0,
                                mec=t["surface"], mew=0.9,
                                label=theme.tr("After matching", "匹配后"))[0])
-        ax.legend(handles=handles, loc="lower right", frameon=False)
+        theme.auto_legend(ax, handles=handles, frameon=False)
         subtitle = theme.tr(
             "Dashed lines mark ±{t:g}; dots beyond are imbalanced",
             "虚线为±{t:g}；超出该范围表示不平衡", t=self._threshold,
@@ -717,7 +717,7 @@ class SyntheticControlPlot(Panel):
         top.plot(x, self._treated, color=t["primary"], lw=1.9,
                  label=theme.tr("Treated", "处理单位"), zorder=3)
         top.set_ylabel(theme.tr("Outcome", "结果变量"))
-        top.legend(loc="upper left", frameon=False, ncol=2)
+        theme.auto_legend(top, frameon=False, ncol=2)
         top.set_title(theme.tr("Observed and counterfactual trajectory",
                                "观测轨迹与反事实轨迹"),
                       loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)

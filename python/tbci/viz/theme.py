@@ -456,21 +456,40 @@ def style_axes(ax, *, grid="y", spines=("top", "right"), facecolor=None):
     return ax
 
 
-def left_title(ax, title, subtitle=None, *, pad=None, fontsize=14.5):
-    """Centered bold title with an optional subtitle beneath it.
+def header_reserve_in(fontsize=16.0, subtitle=True):
+    """Vertical space in inches occupied by the figure header and its gap."""
+    title_h = max(float(fontsize), 16.0) * 1.32 / 72.0
+    if not subtitle:
+        return 0.12 + title_h + 0.14
+    sub_h = 11.0 * 1.35 / 72.0
+    return 0.12 + title_h + 0.12 + sub_h + 0.14
 
-    The function keeps its historical name so existing panels remain compatible.
-    """
+
+def left_title(ax, title, subtitle=None, *, pad=None, fontsize=14.5):
+    """Centered bold title with an optional subtitle beneath it."""
     t = tokens()
     fontsize = max(float(fontsize), 14.5)
-    ax.set_title(
-        title, loc="center", fontsize=fontsize, fontweight=700,
-        color=t["ink"], pad=(pad if pad is not None else (27 if subtitle else 10)),
-    )
     if subtitle:
-        ax.text(
-            0.5, 1.02, subtitle, transform=ax.transAxes, ha="center", va="bottom",
-            fontsize=10.4, color=t["muted"], clip_on=False,
+        # Offset the subtitle in points so its gap to the title is independent
+        # of the axes height; the title pad leaves room for both lines.
+        subtitle_in = 8.5
+        sub_h = 10.4 * 1.32
+        min_pad = subtitle_in + sub_h + 9.0
+        resolved = max(float(pad), min_pad) if pad is not None else min_pad
+        ax.set_title(
+            title, loc="center", fontsize=fontsize, fontweight=700,
+            color=t["ink"], pad=resolved,
+        )
+        ax.annotate(
+            subtitle, xy=(0.5, 1.0), xycoords="axes fraction",
+            xytext=(0.0, subtitle_in), textcoords="offset points",
+            ha="center", va="bottom", fontsize=10.4, color=t["muted"],
+            annotation_clip=False,
+        )
+    else:
+        ax.set_title(
+            title, loc="center", fontsize=fontsize, fontweight=700,
+            color=t["ink"], pad=(pad if pad is not None else 10),
         )
 
 
@@ -478,13 +497,20 @@ def figure_title(fig, title, subtitle=None, *, fontsize=16.0):
     """Centered figure header with an optional subtitle beneath it."""
     t = tokens()
     fontsize = max(float(fontsize), 16.0)
+    height = float(fig.get_size_inches()[1])
+    if height <= 0:
+        height = 4.5
+    title_h = fontsize * 1.32 / 72.0
+    title_top = 1.0 - 0.12 / height
     fig.suptitle(
-        title, x=0.5, y=0.995, ha="center", va="top",
+        title, x=0.5, y=title_top, ha="center", va="top",
         fontsize=fontsize, fontweight=700, color=t["ink"],
     )
     if subtitle:
+        sub_h = 11.0 * 1.35 / 72.0
+        sub_top = 1.0 - (0.12 + title_h + 0.12) / height
         fig.text(
-            0.5, 0.948, subtitle, ha="center", va="top",
+            0.5, sub_top, subtitle, ha="center", va="top",
             fontsize=11.0, color=t["muted"],
         )
     try:
@@ -494,10 +520,7 @@ def figure_title(fig, title, subtitle=None, *, fontsize=16.0):
         params = engine.get()
         if "rect" not in params or not hasattr(engine, "set"):
             return
-        height = float(fig.get_size_inches()[1])
-        if height <= 0:
-            return
-        reserve = max((0.78 if subtitle else 0.52) / height, 0.03)
+        reserve = max(header_reserve_in(fontsize, subtitle=bool(subtitle)) / height, 0.03)
         rect = params.get("rect") or (0.0, 0.0, 1.0, 1.0)
         bottom = rect[1]
         top = rect[1] + rect[3] - reserve
@@ -522,6 +545,174 @@ def style_colorbar(cbar, label=None, *, label_size=10.0):
     cbar.outline.set_visible(False)
     cbar.ax.tick_params(labelsize=9.2, colors=t["muted"], length=0, pad=4)
     return cbar
+
+
+def auto_legend(ax, *args, **kwargs):
+    """Place a legend in the quietest empty region of the axes.
+
+    Matplotlib's ``loc="best"`` scores whole artists as rectangles, which can
+    put a legend beside a curved line even when the line crosses it. This
+    samples rendered data points, bars and in-axes notes, then anchors the
+    legend top-left at the grid position covering the least ink.
+    """
+    import numpy as np
+
+    original = dict(kwargs)
+    original_loc = original.pop("loc", "best")
+    kwargs.pop("loc", None)
+    kwargs.pop("bbox_to_anchor", None)
+    try:
+        legend = ax.legend(
+            *args, loc="upper left", bbox_to_anchor=(0.98, 0.98), **kwargs,
+        )
+        fig = ax.figure
+        if fig.get_layout_engine() is not None:
+            fig.canvas.draw()
+        renderer = fig.canvas.get_renderer()
+        axes_box = ax.get_window_extent(renderer)
+        legend_box = legend.get_window_extent(renderer)
+        if axes_box.width <= 1 or axes_box.height <= 1:
+            return legend
+        legend_w = min(legend_box.width / axes_box.width, 0.92)
+        legend_h = min(legend_box.height / axes_box.height, 0.92)
+        inverse = ax.transAxes.inverted()
+
+        def to_axes(points):
+            arr = np.asarray(points, dtype=np.float64).reshape(-1, 2)
+            if arr.size == 0:
+                return arr
+            frac = inverse.transform(arr)
+            keep = (
+                np.all(np.isfinite(frac), axis=1)
+                & (frac[:, 0] >= 0.0) & (frac[:, 0] <= 1.0)
+                & (frac[:, 1] >= 0.0) & (frac[:, 1] <= 1.0)
+            )
+            return frac[keep]
+
+        groups = []
+        line_points = []
+        reference_points = []
+        for line in ax.lines:
+            if not line.get_visible():
+                continue
+            x = np.asarray(line.get_xdata(True), dtype=np.float64)
+            y = np.asarray(line.get_ydata(True), dtype=np.float64)
+            if x.size == 0 or y.size == 0 or x.size != y.size:
+                continue
+            finite = np.isfinite(x) & np.isfinite(y)
+            x, y = x[finite], y[finite]
+            if x.size == 0:
+                continue
+            display = ax.transData.transform(np.column_stack([x, y]))
+            constant = bool(np.ptp(x) == 0 or np.ptp(y) == 0)
+            target = reference_points if constant else line_points
+            if x.size == 1 or line.get_linestyle() in ("None", "", "none"):
+                target.append(display)
+                continue
+            pieces = []
+            for index in range(x.size - 1):
+                start, stop = display[index], display[index + 1]
+                span = float(np.hypot(*(stop - start)))
+                count = int(min(max(span / 5.0, 2.0), 36.0))
+                t = np.linspace(0.0, 1.0, count)[:, None]
+                pieces.append(start * (1.0 - t) + stop * t)
+            target.extend(pieces)
+        if line_points:
+            groups.append((to_axes(np.vstack(line_points)), 1.0))
+        if reference_points:
+            groups.append((to_axes(np.vstack(reference_points)), 0.12))
+
+        from matplotlib.collections import PathCollection
+
+        scatter_points = []
+        for collection in ax.collections:
+            if isinstance(collection, PathCollection) and collection.get_visible():
+                offsets = collection.get_offsets()
+                if offsets is not None and len(offsets):
+                    scatter_points.append(ax.transData.transform(np.asarray(offsets, dtype=np.float64)))
+        if scatter_points:
+            groups.append((to_axes(np.vstack(scatter_points)), 1.0))
+
+        bar_points = []
+        for patch in ax.patches:
+            if not patch.get_visible() or patch.get_zorder() <= 1:
+                continue
+            path = patch.get_path()
+            if path is None:
+                continue
+            display_path = path.transformed(patch.get_transform())
+            box = display_path.get_extents()
+            if box.width <= 0 or box.height <= 0:
+                continue
+            xs = np.linspace(box.x0, box.x1, 16)
+            ys = np.linspace(box.y0, box.y1, 16)
+            grid = np.array([[px, py] for px in xs for py in ys])
+            inside = display_path.contains_points(grid)
+            if inside.any():
+                bar_points.append(grid[inside])
+        if bar_points:
+            groups.append((to_axes(np.vstack(bar_points)), 1.0))
+
+        note_points = []
+        for text in ax.texts:
+            if not text.get_visible() or not text.get_text().strip():
+                continue
+            box = text.get_window_extent(renderer)
+            if box.width <= 0 or box.height <= 0:
+                continue
+            if box.x1 < axes_box.x0 or box.x0 > axes_box.x1:
+                continue
+            if box.y1 < axes_box.y0 or box.y0 > axes_box.y1:
+                continue
+            note_points.append(np.array([
+                [box.x0, box.y0], [box.x1, box.y1], [box.x0, box.y1],
+                [box.x1, box.y0], [(box.x0 + box.x1) / 2.0, (box.y0 + box.y1) / 2.0],
+            ]))
+        if note_points:
+            groups.append((to_axes(np.vstack(note_points)), 4.0))
+
+        all_points = [group for group, _weight in groups if group.size]
+        weights = [weight for group, weight in groups if group.size]
+        if not all_points:
+            legend.set_bbox_to_anchor((0.98 - legend_w, 0.98), transform=ax.transAxes)
+            return legend
+        points = np.vstack(all_points)
+        point_weights = np.concatenate([
+            np.full(len(group), weight, dtype=np.float64)
+            for group, weight in zip(all_points, weights)
+        ])
+        x_high = max(0.02, 0.98 - legend_w)
+        y_low = min(0.98, 0.02 + legend_h)
+        xs = np.linspace(0.02, x_high, 15)
+        ys = np.linspace(y_low, 0.98, 15)
+        best_score = None
+        best_anchor = (0.98 - legend_w, 0.98)
+        for anchor_y in ys[::-1]:
+            bottom = anchor_y - legend_h
+            in_y = (points[:, 1] >= bottom) & (points[:, 1] <= anchor_y)
+            if not in_y.any():
+                rows = np.zeros(len(xs))
+            else:
+                px = points[in_y, 0][None, :]
+                pw = point_weights[in_y][None, :]
+                inside = (px >= xs[:, None]) & (px <= (xs + legend_w)[:, None])
+                rows = (inside * pw).sum(axis=1)
+            for index, anchor_x in enumerate(xs):
+                # Tiny preference for upper-right keeps ties conventional.
+                score = float(rows[index]) + 0.01 * (x_high - anchor_x) + 0.01 * (0.98 - anchor_y)
+                if best_score is None or score < best_score:
+                    best_score = score
+                    best_anchor = (float(anchor_x), float(anchor_y))
+        legend.set_bbox_to_anchor(best_anchor, transform=ax.transAxes)
+        return legend
+    except Exception:
+        try:
+            legend.remove()
+        except Exception:
+            pass
+        fallback = dict(kwargs)
+        fallback["loc"] = original_loc if original_loc not in (None, "best") else "best"
+        return ax.legend(*args, **fallback)
 
 
 def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,

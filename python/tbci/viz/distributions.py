@@ -61,45 +61,89 @@ class WordCloud(Panel):
         order = np.argsort(-phi[self.topic], kind="stable")[: self.n]
         self._words = [vocab[j] for j in order]
         self._weights = [float(phi[self.topic, j]) for j in order]
-        self._layout = self._place(self._words, self._weights)
+        fig_w, fig_h = self._figsize()
+        self._layout = self._place(self._words, self._weights, fig_w, fig_h)
 
     @staticmethod
-    def _place(words, weights):
-        if not words:
-            return []
+    def _attempt(words, weights, fig_w, fig_h, scale, max_steps=1000):
         w = np.asarray(weights, dtype=np.float64)
         lo, hi = float(w.min()), float(w.max())
         span = max(hi - lo, 1e-12)
+        # The axes sit inside the canvas margins and header; conservative
+        # dimensions keep estimated glyph boxes from understating rendered text.
+        usable_w = max(fig_w - 0.55, 1.0)
+        usable_h = max(fig_h - 1.20, 1.0)
         placed = []
         layout = []
+        gap_x = 0.012
+        gap_y = 0.016
         for idx, (word, weight) in enumerate(zip(words, weights)):
             frac = (float(weight) - lo) / span
-            size = 11.0 + 31.0 * frac ** 0.85
-            width = _char_units(word) * size / 620.0
-            height = size * 1.12 / 350.0
+            size = (11.0 + 31.0 * frac ** 0.85) * scale
+            width = _char_units(word) * size / 72.0 / usable_w
+            height = size * 1.12 / 72.0 / usable_h
             best = None
-            for step in range(1800):
-                angle = step * 0.38 + idx * 0.11
-                radius = 0.0065 * step ** 0.62
-                x = 0.5 + radius * np.cos(angle) * 1.35
-                y = 0.5 + radius * np.sin(angle) * 0.78
+            for step in range(max_steps):
+                angle = step * 0.41 + idx * 0.13
+                radius = 0.0058 * step ** 0.62
+                x = 0.5 + radius * np.cos(angle)
+                y = 0.5 + radius * np.sin(angle)
                 box = (x - width / 2, y - height / 2, x + width / 2, y + height / 2)
-                if box[0] < 0.015 or box[2] > 0.985 or box[1] < 0.02 or box[3] > 0.98:
+                if box[0] < 0.018 or box[2] > 0.982 or box[1] < 0.02 or box[3] > 0.98:
                     continue
                 ok = True
                 for other in placed:
-                    if not (box[2] + 0.004 < other[0] or box[0] - 0.004 > other[2]
-                            or box[3] + 0.004 < other[1] or box[1] - 0.004 > other[3]):
+                    if not (box[2] + gap_x < other[0] or box[0] - gap_x > other[2]
+                            or box[3] + gap_y < other[1] or box[1] - gap_y > other[3]):
                         ok = False
                         break
                 if ok:
                     best = (x, y, box)
                     break
             if best is None:
-                continue
+                return None
             placed.append(best[2])
-            layout.append((word, float(weight), round(best[0], 4), round(best[1], 4), round(size, 2)))
+            layout.append([word, float(weight), best[0], best[1], float(size)])
+        if not placed:
+            return None
         return layout
+
+    @classmethod
+    def _place(cls, words, weights, fig_w=8.2, fig_h=5.2):
+        if not words:
+            return []
+        usable_w = max(fig_w - 0.55, 1.0)
+        usable_h = max(fig_h - 1.20, 1.0)
+        base = None
+        for scale in (1.0, 0.85, 0.70, 0.56):
+            base = cls._attempt(words, weights, fig_w, fig_h, scale)
+            if base is not None:
+                break
+        if base is None:
+            return []
+        # Zoom the validated layout about its centre to use the full canvas;
+        # scaling centres, glyph sizes and gaps together preserves every gap.
+        min_x = max_x = min_y = max_y = None
+        for word, _weight, x, y, size in base:
+            half_w = _char_units(word) * size / 72.0 / usable_w / 2.0
+            half_h = size * 1.12 / 72.0 / usable_h / 2.0
+            box = (x - half_w, y - half_h, x + half_w, y + half_h)
+            min_x = box[0] if min_x is None else min(min_x, box[0])
+            max_x = box[2] if max_x is None else max(max_x, box[2])
+            min_y = box[1] if min_y is None else min(min_y, box[1])
+            max_y = box[3] if max_y is None else max(max_y, box[3])
+        span_x = max(max_x - min_x, 1e-9)
+        span_y = max(max_y - min_y, 1e-9)
+        zoom = min(0.94 / span_x, 0.93 / span_y)
+        cx = (min_x + max_x) / 2.0
+        cy = (min_y + max_y) / 2.0
+        return [
+            (word, weight,
+             round(0.5 + (x - cx) * zoom, 4),
+             round(0.5 + (y - cy) * zoom, 4),
+             round(size * zoom, 2))
+            for word, weight, x, y, size in base
+        ]
 
     def to_frame(self):
         import pandas as pd
@@ -183,20 +227,25 @@ class WordProbabilityHistogram(Panel):
         theme.style_axes(ax, grid="y")
         probs = self._probs
         bins = max(8, min(24, int(np.sqrt(len(probs)) * 2)))
-        ax.hist(
+        counts, _edges, _patches = ax.hist(
             probs, bins=bins, color=t["primary"], alpha=0.88,
             edgecolor=t["surface"], linewidth=1.1, zorder=3,
         )
         median = float(np.median(probs))
         mean = float(np.mean(probs))
+        peak = float(np.max(counts)) if len(counts) else 1.0
+        # Leave a dedicated band above the tallest bar for the median callout,
+        # so the annotation never sits on the bar tops or crosses the frame.
+        ax.set_ylim(0, max(peak * 1.24, 1.0))
         ax.axvline(median, color=t["accent"], lw=1.4, ls="--", zorder=4)
         ax.axvline(mean, color=t["primary_deep"], lw=1.4, ls=":", zorder=4)
         top_label = theme.tr("max {w} · {p:.3f}", "最大值{w} · {p:.3f}",
                              w=self._words[0], p=float(probs[0]))
         ax.text(0.98, 0.95, top_label, transform=ax.transAxes, ha="right", va="top",
-                fontsize=10.3, color=t["ink_soft"])
-        ax.text(median, ax.get_ylim()[1] * 0.96, theme.tr("median {v:.3f}", "中位数{v:.3f}", v=median),
-                ha="center", va="bottom", fontsize=9.6, color=t["accent"])
+                fontsize=10.3, color=t["ink_soft"], zorder=5)
+        ax.text(median, ax.get_ylim()[1] * 0.965, theme.tr("median {v:.3f}", "中位数{v:.3f}", v=median),
+                ha="center", va="top", fontsize=9.6, color=t["accent"], zorder=6,
+                bbox=dict(facecolor=t["surface"], edgecolor="none", pad=1.2, alpha=0.95))
         ax.set_xlabel(theme.tr("P(w | topic)", "P(词 | 主题)"))
         ax.set_ylabel(theme.tr("Number of terms", "词项数量"))
         label = _topic_label(self.model, self.topic)

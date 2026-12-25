@@ -147,13 +147,14 @@ class TopicHealth(Panel):
             + theme.tr(" · dashed rule marks floor {v:.0%}", " · 虚线为下限{v:.0%}", v=self.min_mass_frac)
             + theme.tr(" · duplicates flagged at phi-cosine ≥ {v:g}", " · 近重复阈值：φ余弦≥{v:g}", v=self.dup_threshold)
         )
-        legend = ax.legend(
+        legend = theme.auto_legend(
+            ax,
             handles=[
                 Patch(facecolor=t["primary"], label=theme.tr("healthy", "正常")),
                 Patch(facecolor=t["dead"], label=theme.tr("dead", "低质量")),
                 Patch(facecolor=t["duplicate"], label=theme.tr("duplicate", "近重复")),
             ],
-            loc="lower right", frameon=True, facecolor=t["surface"],
+            frameon=True, facecolor=t["surface"],
             edgecolor=t["border"], framealpha=0.94, fontsize=9.2,
             borderpad=0.6, handlelength=0.9,
         )
