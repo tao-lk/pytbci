@@ -29,7 +29,7 @@
 
 ## 数据来源与真实性边界
 
-中文模板的真实文本来自26个中文政策文档，按段落拆分并保留不少于25字符的段落，共得到820段候选文本，默认抽取480段。英文模板的真实文本来自英文政治博客语料，默认从2000条记录中抽取480条；该语料保留在`parity/data/poliblog.csv`供等价性对照使用，不再位于`examples/`。
+中文模板的真实文本来自26个中文政策文档，按段落拆分并保留不少于25字符的段落，共得到820段候选文本，默认抽取480段。英文模板的真实文本来自英文政治博客语料，默认从2000条记录中抽取480条；原始语料文件不随公开仓库分发，本地等价性对照时可放置于`parity/data/poliblog.csv`。
 
 `text`、`tokens`、`source_corpus`、`source_doc`、`source_group`、`source_time`、`source_blog`、语言标记与文档编号来自真实语料或真实语料元数据。`unit_id`、`time`、`first_treat`、`did_treat`、`event_time`、`treatment`、`instrument`、`weight`、`running`、`rd_treat`、`x1`、`x2`、`x3`、`text_score`、`y_continuous`、`y_binary`、`y_rd`、`y_panel`、`y_scm`、`scm_treated_unit`、`sentiment_seed`由固定随机种子围绕真实文本生成，用于调试全部主题模型与因果学习模型，不能把其中的数值当作真实观测因果效应。
 
@@ -92,7 +92,7 @@
 在仓库根目录执行。源码运行时设置`PYTHONPATH`指向`python`目录，或先安装本地包。
 
 ```powershell
-$env:PYTHONPATH = "F:\pytbci\python"
+$env:PYTHONPATH = "python"
 $env:MPLBACKEND = "Agg"
 python examples\check_topic_models.py --lang zh
 python examples\check_causal_layer.py --lang zh

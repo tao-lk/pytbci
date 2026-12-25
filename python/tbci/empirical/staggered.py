@@ -4,7 +4,7 @@ The module implements unconditional Callaway-Sant'Anna group-time ATT,
 Sun-Abraham interaction-weighted event studies and the Goodman-Bacon
 decomposition. All three assume absorbing treatment and a balanced unit-time
 layout unless the estimator allows cellwise missing outcomes. Cluster-robust
-inference matches the conventions recorded in PORTING_NOTES.md.
+inference uses influence-function variance aligned with the reference implementation.
 """
 
 from __future__ import annotations

@@ -1,10 +1,10 @@
 # 第三方代码与许可证声明
 
-本仓库主体使用顶层 `LICENSE` 中的许可证。`tbci.empirical` 中来自上游项目的算法与代码片段按下列来源逐项声明，未被复制的项目仅作为测试期金标准或公式参考，不随本包分发。本文件保留在源码仓库供许可证审查，由 `pyproject.toml` 的 `exclude` 排除出 wheel，不随发行包分发。
+本仓库主体使用顶层 `LICENSE` 中的许可证。`tbci.empirical` 中来自上游项目的算法与代码片段按下列来源逐项声明，未被复制的项目仅作为测试期金标准或公式参考，不随本包分发。本文件同时进入源码仓库、sdist 与 wheel，供许可证审查与再分发时保留。
 
 ## StatsPAI
 
-- 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\StatsPAI`，版本 1.61.0，Git 提交 `b0a29a3`；测试环境另安装 1.43.1 用于逐元素对照。
+- 版本与来源：StatsPAI，版本 1.61.0，Git 提交 `b0a29a3`；测试环境另安装 1.43.1 用于逐元素对照。
 - 许可证：MIT License，Copyright (c) 2025 Bryce Wang。
 - 直接复制并修改的文件：
   - `python/tbci/empirical/rd_cct/_core.py`
@@ -42,7 +42,7 @@ SOFTWARE.
 
 ## linearmodels
 
-- 版本与来源：本地源码 `F:\因果学习算法包\03_准实验与计量\linearmodels`，版本 7.1，Git 提交 `7864297`；测试环境另安装 4.31 用于 Python 3.8 对照。
+- 版本与来源：linearmodels，版本 7.1，Git 提交 `7864297`；测试环境另安装 4.31 用于 Python 3.8 对照。
 - 许可证：BSD 三条款风格许可证，Copyright (c) 2017 Kevin Sheppard。
 - 使用方式：作为 OLS、WLS、稳健与聚类协方差、IV2SLS 的pinv与QR求解、IV诊断、面板固定效应及Driscoll-Kraay与实体自相关协方差的公式和语义参考；没有直接复制源码文件，`_linalg.py`、`ols.py`、`iv.py`、`panel.py` 为独立 NumPy 实现。
 - 上游许可证全文：
@@ -90,7 +90,7 @@ SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE.
 
 ## DoubleML-Python
 
-- 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\DoubleML-Python`，Git 提交 `db4b33a`。
+- 版本与来源：DoubleML-Python，Git 提交 `db4b33a`。
 - 许可证：BSD 3-Clause License，Copyright (c) 2019-2026, Philipp Bach, Victor Chernozhukov, Sven Klaassen, Malte S. Kurz, Martin Spindler。
 - 使用方式：作为 `python/tbci/empirical/dml.py` 中 `DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` 的估计方程、Neyman 正交得分、交叉拟合、DML1 与 DML2 聚合、重复抽样中位数聚合、IPW 归一化、IIVM subgroups、标准误与异常语义参考；没有直接复制源码文件，`dml.py` 与 `learners.py` 为独立 NumPy 实现，依赖闭包不包含 DoubleML、Optuna 或 sparse。
 - 上游许可证全文：
@@ -129,7 +129,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## EconML
 
-- 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\EconML`，版本 0.17.1，Git 提交 `0a42032`。
+- 版本与来源：EconML，版本 0.17.1，Git 提交 `0a42032`。
 - 许可证：MIT License，Copyright (c) PyWhy contributors；上游 LICENSE 同时包含 econml.tree 与 econml.grf 中来自 scikit-learn 的 BSD 3-Clause 条款。本仓库未复制上述树模块或 grf 模块。
 - 使用方式：作为 `python/tbci/empirical/metalearners.py` 中 `TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式、交叉拟合、倾向得分截断、`DRLearner` 的 `n_rep` 重复交叉拟合聚合与伪结局构造参考；作为 `python/tbci/empirical/forest.py` 中因果森林与线性矩森林的矩分裂准则、honest splitting 与局部中心化语义参考。没有直接复制源码文件，`metalearners.py`、`learners.py` 与 `forest.py` 为独立 NumPy 实现，运行期依赖不包含 EconML、scikit-learn 或 joblib；因果森林的方差定义未与 EconML GRF 做逐值对照。
 - 上游许可证全文：
@@ -157,6 +157,12 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
     SOFTWARE
 ```
+
+## 停用词与示例数据
+
+- stopwords-iso，MIT License，Copyright (c) 2020 Gene Diaz，许可证全文随包保存在 `python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt`。
+- `stopwords-master/` 中的中文停用词表来自公开停用词集合，来源说明见该目录的 `README.md`。
+- `python/tbci/shared/datasets/_data/gadarian.csv` 为 Gadarian 与 Albertson 移民实验开放式回答的公开教学数据集，引用见 `tbci.shared.datasets` 注册信息。
 
 ## 测试期使用但未复制的项目
 
