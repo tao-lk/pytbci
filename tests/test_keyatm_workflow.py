@@ -1,6 +1,8 @@
 """keyATM workflow helpers (tbci.keyatm): top_topics, by_strata,
 visualize_keywords, refine_keywords — the keyATM-flavored post-fit functions."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

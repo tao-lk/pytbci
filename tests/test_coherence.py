@@ -6,6 +6,8 @@ normalized measures must respect their ranges, and the gensim-style API should
 accept both explicit word lists and fitted models.
 """
 
+from __future__ import annotations
+
 import warnings
 import numpy as np
 import pytest

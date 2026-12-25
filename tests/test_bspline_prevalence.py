@@ -8,6 +8,8 @@ parity against R ``splines::bs`` / ``stm:::s`` lives in
 ``parity/stm_bspline_867.py`` (R-gated, skips cleanly without Rscript).
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

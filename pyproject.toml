@@ -1,0 +1,31 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "pytbci"
+version = "0.0.1"
+description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.8"
+dependencies = ["numpy>=1.23"]
+
+[project.optional-dependencies]
+viz = ["matplotlib>=3.5", "plotly>=5"]
+formula = ["formulaic>=1.0"]
+data = ["pandas>=1.5"]
+test = ["pytest>=7", "scipy>=1.9"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "tbci._tbci"
+features = ["python"]
+include = [
+    "python/tbci/shared/_data/stopwords_iso.json",
+    "python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt",
+    "python/tbci/shared/datasets/_data/*.csv",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

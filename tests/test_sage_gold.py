@@ -11,6 +11,8 @@ top-words German). The shuffle check proves the gate is non-vacuous.
 No reference toolchain is touched at test time; the tbci refit is fast (~few s).
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

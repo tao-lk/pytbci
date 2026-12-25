@@ -1,5 +1,7 @@
 """Tests for SCHOLAR (Card, Tan & Smith 2018) — prior (prevalence) covariates."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

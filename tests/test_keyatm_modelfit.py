@@ -3,6 +3,8 @@ per-token log-likelihood keyATM's ``plot_modelfit`` / ``model_fit`` reports. Thi
 is the Gibbs analog of STM's variational-bound trajectory: it lets users judge
 whether the sampler has mixed, instead of trusting a fixed iteration count."""
 
+from __future__ import annotations
+
 import os
 import tempfile
 

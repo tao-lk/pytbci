@@ -19,6 +19,8 @@ Complements ``parity/sts_cran_gold.py`` (the live regenerate path) and the
 glmnet-kernel check in ``parity/sts_kappa_glmnet.py``.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

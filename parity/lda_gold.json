@@ -20,11 +20,11 @@
     "noise_floor": 2
   },
   "top_n": 6,
-  "topica_cosine": 0.9999974372016036,
-  "topica_jaccard": 1.0,
-  "topica_opt_alpha_sum": 0.03500485298204212,
-  "topica_opt_beta": 0.033810900592547946,
-  "topica_opt_cosine": 0.9999997489238744,
-  "topica_opt_jaccard": 1.0,
+  "tbci_cosine": 0.9999974372016036,
+  "tbci_jaccard": 1.0,
+  "tbci_opt_alpha_sum": 0.03500485298204212,
+  "tbci_opt_beta": 0.033810900592547946,
+  "tbci_opt_cosine": 0.9999997489238744,
+  "tbci_opt_jaccard": 1.0,
   "vocab_size": 30
 }

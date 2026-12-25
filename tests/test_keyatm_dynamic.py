@@ -3,6 +3,8 @@ shift over time across ``num_states`` latent regimes. These check that a planted
 change point is recovered, that the HMM bookkeeping is well formed, that the
 document order is restored after the internal time-sort, and the output API."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

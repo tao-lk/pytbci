@@ -11,6 +11,8 @@ committed gold, so no ``mallet`` or ``java`` is shelled out at test time. The
 tbci refit is fast (<1s), so it stays in the default suite.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

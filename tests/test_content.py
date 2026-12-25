@@ -7,6 +7,8 @@ sentiment), and the fragmentation detector fires on a planted split and stays
 quiet otherwise.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

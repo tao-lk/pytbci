@@ -1,5 +1,7 @@
 """R-style formula interface: design_matrix and estimate_effect(formula=...)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

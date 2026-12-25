@@ -1,5 +1,7 @@
 """Contracts of the five-role causal layer (tbci.causal)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

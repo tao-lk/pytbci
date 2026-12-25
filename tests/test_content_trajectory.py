@@ -5,6 +5,8 @@ recovery of a known Dem/Rep wording drift, the anchor-word topic realignment, th
 Hellinger/TV distances, and the design-preserving bootstrap CIs (the #340 fix).
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

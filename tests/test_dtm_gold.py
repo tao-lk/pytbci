@@ -12,6 +12,8 @@ in the committed gold, so no gensim is imported at test time. The tbci refit
 the default suite alongside the gold-present / shape / non-vacuous checks.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

@@ -8,7 +8,7 @@
   "model": "CTM (R stm with prevalence=NULL)",
   "noise_floor_random_vs_random": 0.647184893492708,
   "num_docs": 2000,
-  "pass_bar": "topica cosine >= r_spectral_vs_random - margin",
+  "pass_bar": "tbci cosine >= r_spectral_vs_random - margin",
   "r_spectral_vs_random": 0.6460902053054054,
   "reference": "R 4.5.2 / stm 1.3.8",
   "seeds": {
@@ -16,7 +16,7 @@
     "random_2": 22,
     "spectral": 1
   },
-  "topica_iters": 200,
-  "topica_vs_r_spectral_cosine": 0.9748608808941736,
+  "tbci_iters": 200,
+  "tbci_vs_r_spectral_cosine": 0.9748608808941736,
   "vocab_size": 2632
 }

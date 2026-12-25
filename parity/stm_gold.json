@@ -12,7 +12,7 @@
   "model": "STM",
   "noise_floor_random_vs_random": 0.6275895381356806,
   "num_docs": 2000,
-  "pass_bar": "topica cosine >= r_spectral_vs_random - margin",
+  "pass_bar": "tbci cosine >= r_spectral_vs_random - margin",
   "r_spectral_vs_random": 0.6303099911800143,
   "reference": "R 4.5.2 / stm 1.3.8",
   "seeds": {
@@ -23,7 +23,7 @@
   "spline_df": 10,
   "theta_cosine": 0.967126640584184,
   "topic_corr_cosine": 0.9825979706530727,
-  "topica_iters": 200,
-  "topica_vs_r_spectral_cosine": 0.9754301838552131,
+  "tbci_iters": 200,
+  "tbci_vs_r_spectral_cosine": 0.9754301838552131,
   "vocab_size": 2632
 }

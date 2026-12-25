@@ -125,7 +125,7 @@ impl Clone for Corpus {
 
 // Metadata is embedded in the SAME corpus file as a trailer appended after the
 // corpus body, so there is nothing to orphan when the file is moved or copied.
-// The `CRP2` corpus reader (topica-core::load_corpus) stops exactly at the end of
+// The `CRP2` corpus reader (tbci-core::load_corpus) stops exactly at the end of
 // the corpus body and ignores trailing bytes, so a plain CLI-`preprocess` corpus
 // (no trailer) and every model `fit` still read the file unchanged; only
 // `Corpus.load` looks for the trailer and reattaches the covariates.
@@ -374,7 +374,7 @@ impl Corpus {
     /// text.
     ///
     /// A document with no in-vocabulary tokens is dropped (as elsewhere in
-    /// topica); `kept_indices` on the result gives the surviving `documents`
+    /// tbci); `kept_indices` on the result gives the surviving `documents`
     /// indices so external labels/covariates can be realigned. `metadata` is not
     /// carried over. Raises if no document retains any in-vocabulary token.
     #[pyo3(signature = (documents, *, doc_names=None, doc_labels=None))]

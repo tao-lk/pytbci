@@ -1,5 +1,7 @@
 """Tests for the DMR class and one_hot helper."""
 
+from __future__ import annotations
+
 import warnings
 
 import numpy as np

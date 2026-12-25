@@ -5,6 +5,8 @@ planted-data recovery, determinism, save-load + bad-params) plus the temporal
 analysis surface (topic_time / peak / mean) and edge cases.
 """
 
+from __future__ import annotations
+
 import os
 import tempfile
 

@@ -5,6 +5,8 @@ the corpus reports which originals survived and keeps metadata aligned, so an
 STM prevalence design can't silently misalign with the text.
 """
 
+from __future__ import annotations
+
 import warnings
 
 import numpy as np

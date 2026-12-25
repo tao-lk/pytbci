@@ -8,6 +8,8 @@ keyword topic, produces valid outputs, is deterministic, and is restricted to
 the base model (covariate/dynamic variants stay Gibbs-only).
 """
 
+from __future__ import annotations
+
 import numpy as np
 import numpy.testing as npt
 import pytest

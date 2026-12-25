@@ -1,6 +1,8 @@
 """Vocabulary control on Corpus: ``max_features``, a fixed ``vocabulary=``, and
 ``Corpus.transform`` for held-out documents (scikit-learn / gensim parity)."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

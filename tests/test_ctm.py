@@ -9,6 +9,8 @@ Verified behaviors:
 - Unfitted-property guards raise RuntimeError; num_topics is available before fit.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import numpy.testing as npt
 import pytest

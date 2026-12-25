@@ -4,6 +4,8 @@ exported at the top level as `tbci.shared.design.spline` / `tbci.shared.design.i
 under `tbci.stm`. See the #137 follow-up.
 """
 
+from __future__ import annotations
+
 import numpy as np
 
 import tbci

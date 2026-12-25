@@ -1,5 +1,7 @@
 """Visualization contracts on the 13-model scope."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

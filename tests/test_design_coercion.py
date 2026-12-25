@@ -4,6 +4,8 @@ into ``STM.fit`` and ``estimate_effect``; a non-numeric column raises a directiv
 error pointing at the design-matrix helpers.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pandas as pd
 import pytest

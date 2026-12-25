@@ -11,6 +11,8 @@ frozen in the committed gold. The tbci refit is fast (~2s), so it stays in the
 default suite (not marked slow).
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

@@ -15,7 +15,7 @@
     "gold": 1,
     "noise_floor": 2
   },
-  "topica_cosine": 0.9999999999951155,
-  "topica_effect": 6.7726826290873525,
+  "tbci_cosine": 0.9999999999951155,
+  "tbci_effect": 6.7726826290873525,
   "vocab_size": 12
 }

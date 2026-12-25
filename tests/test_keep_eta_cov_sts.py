@@ -6,6 +6,8 @@ memory, but keep the fit bit-identical. _recompute_eta_cov() regenerates nu
 on demand.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 import tbci

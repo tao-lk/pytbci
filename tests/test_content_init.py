@@ -8,6 +8,8 @@ is deterministic and stable. These tests pin that behavior: a content fit is now
 seed-independent and recovers non-degenerate group content.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import tbci
 

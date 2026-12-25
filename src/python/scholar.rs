@@ -27,7 +27,7 @@ fn extract_labels(y: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 /// `predict`/`predict_proba`/`classes`). Content (topic-covariate) `content` adds
 /// per-covariate word deviations to the decoder, so the same topic is worded
 /// differently across groups (neural SAGE; `content_effects`). All three compose.
-/// Built on topica's ProdLDA backbone.
+/// Built on tbci's ProdLDA backbone.
 #[pyclass(module = "tbci")]
 pub struct Scholar {
     num_topics: usize,

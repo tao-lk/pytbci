@@ -4,6 +4,8 @@ num_samples*sample_interval sweeps mutate them). It is now computed from the las
 converged optimization's counts, so it is J^-1 at the optimum for the returned
 lambda -- and therefore invariant to the sampling controls. It is also None when
 lambda was never optimized to a stationary point."""
+
+from __future__ import annotations
 import numpy as np
 import pytest
 import tbci

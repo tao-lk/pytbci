@@ -5,6 +5,8 @@ that outputs are well-formed and normalized, that fitting is deterministic, and
 that the input contract (per-document time slices) is validated.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

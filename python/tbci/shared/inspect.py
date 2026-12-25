@@ -1559,7 +1559,7 @@ def topic_stability(runs, *, num_topics=None, k=None, seeds=None, model_factory=
                    or model_factory is not None)
     fit_kwargs = {**(fit_kwargs or {}), **extra_fit_kwargs}
     if corpus_mode:
-        from ..measure.blind import LDA  # local import to avoid a cycle at module load
+        from .._tbci import LDA
 
         # Guard the footgun of passing fitted runs *and* num_topics=/seeds= (which
         # trips corpus mode and then tries to .fit() the model list). A fitted

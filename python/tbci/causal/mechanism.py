@@ -5,7 +5,12 @@ from __future__ import annotations
 import numpy as np
 
 from ..shared.content import content_divergence, content_trajectory, group_topic_word
-from ..shared.effects import by_strata, composition_theta, sts_sentiment_samples
+from ..shared.effects import (
+    by_strata,
+    composition_theta,
+    prevalence_ci,
+    sts_sentiment_samples,
+)
 from ..shared.results import FrameDict
 from .products import extract
 
@@ -177,10 +182,10 @@ def time_trajectory(
 
     time_labels = list(getattr(model, "time_labels", []) or [])
     if cls == "KeyATM" and time_labels:
-        from ..core.keyatm import time_prevalence_ci
-
         if strata is None:
-            result = time_prevalence_ci(model, timestamps, ci=ci, normalize=normalize)
+            result = prevalence_ci(
+                model, timestamps, ci=ci, normalize=normalize, labels=time_labels,
+            )
             mean = np.asarray(result["mean"])
             lo = np.asarray(result["ci_low"])
             hi = np.asarray(result["ci_high"])

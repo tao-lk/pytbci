@@ -1,5 +1,7 @@
 """Tests for the bundled stopword lists (tbci.shared.stopwords.stopwords / stopword_languages)."""
 
+from __future__ import annotations
+
 import pytest
 
 import tbci

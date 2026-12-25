@@ -3,6 +3,8 @@ function of corpus frequency (information-theory by default, the word's surprisa
 in bits) so that common words count for less. These check the scheme is wired
 through, changes results, demotes stopwords, and validates the argument."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

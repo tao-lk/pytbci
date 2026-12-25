@@ -4,6 +4,8 @@ Functional checks plus an exact parity leg against R lme4 (skipped when Rscript 
 lme4 are unavailable).
 """
 
+from __future__ import annotations
+
 import shutil
 import subprocess
 

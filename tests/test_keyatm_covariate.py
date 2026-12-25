@@ -3,6 +3,8 @@ alpha_{d,k} = exp(x_d . lambda_k), matching the keyATM R package. These check
 that a planted covariate effect on topic prevalence is recovered, that the base
 model is unaffected, and the output API."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

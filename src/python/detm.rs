@@ -14,7 +14,7 @@ use rand_chacha::ChaCha8Rng;
 /// ``num_topics`` x ``vocab``); ``topic_word`` is its mean over time, and
 /// :meth:`topic_word_at` / :meth:`top_words_at` read a single slice.
 ///
-/// You bring the word embeddings ``rho`` like ``ETM``; topica fits the topic
+/// You bring the word embeddings ``rho`` like ``ETM``; tbci fits the topic
 /// embeddings, the per-time prior, and an amortized encoder for the document-topic
 /// proportions by minibatch Adam on the ELBO (hand-coded gradients, no PyTorch).
 ///
@@ -24,7 +24,7 @@ use rand_chacha::ChaCha8Rng;
 /// LSTM forward and its backprop-through-time are hand-coded (no PyTorch). See
 /// ``src/detm.rs`` for the full account.
 ///
-/// No embedder of your own? ``topica.llm_embed(vocabulary, model=...)`` builds the
+/// No embedder of your own? ``tbci.llm_embed(vocabulary, model=...)`` builds the
 /// word embeddings ``rho`` (OpenAI, or offline ``sentence-transformers``).
 #[pyclass(module = "tbci")]
 pub struct DETM {
@@ -485,7 +485,7 @@ impl DETM {
         Ok(self.fitted_model()?.bound)
     }
 
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -495,7 +495,7 @@ impl DETM {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]

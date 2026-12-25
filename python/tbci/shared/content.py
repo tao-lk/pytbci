@@ -456,11 +456,11 @@ def _refit_stm(docs, idx, fit_kwargs):
     """Refit an STM content_time model on the resampled documents. ``fit_kwargs``
     carries the constructor + fit arguments (num_topics/seed/content/content_time/
     prevalence/...); the per-document covariate arrays are subset to ``idx``."""
-    import tbci as tbci
+    from ..core.stm import STM
 
     fk = dict(fit_kwargs)
     docs_b = [docs[i] for i in idx]
-    model = tbci.STM(
+    model = STM(
         num_topics=int(fk["num_topics"]),
         seed=int(fk.get("seed", 0)),
         init=fk.get("init", "spectral"),

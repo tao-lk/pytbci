@@ -6,6 +6,8 @@ shapes, topic recovery, the sentiment outputs, the covariate regressions, and th
 shared analysis surface.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

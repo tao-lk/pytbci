@@ -20,6 +20,8 @@ is marked ``@pytest.mark.slow``; the gold-present / shape / non-vacuous checks r
 default.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

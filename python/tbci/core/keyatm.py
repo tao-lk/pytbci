@@ -1,6 +1,8 @@
 """KeyATM, keyword-assisted topic models."""
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 
 from .._tbci import KeyATM
@@ -61,7 +63,7 @@ def visualize_keywords(docs, keywords):
     column names each row's keyword set). When a Corpus is passed, keywords absent
     from its vocabulary raise a warning.
     """
-    from ._results import KeywordDiagnostics
+    from ..shared.results import KeywordDiagnostics
 
     counts, doc_freq, total = _corpus_counts(docs)
     _, vocab = _docs_and_vocab(docs)
@@ -169,7 +171,7 @@ def time_prevalence_ci(model, timestamps, *, ci=0.95, normalize=True):
     # requiring the HMM's own draws (above) and pinning the period order to
     # time_labels, so this is a thin wrapper over the general primitive.
     from ..shared.effects import prevalence_ci
-    from ._results import TimePrevalenceCI
+    from ..shared.results import TimePrevalenceCI
 
     return TimePrevalenceCI(
         prevalence_ci(

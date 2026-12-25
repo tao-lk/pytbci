@@ -135,7 +135,7 @@ impl TopicsOverTime {
     /// ordinal date, unix time); `timestamps` is an accepted alias. Timestamps are
     /// min-max normalized to [0,1] internally (the original range is kept for reporting
     /// peaks/means in the input units). `iters` is the number of collapsed-Gibbs sweeps
-    /// (default 1000, a topica default). A constant-timestamp corpus reduces to LDA (the
+    /// (default 1000, a tbci default). A constant-timestamp corpus reduces to LDA (the
     /// per-topic Beta collapses to uniform).
     ///
     /// `progress` takes a ``(iteration, total, info)`` callback (see
@@ -442,7 +442,7 @@ impl TopicsOverTime {
         )
     }
 
-    /// Save the fitted model to `path` (topica's binary format).
+    /// Save the fitted model to `path` (tbci's binary format).
     fn save(&self, path: &str) -> PyResult<()> {
         let m = self.fitted_model()?;
         write_state(

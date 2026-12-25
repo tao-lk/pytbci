@@ -16,6 +16,8 @@ Contract under test (identical to LDA's):
 - GDMR (a pure-Python wrapper over DMR) forwards the knob.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

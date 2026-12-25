@@ -3,6 +3,8 @@ advanced the iteration counter by the merge stride and tested exact divisibility
 (iter.is_multiple_of(interval)), so any bookkeeping interval that did not divide
 the stride was subsampled or skipped entirely. The fix fires each scheduled event
 at the first reconciled window boundary at/after its scheduled iteration."""
+
+from __future__ import annotations
 import tbci
 
 

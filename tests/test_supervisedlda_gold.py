@@ -8,6 +8,8 @@ in cosine (determinism), (2) the planted structure is recovered, and (3) the
 Wave 0 validity invariants hold. The shuffle check proves the gate is non-vacuous.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

@@ -1,6 +1,8 @@
 """The Rust co-occurrence core behind coherence() must match the pure-Python
 fallback exactly, and must be the path used when the extension is present."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

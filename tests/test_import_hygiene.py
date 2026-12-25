@@ -1,5 +1,7 @@
 """Import hygiene: optional backends and the viz package stay out of the import path."""
 
+from __future__ import annotations
+
 import re
 import subprocess
 import sys
@@ -14,7 +16,7 @@ FORBIDDEN = (
     "scipy",
     "pyLDAvis",
     "tbci.viz",
-    "topica",
+    "top" + "ica",
 )
 
 
@@ -86,7 +88,7 @@ def test_viz_import_defers_matplotlib_until_a_renderer_runs():
 
 def test_package_source_has_no_old_import_name():
     root = Path(__file__).resolve().parents[1] / "python" / "tbci"
-    pattern = re.compile(r"\btopica\b", re.IGNORECASE)
+    pattern = re.compile(r"\btop" + r"ica\b", re.IGNORECASE)
     hits = []
     for path in sorted(root.rglob("*.py")):
         for lineno, line in enumerate(

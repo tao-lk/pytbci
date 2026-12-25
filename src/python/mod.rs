@@ -328,7 +328,7 @@ struct SageState {
     // bincode layout of the fields above is unchanged. The `#[serde(default)]`
     // here does NOT migrate genuinely older files — bincode is positional and not
     // self-describing, so a file written before these fields cannot be loaded (as
-    // with any topica save-format schema change); it is the correct default value
+    // with any tbci save-format schema change); it is the correct default value
     // for round-trips within this version.
     #[serde(default = "default_gaussian_prior")]
     prior: String,
@@ -871,7 +871,7 @@ pub(super) fn build_corpus_from_docs_ext(
 /// trained on the source corpus keeps its `topic_word` columns aligned. Documents
 /// left empty (every token out-of-vocabulary) are dropped, with `doc_names` /
 /// `doc_labels` kept aligned and the surviving original indices returned in the
-/// second tuple field (topica's usual `kept_indices` contract). `stopwords` are
+/// second tuple field (tbci's usual `kept_indices` contract). `stopwords` are
 /// still honoured, so a caller may drop extra tokens even if they are in the
 /// vocabulary.
 fn build_with_fixed_vocab(
@@ -1047,7 +1047,7 @@ fn on_progress_bare(progress: &Option<PyObject>) -> impl FnMut(usize, usize) -> 
 ///
 /// Invoke a fit progress callback with the standard 3-arg contract
 /// `callback(iteration, total, info)`, where `info` is `{"ll": ll_per_token}`.
-/// This is what `topica.progress()` renders as a live bar + ETA + ll sparkline.
+/// This is what `tbci.progress()` renders as a live bar + ETA + ll sparkline.
 /// Returns `false` if the fit should abort (see [`deliver_progress`]).
 fn emit_progress(py: Python<'_>, cb: &PyObject, iter: usize, total: usize, ll: f64) -> bool {
     let info = PyDict::new_bound(py);
@@ -1056,7 +1056,7 @@ fn emit_progress(py: Python<'_>, cb: &PyObject, iter: usize, total: usize, ll: f
 }
 
 /// Progress with no per-iteration metric: drives the bar/ETA only (empty info
-/// dict, so `topica.progress()` renders no sparkline). For samplers that do not
+/// dict, so `tbci.progress()` renders no sparkline). For samplers that do not
 /// compute a cheap per-sweep log-likelihood (BTM, HLDA), where the bar's value is
 /// the "is it still running?" signal rather than a convergence trace.
 /// Returns `false` if the fit should abort (see [`deliver_progress`]).
@@ -1066,7 +1066,7 @@ fn emit_progress_bare(py: Python<'_>, cb: &PyObject, iter: usize, total: usize) 
 }
 
 /// When the caller did not pass a `progress` callback, default to a live
-/// `topica.progress()` bar **only if stderr is an interactive terminal**, so
+/// `tbci.progress()` bar **only if stderr is an interactive terminal**, so
 /// interactive users get progress for free while scripts, pipelines, notebooks
 /// saving to a file, and CI stay silent (#785). `label` names the model in the bar.
 ///
@@ -1159,7 +1159,7 @@ pub struct LDA {
     use_symmetric_alpha: bool,
     // Seed the initial token→topic assignment from a spectral anchor-word β
     // instead of a uniform random draw. Opt-in (default random) so the serial
-    // SparseLDA fixture (topica's own same-seed determinism baseline, not the
+    // SparseLDA fixture (tbci's own same-seed determinism baseline, not the
     // Java CLI) is unchanged.
     init_spectral: bool,
 
@@ -1424,7 +1424,7 @@ impl LDA {
     ///
     /// `progress`, if given, is called as ``progress(iteration, total_iters,
     /// {"ll": ll_per_token})`` every `progress_interval` iterations during the main
-    /// loop. Pass :func:`topica.progress` for a live bar + ETA + log-likelihood
+    /// loop. Pass :func:`tbci.progress` for a live bar + ETA + log-likelihood
     /// sparkline, or your own callback. ``progress=True``/``False`` force the
     /// default bar on/off. A callback that raises an ordinary exception is
     /// ignored (a broken display never kills a fit); a ``KeyboardInterrupt``
@@ -1907,7 +1907,7 @@ impl LDA {
 
     /// Thinned MCMC θ draws, shape ``(num_draws, num_docs, num_topics)``, or
     /// ``None`` when fit with ``keep_theta_draws=False``. These are real
-    /// cross-sweep posterior samples; :func:`topica.composition_theta` prefers
+    /// cross-sweep posterior samples; :func:`tbci.composition_theta` prefers
     /// them over the within-document Dirichlet approximation.
     #[getter]
     fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
@@ -1915,7 +1915,7 @@ impl LDA {
     }
 
     /// Per-document token counts (length D), in :attr:`doc_topic` row order. Lets
-    /// :func:`topica.composition_theta` recover the Dirichlet concentration N_d
+    /// :func:`tbci.composition_theta` recover the Dirichlet concentration N_d
     /// without re-threading the original :class:`Corpus`.
     #[getter]
     fn doc_lengths(&self) -> PyResult<Vec<usize>> {
@@ -2050,7 +2050,7 @@ impl LDA {
     /// ``True`` if fit stopped early because the convergence tolerance criterion
     /// was met (``convergence_tol > 0``); ``False`` if the full ``iters``
     /// sweeps ran (the default).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -2061,7 +2061,7 @@ impl LDA {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -2431,7 +2431,7 @@ impl LDA {
 
     /// Per-topic diagnostics, one dict per topic, suitable for
     /// `pandas.DataFrame(model.diagnostics())`. The key names follow MALLET's topic
-    /// diagnostics, but several are topica's own definitions rather than
+    /// diagnostics, but several are tbci's own definitions rather than
     /// field-for-field clones of MALLET's (`tests/test_mallet_state_contracts.py`
     /// documents the differences), so read the definitions below, not MALLET's.
     ///
@@ -3487,7 +3487,7 @@ impl<'py> FromPyObject<'py> for TopN {
 /// The default (``coherence_type="u_mass"`` with no ``texts``) takes the fast in-Rust
 /// UMass path over the training corpus — unchanged from the historical behavior. Any
 /// other metric, or an explicit reference corpus, is delegated to the single Python
-/// implementation ``topica.evaluate.coherence`` (which owns c_v / c_uci / c_npmi and the
+/// implementation ``tbci.evaluate.coherence`` (which owns c_v / c_uci / c_npmi and the
 /// sliding-window logic), so there is exactly one place each metric is defined.
 /// `tops` are the top-``n`` word ids per topic; `corpus` supplies both the default
 /// reference documents and the id→word map for building the topic word lists.
@@ -3958,7 +3958,7 @@ fn features_cast_error(data: &Bound<'_, PyAny>) -> PyErr {
             return PyValueError::new_err(format!(
                 "covariate column(s) {cols:?} are non-numeric and cannot be cast to \
                  float. Encode categorical covariates first with \
-                 topica.design.design_matrix(formula, data) or topica.design.one_hot(...), then pass \
+                 tbci.design.design_matrix(formula, data) or tbci.design.one_hot(...), then pass \
                  the resulting numeric matrix."
             ));
         }
@@ -3966,7 +3966,7 @@ fn features_cast_error(data: &Bound<'_, PyAny>) -> PyErr {
     PyValueError::new_err(
         "could not convert the input to a float64 matrix. Pass a numeric \
          array/DataFrame (a 2-D matrix or a 1-D column); if these are categorical \
-         covariates, encode them first with topica.design.design_matrix / topica.design.one_hot.",
+         covariates, encode them first with tbci.design.design_matrix / tbci.design.one_hot.",
     )
 }
 
@@ -4187,7 +4187,7 @@ impl DMR {
     /// it per call.
     ///
     /// Note: pass `alpha=1.0` to recover the pre-0.54 zero-mean-intercept behaviour
-    /// (baseline concentration 1.0). Because topica uses intercept/reference coding
+    /// (baseline concentration 1.0). Because tbci uses intercept/reference coding
     /// rather than tomotopy's one-hot metadata, the prior *mean* matches tomotopy
     /// exactly while the prior *covariance* differs benignly (non-reference levels
     /// carry 2σ² prior variance and share σ² with the intercept); this does not
@@ -4954,7 +4954,7 @@ impl DMR {
 
     /// Thinned MCMC θ draws, shape ``(num_draws, num_docs, num_topics)``, or
     /// ``None`` when fit with ``keep_theta_draws=False``. These are real
-    /// cross-sweep posterior samples; :func:`topica.composition_theta` prefers
+    /// cross-sweep posterior samples; :func:`tbci.composition_theta` prefers
     /// them over the within-document Dirichlet approximation.
     #[getter]
     fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
@@ -4976,7 +4976,7 @@ impl DMR {
     /// ``exp(λ_intercept) + alpha_epsilon``, the per-topic prior at covariates = 0.
     /// DMR's prior is per-document (``α_{d,k} = exp(λ_k · x_d) + alpha_epsilon``), so
     /// this is the baseline; it marks DMR as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
+    /// :func:`tbci.effects.composition_theta`.
     #[getter]
     fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         self.require_fitted()?;
@@ -5037,7 +5037,7 @@ impl DMR {
 
     /// ``True`` if the relative-change convergence criterion was satisfied before
     /// all iterations completed. Always ``False`` when ``convergence_tol=0``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -5048,7 +5048,7 @@ impl DMR {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -5903,7 +5903,7 @@ impl SAGE {
     /// The symmetric document-topic Dirichlet prior α, shape ``(num_topics,)``.
     /// SAGE's sparse additive parameterization is on the word side; the
     /// document side is an ordinary Dirichlet, so this marks SAGE as a Dirichlet
-    /// model for :func:`topica.effects.composition_theta`.
+    /// model for :func:`tbci.effects.composition_theta`.
     #[getter]
     fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         self.require_fitted()?;
@@ -5913,7 +5913,7 @@ impl SAGE {
     /// Thinned MCMC θ snapshots, shape ``(num_draws, num_docs, num_topics)``,
     /// dtype ``float32``. ``None`` when fit with ``keep_theta_draws=False``. These
     /// are real cross-sweep draws; use them with
-    /// :func:`topica.effects.composition_theta` for uncertainty quantification.
+    /// :func:`tbci.effects.composition_theta` for uncertainty quantification.
     #[getter]
     fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
         self.theta_draws.as_ref().map(|a| a.to_pyarray_bound(py))
@@ -5947,7 +5947,7 @@ impl SAGE {
 
     /// ``True`` if the relative-change convergence criterion was satisfied before
     /// all iterations completed. Always ``False`` when ``convergence_tol=0``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -5958,7 +5958,7 @@ impl SAGE {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -6638,7 +6638,7 @@ impl CTM {
     /// spectral init from anchoring on near-singleton words in large corpora
     /// (issue #874); `0.0` reproduces R `stm`'s unfloored anchors.
     /// `progress` is an optional `(iteration, total, info)` callback for a live
-    /// progress bar (see `topica.progress`); omitted, a bar shows in an interactive terminal.
+    /// progress bar (see `tbci.progress`); omitted, a bar shows in an interactive terminal.
     #[pyo3(signature = (data, *, iters=500, convergence_tol=1e-5, inference="batch",
                         batch_size=256, tau=64.0, kappa=0.7, beta_init=None, em_tol=None,
                         keep_eta_cov=true, num_threads=None,
@@ -6897,7 +6897,7 @@ impl CTM {
 
     /// ``True`` if EM stopped on the `em_tol` criterion; ``False`` if it hit the
     /// `iters` cap first (the fit may not have converged).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -6908,7 +6908,7 @@ impl CTM {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -7437,7 +7437,7 @@ impl STM {
     /// content fit under spectral init is seed-independent too. Because the whole
     /// spectral fit is deterministic, refitting across `seed` values is a no-op —
     /// it does not test topic stability. For a stability check use
-    /// ``init="random"`` with varied seeds, or ``topica.topic_stability``.
+    /// ``init="random"`` with varied seeds, or ``tbci.topic_stability``.
     /// Spectral can fall back to a seeded random init for a degenerate corpus;
     /// ``initialization`` records which route ran.
     /// `variational` selects the per-document variational-covariance mode:
@@ -7547,10 +7547,10 @@ impl STM {
     /// random walk, the temporal generalization of `content`. `content_smooth`
     /// controls that random-walk penalty strength (``1/tau^2``); larger values tie
     /// adjacent periods more tightly. `content_prior` selects the prior on the
-    /// content (SAGE κ) deviation blocks: ``"l2"`` (topica's default) is a Gaussian
+    /// content (SAGE κ) deviation blocks: ``"l2"`` (tbci's default) is a Gaussian
     /// ridge on the deviations, while ``"l1"`` puts a *pure* sparse Laplace prior
     /// (FISTA, exact zeros) on them — recovering sparse content contrasts and matching
-    /// R `stm`'s default (`kappa.prior="L1"`, a glmnet word-wise lasso). topica keeps
+    /// R `stm`'s default (`kappa.prior="L1"`, a glmnet word-wise lasso). tbci keeps
     /// L2 as its default because that is the path its committed gold validates; pass
     /// ``"l1"`` for R-comparable sparse content. Under ``"l1"`` the deviation blocks
     /// carry the Laplace prior only
@@ -7568,7 +7568,7 @@ impl STM {
     /// `spectral_projection_threshold` is the vocabulary size above which the
     /// spectral (anchor-word) init switches from the exact V*V co-occurrence to a
     /// deterministic random projection. The default (10000) matches R `stm`, which
-    /// stays exact up to that size, so at the default topica and `stm` take the same
+    /// stays exact up to that size, so at the default tbci and `stm` take the same
     /// exact init for any vocabulary at or below 10000 types. Lower it to force the
     /// cheaper approximate path on smaller vocabularies (trading fidelity for
     /// speed/memory). It has no effect when the constructor sets `init="random"`.
@@ -7577,7 +7577,7 @@ impl STM {
     /// spectral init from anchoring on near-singleton words in large corpora
     /// (issue #874); `0.0` reproduces R `stm`'s unfloored anchors.
     /// `progress` is an optional `(iteration, total, info)` callback for a live
-    /// progress bar (see `topica.progress`); omitted, a bar shows in an interactive terminal.
+    /// progress bar (see `tbci.progress`); omitted, a bar shows in an interactive terminal.
     #[pyo3(signature = (data, prevalence=None, *, prevalence_names=None,
                         content=None, content_names=None, content_time=None, content_smooth=1.0,
                         content_prior_var=0.5, content_prior="l2",
@@ -8059,7 +8059,7 @@ impl STM {
 
     /// ``True`` if EM stopped on the `em_tol` criterion; ``False`` if it hit the
     /// `iters` cap first (the fit may not have converged).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -8070,7 +8070,7 @@ impl STM {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -8309,7 +8309,7 @@ impl STM {
     /// Prevalence coefficients γ, shape ``(num_features, num_topics-1)`` — how
     /// each covariate (row 0 is the intercept) shifts each topic's log-prior.
     /// The last topic is the softmax reference. For inference, prefer
-    /// ``topica.stm.estimate_effect(model.doc_topic, X)``.
+    /// ``tbci.stm.estimate_effect(model.doc_topic, X)``.
     #[getter]
     fn prevalence_effects<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
         self.require_fitted()?;
@@ -8552,7 +8552,7 @@ impl STM {
     ///
     /// When `eta_prior_mean` is a ``(num_docs, num_topics-1)`` array, each
     /// document's prior mean is set to the corresponding row.  This is the
-    /// low-level hook used by :func:`topica.stm.transform` to apply the
+    /// low-level hook used by :func:`tbci.stm.transform` to apply the
     /// prevalence-covariate prior ``μ_d = X_d γ`` to held-out documents.
     #[pyo3(signature = (data, *, eta_prior_mean=None))]
     fn transform<'py>(
@@ -8717,12 +8717,12 @@ fn window_cooccurrence(
     py.allow_threads(move || coh::cooccurrence(&docs, num_relevant, &pairs, window))
 }
 
-/// stm-faithful FREX score matrix (K×V) from the `topica-core` `inspect` module
+/// stm-faithful FREX score matrix (K×V) from the `tbci-core` `inspect` module
 /// (the same port faSTM and the Stata plugin use). `beta` is the K×V topic-word
 /// probability matrix as a list of lists; `word_counts` (length V) enables stm's
 /// James-Stein exclusivity shrinkage when non-empty (pass `[]` to skip it); `w`
 /// is the frequency/exclusivity weight. Internal: backs the cross-language FREX
-/// parity check against the pure-Python `topica.inspect.frex` (issue #260).
+/// parity check against the pure-Python `tbci.inspect.frex` (issue #260).
 #[pyfunction]
 #[pyo3(signature = (beta, word_counts, w=0.5))]
 fn inspect_frex_scores(
@@ -8735,7 +8735,7 @@ fn inspect_frex_scores(
 }
 
 /// stm-faithful lift score matrix (K×V): `log(beta) - log(empirical word freq)`
-/// (`topica-core` `inspect::lift_scores`). Internal; see [`inspect_frex_scores`].
+/// (`tbci-core` `inspect::lift_scores`). Internal; see [`inspect_frex_scores`].
 #[pyfunction]
 fn inspect_lift_scores(
     py: Python<'_>,
@@ -8746,13 +8746,13 @@ fn inspect_lift_scores(
 }
 
 /// stm-faithful score matrix (K×V): `beta * (log beta - mean_k log beta)`
-/// (`topica-core` `inspect::score_scores`). Internal; see [`inspect_frex_scores`].
+/// (`tbci-core` `inspect::score_scores`). Internal; see [`inspect_frex_scores`].
 #[pyfunction]
 fn inspect_score_scores(py: Python<'_>, beta: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
     py.allow_threads(move || crate::inspect::score_scores(&beta))
 }
 
-/// stm-faithful per-topic exclusivity (`topica-core` `inspect::exclusivity`): the
+/// stm-faithful per-topic exclusivity (`tbci-core` `inspect::exclusivity`): the
 /// FREX-summary over each topic's top-`m` words, with frequency/exclusivity weight
 /// `frexw` (stm default 0.7). Returns K values. Internal; see [`inspect_frex_scores`].
 ///
@@ -8764,7 +8764,7 @@ fn inspect_exclusivity(py: Python<'_>, beta: Vec<Vec<f64>>, m: usize, frexw: f64
     py.allow_threads(move || crate::inspect::exclusivity(&beta, m, frexw))
 }
 
-/// stm-faithful semantic coherence (`topica-core` `inspect::semantic_coherence`,
+/// stm-faithful semantic coherence (`tbci-core` `inspect::semantic_coherence`,
 /// stm's `semCoh1beta`): UMass over each topic's top-`m` words with stm's 0.01
 /// smoothing. `docs` are token-id lists. Returns K values. Internal.
 #[pyfunction]
@@ -8777,14 +8777,14 @@ fn inspect_semantic_coherence(
     py.allow_threads(move || crate::inspect::semantic_coherence(&beta, &docs, m))
 }
 
-/// stm-faithful multinomial residual dispersion (`topica-core`
+/// stm-faithful multinomial residual dispersion (`tbci-core`
 /// `inspect::residual_dispersion`, stm's `checkResiduals` / Taddy 2012): the
 /// dispersion of the fitted model's multinomial residuals for judging whether K
 /// is too small. `beta` is the K×V topic-word matrix, `theta` the N×K per-document
 /// proportions, `docs` the token-id lists aligned to `theta`, `tol` Taddy's
 /// effective-count tolerance (stm default 1/100). Returns
 /// `(dispersion, df, num_params, statistic, nhat)`; the caller forms the χ²
-/// p-value from `statistic` and `df`. Internal: backs `topica.check_residuals`.
+/// p-value from `statistic` and `df`. Internal: backs `tbci.check_residuals`.
 #[pyfunction]
 #[pyo3(signature = (beta, theta, docs, tol=0.01))]
 fn inspect_residual_dispersion(
@@ -8808,7 +8808,7 @@ fn inspect_residual_dispersion(
 /// (None = the default word regex). `min_length` drops tokens shorter than that
 /// many characters. `stopwords` is an iterable of words (e.g. a set or the bundled
 /// `ENGLISH_STOPWORDS`), or a language name/code string like `"english"` / `"en"`,
-/// which is resolved through :func:`topica.stopwords`.
+/// which is resolved through :func:`tbci.stopwords`.
 #[pyfunction]
 #[pyo3(signature = (text, *, lowercase=true, stopwords=None, token_regex=None, min_length=1))]
 fn tokenize(
@@ -8822,7 +8822,7 @@ fn tokenize(
     let re = Regex::new(&pattern).map_err(|e| PyValueError::new_err(e.to_string()))?;
     // Accept any iterable of strings (list, tuple, set, frozenset) so a
     // `ENGLISH_STOPWORDS` frozenset can be passed directly; a bare language
-    // string (e.g. "english") is resolved via `topica.stopwords` (#766).
+    // string (e.g. "english") is resolved via `tbci.stopwords` (#766).
     let stop: HashSet<String> = py_corpus::stopwords_set(stopwords)?;
     Ok(tokenize_one(&re, &stop, text, lowercase, min_length))
 }
@@ -8871,7 +8871,7 @@ fn tokenize_one(
 /// iterable of words or a language name/code), the token-matching regex (None =
 /// the default word regex), and the minimum token length in characters. When
 /// `progress` is given it is called as `progress(done, total, {})` between chunks
-/// (on the GIL-holding thread, a safe callback point), so a `topica.progress()`
+/// (on the GIL-holding thread, a safe callback point), so a `tbci.progress()`
 /// reporter renders a bar/ETA over the tokenization pass.
 #[pyfunction]
 #[pyo3(signature = (texts, *, lowercase=true, stopwords=None, token_regex=None, min_length=1, progress=None))]
@@ -9087,7 +9087,7 @@ impl STS {
     /// pins the estimator and, under a reference profile, is checked for conflict
     /// (see below). ``"lasso"`` is an L1 Poisson path with AIC-selected penalty (the
     /// reference `opt.kappa.R` glmnet default). ``"ridge"`` is a ridge-penalized
-    /// Poisson fit (`kappa_ridge` sets the ridge) — topica-native, an opt-in for
+    /// Poisson fit (`kappa_ridge` sets the ridge) — tbci-native, an opt-in for
     /// regimes where it is faster (large K). ``"adjusted"`` is the CRAN `sts` public
     /// default: the same L1/AIC solve but with the aggregated sentiment column formed
     /// as a φ-mass-weighted group mean of ``α^(s)`` (the reference `weighted_alpha`
@@ -9097,7 +9097,7 @@ impl STS {
     /// (default) uses the reference `STS.R` initialization (prevalence latents at 0,
     /// prior covariance ``diag(20)``) and honors `kappa_estimation` as given, so the
     /// default fit (lasso) reproduces the reference; pass `kappa_estimation="ridge"`
-    /// for the topica-native estimator with the same init.
+    /// for the tbci-native estimator with the same init.
     /// ``"paper"`` reproduces Chen & Mankad (2024) (their `stm(max.em.its=0)` seed:
     /// prevalence latents at 0 and prior covariance ``diag(20)``, the ``"lasso"``
     /// estimator, no κ damping).
@@ -9111,7 +9111,7 @@ impl STS {
     /// the variational evidence bound falls below it. `keep_eta_cov` (default True)
     /// stores the full per-document logistic-normal covariances; set it False to
     /// save memory. `progress` takes an optional `(iteration, total, info)` fit
-    /// callback (see `topica.progress`) reporting the EM bound; `True`/`False`
+    /// callback (see `tbci.progress`) reporting the EM bound; `True`/`False`
     /// force the default bar, and a KeyboardInterrupt aborts the fit.
     #[pyo3(signature = (data, sentiment_seed, prevalence=None, *,
                         prevalence_names=None, iters=30, convergence_tol=1e-5,
@@ -9642,7 +9642,7 @@ impl STS {
 
     /// ``True`` if EM stopped on the `em_tol` criterion, ``False`` if it hit the
     /// `iters` cap.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -9653,7 +9653,7 @@ impl STS {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -10017,7 +10017,7 @@ impl DTM {
     /// contiguous). The number of slices is inferred as ``max(times) + 1``.
     /// `iters` is the number of variational-EM iterations.
     /// `progress` is an optional `(iteration, total, info)` callback for a live
-    /// progress bar (see `topica.progress`); omitted, a bar shows in an interactive terminal.
+    /// progress bar (see `tbci.progress`); omitted, a bar shows in an interactive terminal.
     #[pyo3(signature = (data, times, *, iters=20, progress=None))]
     fn fit(
         mut slf: PyRefMut<'_, Self>,
@@ -10325,7 +10325,7 @@ impl DTM {
     }
 
     /// DTM does not implement an early-stop criterion; always ``False``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -10336,7 +10336,7 @@ impl DTM {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -10568,7 +10568,7 @@ impl SupervisedLDA {
     /// E-step (`None`/`0` = all cores). Output is deterministic regardless of the
     /// worker count, so this controls only resource use, not results; it has no
     /// effect on the serial `inference="gibbs"` backend. `progress` takes an
-    /// optional `(iteration, total, info)` fit callback (see `topica.progress`);
+    /// optional `(iteration, total, info)` fit callback (see `tbci.progress`);
     /// `True`/`False` force the default bar, and a KeyboardInterrupt aborts the fit.
     #[pyo3(signature = (data, y, *, iters=25, var_iters=15,
                         keep_theta_draws=true, num_theta_draws=25,
@@ -10833,7 +10833,7 @@ impl SupervisedLDA {
 
     /// The symmetric document-topic Dirichlet prior α, shape ``(num_topics,)``.
     /// Marks SupervisedLDA as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
+    /// :func:`tbci.effects.composition_theta`.
     #[getter]
     fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         self.require_fitted()?;
@@ -10907,7 +10907,7 @@ impl SupervisedLDA {
 
     /// ``True`` if the relative-change convergence criterion was satisfied before
     /// all EM iterations completed. Always ``False`` when ``convergence_tol=0``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -10918,7 +10918,7 @@ impl SupervisedLDA {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -11154,7 +11154,7 @@ fn parse_seed_dict(d: &Bound<'_, PyDict>) -> PyResult<(Vec<String>, Vec<Vec<Stri
 /// quanteda's dictionary `valuetype` (the matcher the seededlda package uses).
 #[derive(Clone, Copy, PartialEq)]
 pub(crate) enum SeedMatch {
-    /// Exact literal equality (topica's original and default behavior).
+    /// Exact literal equality (tbci's original and default behavior).
     Fixed,
     /// Glob wildcards — `*` matches any run of characters, `?` a single one —
     /// anchored to the whole token (quanteda's default `valuetype`).
@@ -11587,7 +11587,7 @@ impl KeyATM {
     /// `log_likelihood_history` (0 = ~50 evenly spaced points); `report_interval` is
     /// a deprecated alias for it. `progress`, if given, is called as
     /// ``progress(iteration, total_iters, {"ll": ll, "perplexity": ppl})`` at that
-    /// cadence — pass :func:`topica.progress` for a live bar + ETA + log-likelihood
+    /// cadence — pass :func:`tbci.progress` for a live bar + ETA + log-likelihood
     /// sparkline (base, covariate, and dynamic paths; the cvb0 sampler excepted).
     /// `convergence_tol` (default 0.0, disabled) enables
     /// opt-in early stopping: the run stops once the relative change in the recorded
@@ -12160,7 +12160,7 @@ impl KeyATM {
     /// (``α_{d,k} = exp(x_d · λ_k)``), not differences in topic proportions: the
     /// sign gives the direction of a covariate's effect on topic k, but for the
     /// effect on the topic-share scale (what to report) use
-    /// ``topica.effects.predicted_prevalence``. λ is estimated by L-BFGS MAP (not keyATM's
+    /// ``tbci.effects.predicted_prevalence``. λ is estimated by L-BFGS MAP (not keyATM's
     /// per-sweep MCMC sampling). Raises if the model was fit without covariates.
     #[getter]
     fn feature_effects<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
@@ -12173,8 +12173,8 @@ impl KeyATM {
 
     /// Covariate model: standard errors of `feature_effects` (λ), same shape
     /// ``(num_topics, F+1)`` and column order, on the original covariate scale.
-    /// This is an **asymptotic** SE (a topica construct), *not* keyATM's posterior
-    /// SD: because topica MAP-estimates λ rather than MCMC-sampling it, the SE comes
+    /// This is an **asymptotic** SE (a tbci construct), *not* keyATM's posterior
+    /// SD: because tbci MAP-estimates λ rather than MCMC-sampling it, the SE comes
     /// from the observed information of the penalized Dirichlet-multinomial in the
     /// standardized fit space, mapped back by the standardization Jacobian
     /// (issue #316). A coefficient is notable when ``|feature_effects| /
@@ -12259,7 +12259,7 @@ impl KeyATM {
     }
     /// Thinned MCMC θ draws, shape ``(num_draws, num_docs, num_topics)``, or
     /// ``None`` when fit with ``keep_theta_draws=False``. Real cross-sweep
-    /// posterior samples that :func:`topica.composition_theta` prefers over the
+    /// posterior samples that :func:`tbci.composition_theta` prefers over the
     /// within-document Dirichlet approximation.
     #[getter]
     fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
@@ -12288,7 +12288,7 @@ impl KeyATM {
     /// model this is the estimated asymmetric prior (R keyATM's ``alpha``); the
     /// covariate and dynamic models use a per-document prior, so this falls back to
     /// the symmetric base value. Marks keyATM as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
+    /// :func:`tbci.effects.composition_theta`.
     #[getter]
     fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
         self.require_fitted()?;
@@ -12328,7 +12328,7 @@ impl KeyATM {
     /// recorded ``model_fit`` log-likelihood fell below ``convergence_tol``;
     /// ``False`` when the full ``iters`` sweeps ran (the default, and always for
     /// the CVB0 backend, which keeps no trace).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -12339,7 +12339,7 @@ impl KeyATM {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]

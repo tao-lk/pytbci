@@ -4,6 +4,8 @@ SAGE learns shared topics whose word distributions vary by a document-level
 group covariate: log β_{k,g,v} = m_v + κT_{k,v} + κC_{g,v} + κI_{k,g,v}.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import numpy.testing as npt
 import pytest

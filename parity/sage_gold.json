@@ -23,6 +23,6 @@
     "en_words_english": true,
     "groups_disjoint": true
   },
-  "reference": "topica SAGE (self-consistency / planted-recovery gold)",
+  "reference": "tbci SAGE (self-consistency / planted-recovery gold)",
   "sample_interval": 10
 }

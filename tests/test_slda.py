@@ -4,6 +4,8 @@ response-driving signal, that the regression coefficients rank topics correctly,
 that prediction works on held-out documents, and that outputs/validation behave.
 """
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

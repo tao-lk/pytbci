@@ -1,5 +1,7 @@
 """The public surface of ``tbci``: exact export lists and removed names."""
 
+from __future__ import annotations
+
 import subprocess
 import sys
 

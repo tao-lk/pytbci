@@ -11,6 +11,8 @@ This runs in CI WITHOUT Rscript: the reference fit is frozen in the committed
 gold, so no R toolchain is touched at test time.
 """
 
+from __future__ import annotations
+
 import sys
 from pathlib import Path
 

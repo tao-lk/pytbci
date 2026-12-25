@@ -1,5 +1,7 @@
 """Tests for the retained result containers and their ``to_frame()`` views."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

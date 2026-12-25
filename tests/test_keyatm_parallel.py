@@ -3,6 +3,8 @@ Gibbs (AD-LDA): documents are partitioned across `num_threads` workers and the
 topic-word counts are reconciled each sweep. These check that threading recovers
 the same topic structure and is deterministic for a fixed seed and worker count."""
 
+from __future__ import annotations
+
 import numpy as np
 import pytest
 

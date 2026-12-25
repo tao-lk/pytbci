@@ -1,6 +1,8 @@
 """LDA MALLET-parity features: symmetric-alpha optimization, the token-level
 state round-trip (save_state/load_state), and MALLET's topic diagnostics."""
 
+from __future__ import annotations
+
 import gzip
 import os
 
