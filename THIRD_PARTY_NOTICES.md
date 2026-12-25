@@ -88,10 +88,78 @@ SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE SOFTWARE.
 - 许可证：BSD-3-Clause，Copyright (c) Statsmodels Developers。
 - 使用方式：作为 OLS、WLS、HC0 至 HC3 与结果字段的金标准；没有复制 statsmodels 源码。`interop.py` 中的 `from_statsmodels_result` 只在使用者主动调用时读取外部结果对象。
 
+## DoubleML-Python
+
+- 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\DoubleML-Python`，Git 提交 `db4b33a`。
+- 许可证：BSD 3-Clause License，Copyright (c) 2019-2026, Philipp Bach, Victor Chernozhukov, Sven Klaassen, Malte S. Kurz, Martin Spindler。
+- 使用方式：作为 `python/tbci/empirical/dml.py` 中 `DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` 的估计方程、Neyman 正交得分、交叉拟合、DML1 与 DML2 聚合、重复抽样中位数聚合、IPW 归一化、IIVM subgroups、标准误与异常语义参考；没有直接复制源码文件，`dml.py` 与 `learners.py` 为独立 NumPy 实现，依赖闭包不包含 DoubleML、Optuna 或 sparse。
+- 上游许可证全文：
+
+```text
+BSD 3-Clause License
+
+Copyright (c) 2019-2026, Philipp Bach, Victor Chernozhukov, Sven Klaassen, Malte S. Kurz, Martin Spindler
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+
+* Redistributions of source code must retain the above copyright notice, this
+  list of conditions and the following disclaimer.
+
+* Redistributions in binary form must reproduce the above copyright notice,
+  this list of conditions and the following disclaimer in the documentation
+  and/or other materials provided with the distribution.
+
+* Neither the name of the copyright holder nor the names of its
+  contributors may be used to endorse or promote products derived from
+  this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE
+FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY,
+OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## EconML
+
+- 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\EconML`，版本 0.17.1，Git 提交 `0a42032`。
+- 许可证：MIT License，Copyright (c) PyWhy contributors；上游 LICENSE 同时包含 econml.tree 与 econml.grf 中来自 scikit-learn 的 BSD 3-Clause 条款。本仓库未复制上述树模块或 grf 模块。
+- 使用方式：作为 `python/tbci/empirical/metalearners.py` 中 `TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式、交叉拟合、倾向得分截断与伪结局构造参考；没有直接复制源码文件，`metalearners.py` 与 `learners.py` 为独立 NumPy 实现，运行期依赖不包含 EconML、scikit-learn 或 joblib。
+- 上游许可证全文：
+
+```text
+    MIT License
+
+    Copyright (c) PyWhy contributors. All rights reserved.
+
+    Permission is hereby granted, free of charge, to any person obtaining a copy
+    of this software and associated documentation files (the "Software"), to deal
+    in the Software without restriction, including without limitation the rights
+    to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+    copies of the Software, and to permit persons to whom the Software is
+    furnished to do so, subject to the following conditions:
+
+    The above copyright notice and this permission notice shall be included in all
+    copies or substantial portions of the Software.
+
+    THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+    IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+    FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+    AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+    LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+    OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+    SOFTWARE
+```
+
 ## 测试期使用但未复制的项目
 
-- DoubleML-Python，BSD-3-Clause：计划用于 P2 双重机器学习参考，尚未复制。
-- EconML，MIT：计划用于 P2 元学习器公式参考，尚未复制。
 - causal-learn，MIT：计划用于 P3 因果发现评估，尚未复制。
 - Tigramite，GPL-3：许可证不兼容，不复制。
 - CausalPFN，自定义许可证：许可边界不清且依赖 PyTorch，不复制。

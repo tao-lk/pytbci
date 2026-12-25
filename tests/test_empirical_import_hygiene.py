@@ -24,7 +24,7 @@ def test_import_empirical_is_numpy_only():
         "            bad.append(name)\n"
         "            break\n"
         "assert not bad, sorted(bad)\n"
-        "assert 'OLS' in emp.__all__ and 'IV2SLS' in emp.__all__\n"
+        "assert 'OLS' in emp.__all__ and 'IV2SLS' in emp.__all__\nassert 'DoubleMLPLR' in emp.__all__ and 'DRLearner' in emp.__all__\n"
         "print('EMPIRICAL_HYGIENE_OK')\n"
     )
     proc = subprocess.run(

@@ -1,6 +1,6 @@
 # pytbci
 
-`pytbci` 是面向文本因果推断的主题测量包，发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.2`。核心数值计算由 `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。
+`pytbci` 是面向文本因果推断的主题测量包，发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.3`。核心数值计算由 `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。
 
 ## 安装
 
@@ -139,6 +139,9 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 倾向得分 | `fit_logit`、`propensity_score`、`ps_weights` | 逻辑倾向得分、ATE/ATT/ATC/ATO/ATM 权重、重叠性截断 |
 | 匹配与 IPW | `nearest_neighbor_match`、`ipw`、`aipw`、`standardized_mean_differences` | 最近邻与卡尺匹配、逆概率加权、增广逆概率加权、平衡性诊断 |
 | 诊断 | `vif`、`condition_number`、`design_diagnostics`、`balance_table`、`overlap_diagnostics` | 共线性、条件数、组间平衡、共同支撑与极端得分 |
+| 学习器 | `LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner` | 纯NumPy回归与分类学习器、参数克隆与学习器解析 |
+| 双重机器学习 | `DMLEstimate`、`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` | Neyman正交得分、交叉拟合、DML1与DML2、PLR/IRM/PLIV/IIVM |
+| 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理下的条件平均处理效应、交叉拟合与DR伪结局 |
 | 外部对接 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库只在接口内按需加载 |
 
 ### 线性模型与工具变量
@@ -228,6 +231,44 @@ print(overlap.summary())
 
 `propensity_score` 返回 `PropensityScoreResult`，`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重；`aipw` 默认执行交叉拟合与影响函数标准误，支持 `trim` 与 `seed`；`nearest_neighbor_match` 支持有放回与无放回、卡尺、精确匹配与多近邻；`standardized_mean_differences` 与 `balance_table` 报告逐协变量平衡性。`overlap_diagnostics` 报告共同支撑范围、越界比例、极端得分比例、直方图重叠系数与预警标记。
 
+### 双重机器学习
+
+```python
+from tbci.empirical import DoubleMLIRM, DoubleMLPLR
+
+n = 400
+x = rng.normal(size=(n, 2))
+d = 0.6 * x[:, 0] + rng.normal(size=n)
+y = 1.0 * d + 0.5 * x[:, 0] + rng.normal(size=n)
+
+plr = DoubleMLPLR(y, d, x, ml_l="linear", ml_m="linear", n_folds=5, random_state=7).fit()
+print(plr.summary())
+
+binary_d = (d > 0.0).astype(float)
+irm = DoubleMLIRM(y, binary_d, x, n_folds=5, random_state=7).fit()
+print(irm.coef, irm.se, irm.ci)
+```
+
+`DoubleMLPLR` 支持 `partialling out` 与 `IV-type`，`DoubleMLIRM` 支持 `ATE` 与 `ATTE`、`normalize_ipw`、字典或数组权重；`DoubleMLPLIV` 支持 `partial_x`、`partial_z`、`partial_xz` 与单工具或多工具；`DoubleMLIIVM` 估计 LATE，支持 `always_takers`、`never_takers` 两个 subgroup 开关与 `normalize_ipw`。四个模型均支持 `dml_procedure` 取值 `dml1` 与 `dml2`、`n_folds`、`n_rep`、显式 `smpls` 与 `random_state`；`fit` 返回 `DMLEstimate`，保存 `coef`、`theta`、`se`、`t_stat`、`pval`、`ci`、`summary()` 与 `nuisance_predictions`、`psi`、`psi_a`、`psi_b`、`all_coef`、`all_se` 等诊断字段。
+
+默认学习器为纯NumPy实现：`ml_l`、`ml_m`、`ml_g` 可传 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传字符串简写 `linear`、`ridge`、`logistic` 或任意实现scikit-learn协议的估计器。分类器用于二值0/1变量，PLR 的 `IV-type` 显式拒绝二值结局。`DoubleMLIRM` 与 `DoubleMLIIVM` 要求处理变量为0/1；`DoubleMLIIVM` 要求工具变量为0/1且只有一列。
+
+### 元学习器
+
+```python
+from tbci.empirical import DRLearner, TLearner, XLearner
+
+t = (rng.uniform(size=n) < 0.5).astype(float)
+outcome = 1.0 + 2.0 * t + x[:, 0] + rng.normal(size=n)
+
+t_model = TLearner().fit(outcome, t, x)
+x_model = XLearner().fit(outcome, t, x)
+dr_model = DRLearner(n_folds=3, random_state=7).fit(outcome, t, x)
+print(t_model.ate(x), x_model.effect(x)[:3], dr_model.ate(x))
+```
+
+`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，支持浮点 `trimming_threshold` 裁剪样本，传入 `"auto"` 显式抛出 `NotImplementedError`。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为0和1。
+
 ### 外部库对接
 
 核心估计器不导入外部库。`tbci.empirical.interop` 提供显式转换：
@@ -248,8 +289,11 @@ summary = to_result_dict(fit)
 - IV2SLS、诊断、面板固定效应与 TWFE 双向去均值与 linearmodels 对照；DiD 与直接面板虚拟变量回归及手算 Wald 二次型对齐。
 - 断点回归的数值核来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，只替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 对照误差在 1e-10 以内。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
-- `tbci.empirical` 当前覆盖 P0 与 P1。P2 双重机器学习与元学习器、P3 交错 DiD、合成控制、因果发现与因果森林尚未实现，计划与来源记录见 `EMPIRICAL_PLAN.md`。
+- 学习器与 scikit-learn 对照：线性与岭回归差异约1e-14，逻辑回归在统一 Newton 型求解下预测差异约4e-7；测试期对照不使 scikit-learn 成为运行期依赖。
+- `DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` 的估计方程、折分、DML1与DML2聚合、重复抽样聚合、IPW归一化、IIVM subgroups与标准误公式对照 DoubleML-Python，显式折分下参数与标准误差异在1e-15以内；`TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式对照 EconML 0.17.1，差异在1e-15以内。
+- `tbci.empirical` 当前覆盖 P0、P1 与 P2。P3 交错 DiD、合成控制、因果发现与因果森林尚未实现；元学习器暂不支持多类别处理或连续处理，`DRLearner` 的 `"auto"` 裁剪与重复抽样未实现，均显式报错。计划与来源记录见 `EMPIRICAL_PLAN.md`。
 - 面板与 DiD 假设无时变混杂并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定倾向得分模型；断点回归需要运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 场景仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
+- DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
 
 ## 可视化
 

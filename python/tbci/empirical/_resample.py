@@ -92,6 +92,20 @@ def stratified_folds(y, n_splits=5, shuffle=True, random_state=None):
     return folds
 
 
+def repeated_stratified_folds(labels, n_splits=5, n_repeats=1, random_state=None):
+    """Return stratified fold ids with shape n_repeats by n_samples."""
+    if n_repeats < 1:
+        raise ValueError("n_repeats must be at least 1")
+    seeds = np.random.RandomState(random_state).randint(
+        0, np.iinfo(np.int32).max, size=n_repeats
+    )
+    rows = [
+        stratified_folds(labels, n_splits, shuffle=True, random_state=int(seed))
+        for seed in seeds
+    ]
+    return np.vstack(rows)
+
+
 def bootstrap_indices(n_samples, n_bootstrap=200, random_state=None):
     """Yield bootstrap index arrays without replacement across draws."""
     rng = np.random.RandomState(random_state)

@@ -10,3 +10,4 @@ __pycache__/
 .venv*/
 *.egg-info/
 /parity/data/
+.upstream_deps/

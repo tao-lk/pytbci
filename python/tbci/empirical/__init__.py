@@ -32,6 +32,9 @@ from .diagnostics import (
     overlap_diagnostics,
     vif,
 )
+from .dml import DMLEstimate, DoubleMLIIVM, DoubleMLIRM, DoubleMLPLIV, DoubleMLPLR
+from .learners import LinearRegression, LogisticRegression, Ridge, clone_estimator, resolve_learner
+from .metalearners import DRLearner, SLearner, TLearner, XLearner
 from .interop import (
     ExternalResult,
     as_arrays,
@@ -73,6 +76,10 @@ __all__ = [
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",
     "from_statsmodels_result", "from_linearmodels_result", "from_statspai_result",
+    "LinearRegression", "Ridge", "LogisticRegression",
+    "clone_estimator", "resolve_learner",
+    "DMLEstimate", "DoubleMLPLR", "DoubleMLIRM", "DoubleMLPLIV", "DoubleMLIIVM",
+    "TLearner", "SLearner", "XLearner", "DRLearner",
     "EmpiricalResult", "TestStatistic",
     "normal_cdf", "normal_sf", "normal_ppf",
     "t_cdf", "t_sf", "t_ppf",
