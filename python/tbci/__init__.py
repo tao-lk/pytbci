@@ -60,7 +60,7 @@ def __getattr__(name):
         module = importlib.import_module(".viz", __name__)
         globals()[name] = module
         return module
-    if name in ("select", "validation"):
+    if name in ("select", "validation", "export"):
         module = importlib.import_module("." + name, __name__)
         globals()[name] = module
         return module
