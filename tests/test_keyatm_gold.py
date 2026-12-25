@@ -22,6 +22,15 @@ sys.path.insert(0, str(PARITY))
 import run_all  # noqa: E402
 import numpy as np
 
+POLIBLOG = PARITY / "data" / "poliblog.csv"
+
+
+def _require_corpus():
+    import pytest
+
+    if not POLIBLOG.exists():
+        pytest.skip("poliblog corpus is not shipped in the repository")
+
 
 def _corr(a, b):
     a, b = np.asarray(a, float).ravel(), np.asarray(b, float).ravel()
@@ -40,6 +49,7 @@ def test_keyatm_gold_present():
 
 
 def test_keyatm_base_matches_committed_gold():
+    _require_corpus()
     r = run_all.run_case("keyatm")
     b = r["base"]
     assert b["passes"], (
@@ -51,6 +61,7 @@ def test_keyatm_base_matches_committed_gold():
 def test_keyatm_covariate_matches_committed_gold():
     """Covariate model — the #270 fix. Locks both the keyword-phi alignment and
     the rating-effect sign agreement against R `keyATM`."""
+    _require_corpus()
     r = run_all.run_case("keyatm")
     c = r["covariate"]
     assert c["passes"], (
@@ -63,6 +74,7 @@ def test_keyatm_covariate_matches_committed_gold():
 def test_keyatm_dynamic_matches_committed_gold():
     """Dynamic change-point HMM — locks keyword phi and prevalence trends
     against R `keyATM`'s own two-seed reproducibility."""
+    _require_corpus()
     r = run_all.run_case("keyatm")
     d = r["dynamic"]
     assert d["passes"], (
@@ -82,6 +94,7 @@ def test_keyatm_covariate_magnitude_parity():
     arrays, _ = run_all.load_gold("keyatm")
     if "cov_lambda_r" not in arrays:
         pytest.skip("committed gold predates the λ/π magnitude arrays; regenerate")
+    _require_corpus()
     c = run_all.run_case("keyatm")["covariate"]
     assert c["lambda_corr"] >= c["lambda_bar"], (
         f"covariate rating-slope λ correlation {c['lambda_corr']:.3f} < bar "
@@ -100,6 +113,7 @@ def test_keyatm_dynamic_state_path_parity():
     arrays, _ = run_all.load_gold("keyatm")
     if "dyn_state_r" not in arrays:
         pytest.skip("committed gold predates the state-path array; regenerate")
+    _require_corpus()
     d = run_all.run_case("keyatm")["dynamic"]
     assert d["state_ari"] >= d["state_ari_bar"], (
         f"dynamic HMM state-path ARI {d['state_ari']:.3f} < bar "
