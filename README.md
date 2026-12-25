@@ -119,6 +119,26 @@ print(measurement.uncertainty, measurement.theta_draws.shape)
 
 `causal.extract` 的 `uncertainty` 只取 `posterior`、`external_bootstrap`、`none` 三值。对 `DTM`、`DETM`、`TopicsOverTime`、`Scholar` 传入 `external_draws` 后标记为 `external_bootstrap`，形状必须为 `(S, D, K)`，每行非负且和为1。`causal.topic_exposure` 在无抽样模型上拒绝多重插补并提示外部 bootstrap；`causal.topic_outcome` 在无抽样模型上省略 `ci_low` 与 `ci_high` 列。
 
+### 外部主题模型接入
+
+外置主题模型不需要继承或模仿 tbci 内部类型。`tbci.causal.adapters.ExternalTopicModel` 把外置拟合结果包装成与原生模型相同的读取面，再交给 `causal.extract` 和后续因果角色处理。
+
+```python
+from tbci.causal.adapters import ExternalTopicModel, from_external_topic_model
+
+external = ExternalTopicModel.from_sklearn(
+    fitted_model, X, vocabulary=vocab, display_name="external_nmf",
+)
+measurement = causal.extract(external, nsims=25, seed=0)
+```
+
+- `from_matrices`、`from_sklearn`、`from_gensim` 与 `from_bertopic` 覆盖矩阵、sklearn 风格、gensim 风格与 BERTopic 风格结果；`from_external_topic_model` 支持 `backend="auto"` 自动识别与显式 `adapter`。
+- `doc_topic` 必填并自动按行归一化；`topic_word` 与 `vocabulary` 成对提供；`theta_draws` 形状为 `(S, D, K)` 时 `causal.extract` 标记为 `external_bootstrap`，未提供时标记为 `none`。
+- BERTopic 的 `-1` 离群文档默认丢弃并在 `source["dropped_outliers"]` 记录数量；传入 `skip_outliers=False` 时遇到 `-1` 明确抛出 `ValueError`。
+- `register_topic_adapter`、`unregister_topic_adapter`、`list_topic_adapters` 支持注册自定义适配器；适配器可返回 `ExternalTopicModel` 或映射。
+- 需要把外置模型作为混杂控制时，在包装时声明 `treatment_blind=True`；未声明时 `causal.blind_topics` 拒绝把来源不明的外置模型当作无处理模型使用。
+- 适配层在导入时不加载 sklearn、gensim 或 BERTopic，只有调用对应预设方法时才读取传入对象的方法与属性。
+
 ## 计量与因果识别子包
 
 `tbci.empirical` 是原生计量与因果识别子包，运行期只依赖 Python 标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。子包独立导入，不改变根 `tbci.__all__` 的 24 项契约，也不会让 `import tbci` 加载可选依赖。
@@ -328,6 +348,55 @@ external = to_external_result(fit)
 
 `as_arrays` 接受 NumPy 数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 仅在调用时导入 pandas；`from_statsmodels_result`、`from_linearmodels_result` 与 `from_statspai_result` 使用鸭子类型读取外部拟合结果，不使外部库成为运行期依赖；`to_external_result` 输出统一 `ExternalResult` 并支持复制、字典与鸭子类型标量结果输入，`to_statspai_result` 仅在调用且安装StatsPAI时导入其 `CausalResult`。`tbci.empirical.capabilities` 提供 `list_capabilities`、`get_capability` 与 `capability_matrix`，集中登记各能力模块、入口、支持选项与拒绝边界。
 
+### 外部因果算法接入
+
+`tbci.empirical.adapters` 提供与主题模型适配层对称的解耦入口，把外部函数、第三方估计器或自定义算法接到统一结果容器，不在导入期加载外部包。
+
+```python
+import numpy as np
+from tbci.empirical.adapters import register_causal_estimator, fit_causal_estimator
+
+def mean_diff(y, d):
+    y = np.asarray(y, dtype=float)
+    d = np.asarray(d, dtype=float)
+    treated = y[d == 1]
+    control = y[d == 0]
+    return {
+        "estimate": float(treated.mean() - control.mean()),
+        "se": float((treated.var(ddof=1) / treated.size + control.var(ddof=1) / control.size) ** 0.5),
+        "nobs": int(y.size),
+        "method": "external_mean_diff",
+    }
+
+register_causal_estimator("demo_mean_diff", mean_diff, overwrite=True)
+result = fit_causal_estimator("demo_mean_diff", y, d)
+```
+
+- `normalize_external_output` 把带 `estimate` 的映射或对象规范为 `ExternalResult`；不带 `estimate` 的映射保留为多参数摘要；原生 `EmpiricalResult`、`ExternalResult` 与 `UnsupportedOperation` 原样返回；带 `params` 与 `cov`、`params` 与 `cov_params` 或 `to_dict` 的结果分别按 linearmodels、statsmodels 或字典结果转换。
+- `CallableEstimator` 支持 `.fit` 返回规范化结果、`.fit_raw` 返回外部原始对象、`.describe` 输出描述信息；`adapt_external_estimator` 只包装不注册。
+- `register_causal_estimator` 可作装饰器，支持 `overwrite`、`result_adapter` 与 `metadata`；`get_causal_estimator`、`list_causal_estimators`、`describe_causal_estimator` 与 `unregister_causal_estimator` 管理注册表。
+- 外置函数返回 `UnsupportedOperation` 时，适配层原样传递拒绝对象，不继续估计也不抛出异常。
+- 对照 parity 与 benchmark 可选安装 `doubleml`、`econml`、`statsmodels`、`linearmodels`、`statspai`；运行期估计器与示例不依赖这些库。
+
+### 示例与模板数据集
+
+`examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行是一篇真实文本，80 个单元乘 6 个时期构成平衡面板，字段覆盖 13 个主题模型与全部因果学习模型的调试输入。
+
+| 文件 | 来源与预处理 | 结构 |
+| --- | --- | --- |
+| `zh_template.csv` | 26 个中文政策文档拆出的真实段落，jieba 分词并加入领域词典 | 480 行，32 列 |
+| `en_template.csv` | `examples/poliblog.csv` 的 2000 条英文政治博客文本，nltk 分词与停用词处理 | 480 行，33 列，含 `source_blog` |
+
+文本列、来源列与语言元数据取自真实语料；`unit_id`、`time`、`first_treat`、`did_treat`、`event_time`、`treatment`、`instrument`、`running`、`rd_treat`、`y_continuous`、`y_binary`、`y_rd`、`y_panel`、`y_scm`、`text_score` 等因果与面板列围绕真实文本生成，用于端到端调试，不代表真实观测因果效应。`event_time` 保存首次处理期，永不受处理行为空；`y_panel` 含单位固定效应、时期固定效应、队列异质动态效应与共同处理项；`y_scm` 仅让 `unit_id=0` 在第 3 期后受到处理。
+
+```powershell
+python examples/build_template_datasets.py --zh-source path/to/zh_txt --rows 480
+python examples/run_template_demo.py --lang zh --topic-rows 96 --json-out examples/output/zh_demo_report.json
+python examples/run_template_demo.py --lang en --topic-rows 96 --json-out examples/output/en_demo_report.json
+```
+
+当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36，外置 NMF 主题模型接入通过；中文耗时约 34.7 秒，英文约 20.0 秒，主要耗时来自 STS。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要与外置适配结果。示例脚本只依赖 tbci 与 NumPy，外置 NMF 适配演示不导入 sklearn。
+
 ### 等价性验证与边界
 
 - OLS、WLS、HC0 至 HC3、单向与双向聚类与 statsmodels、linearmodels 对照。
@@ -335,11 +404,11 @@ external = to_external_result(fit)
 - 断点回归的数值核来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，只替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 对照误差在 1e-10 以内。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 估计值和标准误差异在 1e-7 以内；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约1e-14，逻辑回归在统一 Newton 型求解下预测差异约4e-7；测试期对照不使 scikit-learn 成为运行期依赖。
-- 交错DiD、合成控制与因果发现与StatsPAI 1.43.1对照：CS三种控制组与基期组合、SA、Goodman-Bacon、SCM六种配置与PC三组结构全部通过，`parity/empirical_parity_report.json`记录当前机器结果为32 passed、0 failed、2 skipped，`dml`与`meta`组因当前环境缺少DoubleML-Python与EconML记录跳过。
+- 交错DiD、合成控制与因果发现与StatsPAI 1.43.1对照：CS三种控制组与基期组合、SA、Goodman-Bacon、SCM六种配置与PC三组结构全部通过，`parity/empirical_parity_report.json`记录当前机器结果为53 passed、0 failed、0 skipped；在Python 3.12安装DoubleML 0.11.5与EconML 0.17.1后，`dml`组PLR、IRM、PLIV、IIVM与`meta`组T、S、X、DR全部通过对照。
 - 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝边界与能力注册表测试。
 - `parity/run_empirical.py` 固化为可重复对照入口，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错DiD、合成控制与因果发现九组；默认从 CLI 参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 和 `PYTBCI_PARITY_DEPS` 发现上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 写出机器可读报告，任一对照失败时退出码为1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写NumPy参考实现，报告写入 `benchmarks/RESULTS.md` 与 `benchmarks/results.json`，方法、倍率与口径边界见 `benchmarks/README.md`；单机单版本计时不外推为跨版本性能结论。
-- `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3主体能力。多类别处理、连续处理元学习器、多维结局与因果发现中的GES与LiNGAM尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯NumPy独立实现，未做EconML上游逐值对照，具体边界见 `EMPIRICAL_PLAN.md`。
+- `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3主体能力。多类别处理、连续处理元学习器、多维结局与因果发现中的GES与LiNGAM尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯NumPy独立实现，当前机器已安装EconML 0.17.1的`econml.grf`，但尚未加入parity逐值对照，具体边界见 `EMPIRICAL_PLAN.md`。
 - 面板与 DiD 假设无时变混杂并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定倾向得分模型；断点回归需要运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 场景仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
 - `THIRD_PARTY_NOTICES.md` 保留在仓库供许可证审查，通过 `pyproject.toml` 的 `exclude` 明确排除出 wheel，不随发行包分发。
