@@ -268,23 +268,65 @@ dr_model = DRLearner(n_folds=3, random_state=7).fit(outcome, t, x)
 print(t_model.ate(x), x_model.effect(x)[:3], dr_model.ate(x))
 ```
 
-`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，`trimming_threshold` 支持 `None`、0至0.5的浮点数或 `"auto"`，`"auto"` 复刻 EconML 0.17.1 的 Crump 最优裁剪阈值，并把阈值与裁剪掩码记录在 `trimming_threshold_` 与 `trim_mask_`。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为0和1；处理变量不是恰好两个水平时，`fit` 返回 `UnsupportedOperation`，重复调用 `effect`、`ate`、`predict` 仍返回该拒绝对象，不会继续数值计算或抛出异常。
+`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，`trimming_threshold` 支持 `None`、0至0.5的浮点数或 `"auto"`，`"auto"` 复刻 EconML 0.17.1 的 Crump 最优裁剪阈值，并把阈值与裁剪掩码记录在 `trimming_threshold_` 与 `trim_mask_`。`DRLearner` 支持 `n_rep` 重复交叉拟合与 `agg` 或 `mc_agg` 取 `mean` 或 `median`，每轮独立交叉拟合后对倾向得分、`mu0` 与 `mu1` 聚合，再构造一次伪结局并拟合最终模型。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为0和1；处理变量不是恰好两个水平时，`fit` 返回 `UnsupportedOperation`，重复调用 `effect`、`ate`、`predict` 仍返回该拒绝对象，不会继续数值计算或抛出异常。多类别处理、连续处理元学习器与多维结局仍返回 `UnsupportedOperation`。
 
 `UnsupportedOperation` 提供 `supported=False`、`operation`、`reason`、`supported_options`、`alternatives`、`summary()` 与 `to_dict()`；`bool(result)` 为 `False`，`is_unsupported(result)` 用于显式判定。格式错误、维度不匹配、缺失值与非有限值仍按常规输入契约抛出 `ValueError` 或 `TypeError`；模型能力或数据域不支持时返回该对象，不用异常表达能力缺失。
+
+### 交错DiD、合成控制与因果发现
+
+```python
+from tbci.empirical import callaway_santanna, synthetic_control, pc_algorithm
+
+cs = callaway_santanna(y, entity, time, cohort, control_group="nevertreated", base_period="universal")
+print(cs.att_simple, cs.se_simple)
+
+sc = synthetic_control(y_panel, units, times, treated_unit=0, treatment_time=12.0,
+                       v_method="equal", placebo=False)
+print(sc.estimate, sc.weights)
+
+pc = pc_algorithm(data, alpha=0.05)
+print(pc.n_edges, pc.skeleton)
+```
+
+`callaway_santanna` 估计组别时期ATT、事件研究与预趋势联合检验，支持 `nevertreated` 与 `notyettreated` 控制组、`universal` 与 `varying` 基期以及聚类影响函数；`sun_abraham` 估计交互加权事件研究；`goodman_bacon` 输出平衡面板TWFE分解诊断。协变量、抽样权重、重复截面、不平衡面板、乘数自举带与 `ref_p != -1` 返回 `UnsupportedOperation`。
+
+`synthetic_control` 实现Abadie-Diamond-Hainmueller权重、`equal`、`regression`、`nested` 与 `auto` 的V选择、纯NumPy单纯形最小二乘与Nelder-Mead外层搜索、安慰剂与留一推断。默认开启安慰剂或留一推断且有效供体少于2个时返回 `UnsupportedOperation`；处理组或有效供体的预处理期协变量有缺失时同样返回 `UnsupportedOperation`。
+
+`pc_algorithm` 实现PC-stable骨架、Fisher-z条件独立检验与Meek R1至R4定向规则，支持 `forbidden` 与 `required` 背景边，结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非Fisher-z检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+
+### 因果森林
+
+```python
+from tbci.empirical import CausalForest, LinearMomentForest
+
+forest = CausalForest(n_estimators=50, min_samples_leaf=10, random_state=7).fit(y, t, x)
+cate = forest.effect(x_new)
+se = forest.predict_var(x_new) ** 0.5
+
+linear_forest = LinearMomentForest(n_estimators=30, min_samples_leaf=15, random_state=7).fit(
+    y, t, x, y_res=y_res, t_res=t_res
+)
+```
+
+`CausalForest` 以处理残差平方为Hessian、处理残差乘结局残差为梯度矩构造honest森林，输出条件平均处理效应与森林方差；`LinearMomentForest` 以处理残差乘增广协变量矩阵作为矩设计，叶节点给出局部线性参数，可用于高维异质效应。两者共享honest子样本拆分、矩损失梯度与Hessian分裂、交叉拟合线性局部中心化、显式 `y_res` 与 `t_res` 输入、最大特征数与最小叶样本约束。当前叶子方差使用稳健三明治加树间方差，未宣称与EconML GRF方差定义逐值等价。结局模型非 `linear`、连续处理配逻辑倾向、线性矩设计协变量超过20个或样本不足以支持honest拆分时返回 `UnsupportedOperation`。
 
 ### 外部库对接
 
 核心估计器不导入外部库。`tbci.empirical.interop` 提供显式转换：
 
 ```python
-from tbci.empirical.interop import as_arrays, to_dataframe, to_result_dict, from_statsmodels_result
+from tbci.empirical.interop import (
+    as_arrays, to_dataframe, to_result_dict, from_statsmodels_result,
+    to_external_result, to_statspai_result,
+)
 
 x_mat, names = as_arrays({"x1": [1.0, 2.0, 3.0], "x2": [4.0, 5.0, 6.0]})
 df = to_dataframe(x_mat, names)
 summary = to_result_dict(fit)
+external = to_external_result(fit)
 ```
 
-`as_arrays` 接受 NumPy 数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 仅在调用时导入 pandas；`from_statsmodels_result`、`from_linearmodels_result` 与 `from_statspai_result` 使用鸭子类型读取外部拟合结果，不使外部库成为运行期依赖。
+`as_arrays` 接受 NumPy 数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 仅在调用时导入 pandas；`from_statsmodels_result`、`from_linearmodels_result` 与 `from_statspai_result` 使用鸭子类型读取外部拟合结果，不使外部库成为运行期依赖；`to_external_result` 输出统一 `ExternalResult` 并支持复制、字典与鸭子类型标量结果输入，`to_statspai_result` 仅在调用且安装StatsPAI时导入其 `CausalResult`。`tbci.empirical.capabilities` 提供 `list_capabilities`、`get_capability` 与 `capability_matrix`，集中登记各能力模块、入口、支持选项与拒绝边界。
 
 ### 等价性验证与边界
 
@@ -293,8 +335,11 @@ summary = to_result_dict(fit)
 - 断点回归的数值核来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，只替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 对照误差在 1e-10 以内。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 估计值和标准误差异在 1e-7 以内；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约1e-14，逻辑回归在统一 Newton 型求解下预测差异约4e-7；测试期对照不使 scikit-learn 成为运行期依赖。
-- `parity/run_empirical.py` 固化为可重复对照入口，覆盖学习器、IV、面板协方差、AIPW、DoubleML 与 EconML 六组；默认从 CLI 参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 和 `PYTBCI_PARITY_DEPS` 发现上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 写出机器可读报告，任一对照失败时退出码为1。当前机器上 `parity/empirical_parity_report.json` 记录39项全部通过。
-- `tbci.empirical` 当前覆盖 P0、P1、P2 与 P2.5 稳健化。P3 交错 DiD、合成控制、因果发现与因果森林尚未实现；元学习器暂不支持多类别或连续处理，`DRLearner` 未提供 `n_rep` 接口，这些能力缺口按 `EMPIRICAL_PLAN.md` 的P3计划推进，不以近似实现替代。
+- 交错DiD、合成控制与因果发现与StatsPAI 1.43.1对照：CS三种控制组与基期组合、SA、Goodman-Bacon、SCM六种配置与PC三组结构全部通过，`parity/empirical_parity_report.json`记录当前机器结果为32 passed、0 failed、2 skipped，`dml`与`meta`组因当前环境缺少DoubleML-Python与EconML记录跳过。
+- 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝边界与能力注册表测试。
+- `parity/run_empirical.py` 固化为可重复对照入口，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错DiD、合成控制与因果发现九组；默认从 CLI 参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 和 `PYTBCI_PARITY_DEPS` 发现上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 写出机器可读报告，任一对照失败时退出码为1。
+- `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写NumPy参考实现，报告写入 `benchmarks/RESULTS.md` 与 `benchmarks/results.json`，方法、倍率与口径边界见 `benchmarks/README.md`；单机单版本计时不外推为跨版本性能结论。
+- `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3主体能力。多类别处理、连续处理元学习器、多维结局与因果发现中的GES与LiNGAM尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯NumPy独立实现，未做EconML上游逐值对照，具体边界见 `EMPIRICAL_PLAN.md`。
 - 面板与 DiD 假设无时变混杂并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定倾向得分模型；断点回归需要运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 场景仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
 - `THIRD_PARTY_NOTICES.md` 保留在仓库供许可证审查，通过 `pyproject.toml` 的 `exclude` 明确排除出 wheel，不随发行包分发。

@@ -1,0 +1,187 @@
+{
+  "meta": {
+    "python": "3.12.3",
+    "platform": "Windows-11-10.0.22631-SP0",
+    "numpy": "2.4.6",
+    "tbci_version": "0.0.4",
+    "repeat": 5
+  },
+  "results": [
+    {
+      "case": "ols_hc1",
+      "implementation": "tbci",
+      "label": "tbci.OLS HC1",
+      "median_ms": 4.6711999966646545,
+      "min_ms": 4.504099997575395,
+      "estimate": -0.03911848928102937
+    },
+    {
+      "case": "ols_hc1",
+      "implementation": "upstream",
+      "label": "statsmodels.api.OLS HC1",
+      "median_ms": 2.0064999989699572,
+      "min_ms": 1.3514999955077656,
+      "estimate": -0.03911848928102937
+    },
+    {
+      "case": "ols_hc1",
+      "implementation": "manual",
+      "label": "NumPy normal equations and HC1 sandwich",
+      "median_ms": 0.36980000004405156,
+      "min_ms": 0.36419999378267676,
+      "estimate": -0.03911848928103027
+    },
+    {
+      "case": "iv_2sls_robust",
+      "implementation": "tbci",
+      "label": "tbci.IV2SLS robust",
+      "median_ms": 2.1037999977124855,
+      "min_ms": 1.9373999966774136,
+      "estimate": 1.5233051050062798
+    },
+    {
+      "case": "iv_2sls_robust",
+      "implementation": "upstream",
+      "label": "linearmodels.iv.IV2SLS robust",
+      "median_ms": 13.551800002460368,
+      "min_ms": 12.70690000092145,
+      "estimate": 1.5233051050062798
+    },
+    {
+      "case": "iv_2sls_robust",
+      "implementation": "manual",
+      "label": "NumPy projected normal equations",
+      "median_ms": 0.17120000120485201,
+      "min_ms": 0.167199999850709,
+      "estimate": 1.5233051050062767
+    },
+    {
+      "case": "dml_plr_linear",
+      "implementation": "tbci",
+      "label": "tbci.DoubleMLPLR linear nuisance DML2",
+      "median_ms": 3.936299995984882,
+      "min_ms": 3.8965000057942234,
+      "estimate": 2.0277527230953036
+    },
+    {
+      "case": "dml_plr_linear",
+      "implementation": "upstream",
+      "label": "statspai.dml PLR defaults",
+      "median_ms": 3370.860300005006,
+      "min_ms": 3337.112799999886,
+      "estimate": 2.0773177643963465
+    },
+    {
+      "case": "dml_plr_linear",
+      "implementation": "manual",
+      "label": "NumPy fold loop and partialling out score",
+      "median_ms": 2.505099997506477,
+      "min_ms": 2.4585999999544583,
+      "estimate": 2.0277527230953027
+    },
+    {
+      "case": "dr_learner_linear",
+      "implementation": "tbci",
+      "label": "tbci.DRLearner logistic propensity",
+      "median_ms": 4.680800004280172,
+      "min_ms": 4.52450000011595,
+      "estimate": 1.5460833177838047
+    },
+    {
+      "case": "dr_learner_linear",
+      "implementation": "manual",
+      "label": "NumPy folds, IRLS logistic, OLS pseudo outcome",
+      "median_ms": 2.4512000018148683,
+      "min_ms": 2.384600004006643,
+      "estimate": 1.546083317845949
+    },
+    {
+      "case": "callaway_santanna",
+      "implementation": "tbci",
+      "label": "tbci.callaway_santanna nevertreated universal",
+      "median_ms": 3.947999997762963,
+      "min_ms": 3.862099998514168,
+      "estimate": 1.1759296903276004
+    },
+    {
+      "case": "callaway_santanna",
+      "implementation": "upstream",
+      "label": "statspai.callaway_santanna DR",
+      "median_ms": 27.798399998573586,
+      "min_ms": 27.03979999932926,
+      "estimate": 1.1759296903276004
+    },
+    {
+      "case": "callaway_santanna",
+      "implementation": "manual",
+      "label": "NumPy cohort by period cell means",
+      "median_ms": 0.09449999924981967,
+      "min_ms": 0.08900000102585182,
+      "estimate": 1.1759296903276004
+    },
+    {
+      "case": "synthetic_control",
+      "implementation": "tbci",
+      "label": "tbci.synthetic_control equal V",
+      "median_ms": 0.9022999947774224,
+      "min_ms": 0.8721000049263239,
+      "estimate": 1.259701107025926
+    },
+    {
+      "case": "synthetic_control",
+      "implementation": "upstream",
+      "label": "statspai.synth classic",
+      "median_ms": 5.607300001429394,
+      "min_ms": 5.3296999976737425,
+      "estimate": 1.2597011070259256
+    },
+    {
+      "case": "synthetic_control",
+      "implementation": "manual",
+      "label": "NumPy active set KKT simplex QP",
+      "median_ms": 0.753400003304705,
+      "min_ms": 0.7192999983089976,
+      "estimate": 1.25970110702595
+    },
+    {
+      "case": "pc_discovery",
+      "implementation": "tbci",
+      "label": "tbci.pc_algorithm fisherz",
+      "median_ms": 4.639099999621976,
+      "min_ms": 4.589900003338698,
+      "estimate": 8.0
+    },
+    {
+      "case": "pc_discovery",
+      "implementation": "upstream",
+      "label": "statspai.pc_algorithm fisherz",
+      "median_ms": 29.89530000195373,
+      "min_ms": 29.722200000833254,
+      "estimate": 8.0
+    },
+    {
+      "case": "causal_forest_naive",
+      "implementation": "tbci",
+      "label": "tbci.CausalForest five honest trees",
+      "median_ms": 1.914600004965905,
+      "min_ms": 1.8281000011484139,
+      "estimate": 1.4376127897585675
+    },
+    {
+      "case": "causal_forest_naive",
+      "implementation": "manual",
+      "label": "Python loop scalar honest forest",
+      "median_ms": 11.8335000006482,
+      "min_ms": 11.65430000401102,
+      "estimate": 1.4376127897585675
+    }
+  ],
+  "notes": [
+    "dml_plr_linear: statspai uses its own nuisance defaults and folds, so upstream estimate is not numerically identical",
+    "dr_learner_linear: no upstream DoubleML or EconML installed, only tbci and manual compared",
+    "callaway_santanna: statspai default DR estimator includes its own nuisance fitting",
+    "synthetic_control: statspai classic optimizer may use a different inner solver; manual solves the same equal-V simplex QP by active set KKT",
+    "pc_discovery: no manual reference; a hand written PC search repeats the same skeleton loops",
+    "causal_forest_naive: no EconML or grf boost library installed; manual is a slow direct transcription of the same splitting criterion"
+  ]
+}

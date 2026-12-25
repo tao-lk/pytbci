@@ -13,7 +13,7 @@
   - `python/tbci/empirical/rd_cct/_cct_bandwidth.py`
   - `python/tbci/empirical/rd_cct/_cct_inference.py`
 - 修改内容：将 `from ..exceptions import ...` 改为本地 `exceptions.py`；将 SciPy 正态密度替换为标准库数学表达式；将 SciPy `solve_triangular` 替换为 `numpy.linalg.solve`；不改变数值公式、带宽级联、偏差校正、最近邻方差或聚类方差。
-- 复刻并兼容修正的算法：匹配模块的逻辑倾向得分、IPW 与 AIPW 影响函数、倾向得分权重、最近邻匹配；断点回归入口 `rd.py` 的输入清洗、带宽选项与结果统计量。
+- 复刻并兼容修正的算法：匹配模块的逻辑倾向得分、IPW 与 AIPW 影响函数、倾向得分权重、最近邻匹配；断点回归入口 `rd.py` 的输入清洗、带宽选项与结果统计量；P3 的 `staggered.py`、`synth.py` 与 `discovery.py` 为独立 NumPy 实现，StatsPAI 1.43.1 仅作为 Callaway-Sant'Anna、Sun-Abraham、Goodman-Bacon、合成控制与 PC-stable 的逐值对照金标准，未直接复制这些模块的源码。
 - 上游许可证全文：
 
 ```text
@@ -131,7 +131,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 - 版本与来源：本地源码 `F:\因果学习算法包\01_核心效应估计\EconML`，版本 0.17.1，Git 提交 `0a42032`。
 - 许可证：MIT License，Copyright (c) PyWhy contributors；上游 LICENSE 同时包含 econml.tree 与 econml.grf 中来自 scikit-learn 的 BSD 3-Clause 条款。本仓库未复制上述树模块或 grf 模块。
-- 使用方式：作为 `python/tbci/empirical/metalearners.py` 中 `TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式、交叉拟合、倾向得分截断与伪结局构造参考；没有直接复制源码文件，`metalearners.py` 与 `learners.py` 为独立 NumPy 实现，运行期依赖不包含 EconML、scikit-learn 或 joblib。
+- 使用方式：作为 `python/tbci/empirical/metalearners.py` 中 `TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式、交叉拟合、倾向得分截断、`DRLearner` 的 `n_rep` 重复交叉拟合聚合与伪结局构造参考；作为 `python/tbci/empirical/forest.py` 中因果森林与线性矩森林的矩分裂准则、honest splitting 与局部中心化语义参考。没有直接复制源码文件，`metalearners.py`、`learners.py` 与 `forest.py` 为独立 NumPy 实现，运行期依赖不包含 EconML、scikit-learn 或 joblib；因果森林的方差定义未与 EconML GRF 做逐值对照。
 - 上游许可证全文：
 
 ```text
@@ -160,6 +160,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 测试期使用但未复制的项目
 
-- causal-learn，MIT：计划用于 P3 因果发现评估，尚未复制。
+- causal-learn，MIT：作为 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则的概念与结果参考，未复制源码；`discovery.py` 为独立 NumPy 实现。
 - Tigramite，GPL-3：许可证不兼容，不复制。
 - CausalPFN，自定义许可证：许可边界不清且依赖 PyTorch，不复制。
