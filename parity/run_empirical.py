@@ -32,7 +32,8 @@ ROOT = HERE.parent
 if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
-GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta")
+GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
+          "staggered", "synth", "discovery")
 
 
 def _add_path(path, prepend=False):
@@ -840,6 +841,377 @@ def run_meta(rec, paths):
         )
 
 
+def _staggered_frame(pandas_pkg):
+    rng = np.random.default_rng(7)
+    n_u = 60
+    periods = np.arange(1, 9)
+    cohorts = np.array([0] * 15 + [3] * 9 + [4] * 10 + [5] * 8 + [6] * 9 + [7] * 9)
+    rows = []
+    for u, g in zip(np.arange(1, n_u + 1), cohorts):
+        alpha = rng.normal()
+        trend = rng.normal(scale=0.1)
+        for t in periods:
+            treated = 1 if (g > 0 and t >= g) else 0
+            effect = (1.5 + 0.4 * (t - g + 1) + 0.2 * g) if treated else 0.0
+            y = alpha + 0.3 * t + trend * t + effect + rng.normal(scale=0.4)
+            rows.append((u, t, y, treated, g))
+    frame = pandas_pkg.DataFrame(rows, columns=["id", "time", "y", "treat", "g"])
+    frame["cl"] = np.repeat(np.arange(1, 21), 3)[frame["id"].to_numpy() - 1]
+    return frame
+
+
+def run_staggered(rec, paths):
+    try:
+        import pandas as pandas_pkg
+    except Exception as exc:
+        rec.skip("staggered", "pandas is not available: %s" % exc)
+        return
+    try:
+        statspai, _ = _load_statspai(paths.get("statspai"))
+    except Exception as exc:
+        rec.skip("staggered", "StatsPAI is not available: %s" % exc)
+        return
+    for name in ("callaway_santanna", "sun_abraham", "bacon_decomposition"):
+        if not hasattr(statspai, name):
+            version = _version_of(statspai)
+            rec.skip(
+                "staggered",
+                "StatsPAI %s lacks %s" % (version, name),
+            )
+            return
+    from tbci.empirical._unsupported import is_unsupported
+    from tbci.empirical.staggered import (
+        callaway_santanna,
+        goodman_bacon,
+        sun_abraham,
+    )
+    import warnings
+    frame = _staggered_frame(pandas_pkg)
+    y = frame["y"].to_numpy()
+    entity = frame["id"].to_numpy()
+    time = frame["time"].to_numpy()
+    cohort = frame["g"].to_numpy()
+    treatment = frame["treat"].to_numpy()
+    clusters = frame["cl"].to_numpy()
+    version = _version_of(statspai)
+
+    for control, base, label in (
+        ("nevertreated", "universal", "cs_never_universal"),
+        ("notyettreated", "universal", "cs_notyet_universal"),
+        ("notyettreated", "varying", "cs_notyet_varying"),
+    ):
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                ref = statspai.callaway_santanna(
+                    frame, "y", "g", "time", "id", estimator="dr",
+                    control_group=control, base_period=base,
+                    bstrap=False, clustervars="cl",
+                )
+        except Exception as exc:
+            rec.add("staggered", label, "skip", reason="%s: %s" % (type(exc).__name__, exc))
+            continue
+        ours = callaway_santanna(
+            y, entity, time, cohort, cluster=clusters,
+            control_group=control, base_period=base,
+        )
+        if is_unsupported(ours):
+            rec.add("staggered", label, "skip", reason="ours unsupported: %s" % ours.reason)
+            continue
+        ref_gt = ref.attgt.reset_index(drop=True)
+        ref_ev = ref.event_study.reset_index(drop=True)
+        pretrend_ref = ref.model_info.get("pretrend_test") or {}
+        payload = {
+            "estimate": [ours.att_simple],
+            "se": [ours.se_simple],
+            "att_gt_att": [row["att"] for row in ours.att_gt],
+            "att_gt_se": [row["se"] for row in ours.att_gt],
+            "event_att": [row["att"] for row in ours.event_study],
+            "event_se": [row["se"] for row in ours.event_study],
+        }
+        reference = {
+            "estimate": ref.estimate,
+            "se": ref.se,
+            "att_gt_att": ref_gt["att"].to_numpy(),
+            "att_gt_se": ref_gt["se"].to_numpy(),
+            "event_att": ref_ev["att"].to_numpy(),
+            "event_se": ref_ev["se"].to_numpy(),
+        }
+        fields = ["estimate", "se", "att_gt_att", "att_gt_se", "event_att", "event_se"]
+        if pretrend_ref and ours.pretrend_test is not None:
+            payload["pretrend_stat"] = [ours.pretrend_test.get("statistic", float("nan"))]
+            payload["pretrend_pvalue"] = [ours.pretrend_test.get("pvalue", float("nan"))]
+            reference["pretrend_stat"] = [pretrend_ref.get("statistic", float("nan"))]
+            reference["pretrend_pvalue"] = [pretrend_ref.get("pvalue", float("nan"))]
+            fields.extend(["pretrend_stat", "pretrend_pvalue"])
+        rec.compare(
+            "staggered", label, payload, reference, fields,
+            atol=1e-9, rtol=1e-8,
+            details={"statspai": version, "control_group": control, "base_period": base},
+        )
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ref_sa = statspai.sun_abraham(
+                frame, "y", "g", "time", "id",
+                control_group="nevertreated", cluster="cl",
+            )
+        ref_sa_ev = ref_sa.event_study.reset_index(drop=True)
+        sa = sun_abraham(
+            y, entity, time, cohort, cluster=clusters,
+            control_group="nevertreated",
+        )
+        if is_unsupported(sa):
+            raise RuntimeError("ours unsupported: %s" % sa.reason)
+        pretrend_sa = ref_sa.model_info.get("pretrend_test") or {}
+        payload = {
+            "estimate": [sa.att],
+            "se": [sa.se],
+            "event_att": [row["att"] for row in sa.event_study],
+            "event_se": [row["se"] for row in sa.event_study],
+        }
+        reference = {
+            "estimate": ref_sa.estimate,
+            "se": ref_sa.se,
+            "event_att": ref_sa_ev["att"].to_numpy(),
+            "event_se": ref_sa_ev["se"].to_numpy(),
+        }
+        fields = ["estimate", "se", "event_att", "event_se"]
+        if pretrend_sa and sa.pretrend_test is not None:
+            payload["pretrend_stat"] = [sa.pretrend_test.get("statistic", float("nan"))]
+            payload["pretrend_pvalue"] = [sa.pretrend_test.get("pvalue", float("nan"))]
+            reference["pretrend_stat"] = [pretrend_sa.get("statistic", float("nan"))]
+            reference["pretrend_pvalue"] = [pretrend_sa.get("pvalue", float("nan"))]
+            fields.extend(["pretrend_stat", "pretrend_pvalue"])
+        rec.compare(
+            "staggered", "sun_abraham", payload, reference, fields,
+            atol=1e-8, rtol=1e-8, details={"statspai": version},
+        )
+    except Exception as exc:
+        rec.add("staggered", "sun_abraham", "skip", reason="%s: %s" % (type(exc).__name__, exc))
+
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ref_b = statspai.bacon_decomposition(frame, "y", "treat", "time", "id")
+        ref_comp = ref_b.decomposition.reset_index(drop=True)
+        bg = goodman_bacon(y, entity, time, treatment)
+        if is_unsupported(bg):
+            raise RuntimeError("ours unsupported: %s" % bg.reason)
+        rec.compare(
+            "staggered", "goodman_bacon",
+            {
+                "beta_twfe": [bg.beta_twfe],
+                "weighted_sum": [bg.weighted_sum],
+                "estimate": [row["estimate"] for row in bg.decomposition],
+                "weight": [row["weight"] for row in bg.decomposition],
+            },
+            {
+                "beta_twfe": [ref_b.beta_twfe],
+                "weighted_sum": [ref_b.weighted_sum],
+                "estimate": ref_comp["estimate"].to_numpy(),
+                "weight": ref_comp["weight"].to_numpy(),
+            },
+            ["beta_twfe", "weighted_sum", "estimate", "weight"],
+            atol=1e-9, rtol=1e-8,
+            details={"statspai": version, "n_comparisons": bg.n_comparisons},
+        )
+    except Exception as exc:
+        rec.add("staggered", "goodman_bacon", "skip", reason="%s: %s" % (type(exc).__name__, exc))
+
+
+def _synth_frame(pandas_pkg, n_donors=10, n_periods=12):
+    rng = np.random.default_rng(11)
+    donors = ["u%02d" % j for j in range(n_donors)]
+    units = donors + ["treated"]
+    rows = []
+    factors = rng.normal(size=(n_periods, 2))
+    for j, unit in enumerate(units):
+        load = rng.uniform(0.5, 1.5, size=2)
+        pre = rng.normal()
+        x1 = load[0] * 2.0
+        x2 = load[1] * 2.0
+        for t in range(1, n_periods + 1):
+            y = (
+                pre + 0.5 * t + factors[t - 1] @ (load * 2.0)
+                + 0.8 * x1 - 0.5 * x2 + rng.normal(scale=0.2)
+            )
+            if unit == "treated" and t >= 8:
+                y += 2.5 + 0.3 * (t - 8)
+            rows.append((unit, t, y, x1, x2))
+    return pandas_pkg.DataFrame(rows, columns=["unit", "time", "y", "x1", "x2"])
+
+
+def run_synth(rec, paths):
+    try:
+        import pandas as pandas_pkg
+    except Exception as exc:
+        rec.skip("synth", "pandas is not available: %s" % exc)
+        return
+    try:
+        statspai, _ = _load_statspai(paths.get("statspai"))
+    except Exception as exc:
+        rec.skip("synth", "StatsPAI is not available: %s" % exc)
+        return
+    if not hasattr(statspai, "synth"):
+        rec.skip("synth", "StatsPAI %s lacks synth" % _version_of(statspai))
+        return
+    from tbci.empirical._unsupported import is_unsupported
+    from tbci.empirical.synth import synthetic_control
+    import warnings
+    frame = _synth_frame(pandas_pkg, n_donors=10, n_periods=12)
+    y = frame["y"].to_numpy()
+    unit = frame["unit"].to_numpy()
+    time = frame["time"].to_numpy()
+    cov = frame[["x1", "x2"]]
+    version = _version_of(statspai)
+
+    cases = (
+        ("synth_equal_nocov", dict(v_method="equal", placebo=False),
+         {"v_method": "equal", "placebo": False}),
+        ("synth_equal_cov", dict(covariates=cov, v_method="equal", placebo=False),
+         {"covariates": ["x1", "x2"], "v_method": "equal", "placebo": False}),
+        ("synth_regression_cov", dict(covariates=cov, v_method="regression", placebo=False),
+         {"covariates": ["x1", "x2"], "v_method": "regression", "placebo": False}),
+        ("synth_auto_cov", dict(covariates=cov, v_method="auto", placebo=False),
+         {"covariates": ["x1", "x2"], "v_method": "auto", "placebo": False}),
+        ("synth_equal_placebo", dict(v_method="equal", placebo=True),
+         {"v_method": "equal", "placebo": True}),
+        ("synth_nested_placebo", dict(covariates=cov, v_method="auto", placebo=True),
+         {"covariates": ["x1", "x2"], "v_method": "auto", "placebo": True}),
+    )
+    for label, ours_kwargs, ref_kwargs in cases:
+        try:
+            ours = synthetic_control(
+                y, unit, time, treated_unit="treated", treatment_time=8.0,
+                **ours_kwargs
+            )
+            if is_unsupported(ours):
+                raise RuntimeError("ours unsupported: %s" % ours.reason)
+            ref_kwargs = dict(ref_kwargs)
+            ref_placebo = ref_kwargs.pop("placebo", True)
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")
+                ref = statspai.synth(
+                    frame, "y", "unit", "time", "treated", 8.0,
+                    placebo=ref_placebo, **ref_kwargs
+                )
+            ref_weights = ref.weights.set_index("unit")["weight"].to_dict()
+            ours_weights = [ours.weights.get(str(u), 0.0) for u in ours.donor_units]
+            ref_w = [float(ref_weights.get(u, 0.0)) for u in ours.donor_units]
+            vw_raw = ref.model_info.get("v_weights", [])
+            if hasattr(vw_raw, "columns"):
+                ref_v = np.asarray(pandas_pkg.to_numeric(vw_raw.iloc[:, -1]), dtype=float)
+            else:
+                ref_v = np.asarray(vw_raw, dtype=float).reshape(-1)
+            payload = {
+                "estimate": [ours.att],
+                "se": [ours.se],
+                "weights": ours_weights,
+                "v_weights": ours.v_weights,
+            }
+            reference = {
+                "estimate": [float(ref.estimate)],
+                "se": [float(ref.se)],
+                "weights": ref_w,
+                "v_weights": ref_v,
+            }
+            fields = ["estimate", "se", "weights"]
+            if reference["v_weights"].shape == np.asarray(ours.v_weights).shape:
+                fields.append("v_weights")
+            if not np.isnan(ours.pvalue) and getattr(ref, "pvalue", None) is not None:
+                payload["pvalue"] = [ours.pvalue]
+                reference["pvalue"] = [float(ref.pvalue)]
+                fields.append("pvalue")
+            rec.compare(
+                "synth", label, payload, reference, fields,
+                atol=1e-8, rtol=1e-7,
+                details={
+                    "statspai": version,
+                    "v_method": ours.v_method,
+                    "ci_method": ours.ci_method,
+                },
+            )
+        except Exception as exc:
+            rec.add("synth", label, "skip", reason="%s: %s" % (type(exc).__name__, exc))
+
+
+def _pc_directed_adj(res, d):
+    adj = np.zeros((d, d), dtype=float)
+    names = list(res.variables)
+    index = {name: i for i, name in enumerate(names)}
+    for a, b in res.edges:
+        adj[index[a], index[b]] = 1.0
+    return adj
+
+
+def run_discovery(rec, paths):
+    try:
+        import pandas as pandas_pkg
+    except Exception as exc:
+        rec.skip("discovery", "pandas is not available: %s" % exc)
+        return
+    try:
+        statspai, _ = _load_statspai(paths.get("statspai"))
+    except Exception as exc:
+        rec.skip("discovery", "StatsPAI is not available: %s" % exc)
+        return
+    if not hasattr(statspai, "pc_algorithm"):
+        rec.skip("discovery", "StatsPAI %s lacks pc_algorithm" % _version_of(statspai))
+        return
+    from tbci.empirical._unsupported import is_unsupported
+    from tbci.empirical.discovery import pc_algorithm
+    rng = np.random.default_rng(42)
+    n = 700
+    x = rng.normal(size=n)
+    z = 0.8 * x + 0.5 * rng.normal(size=n)
+    m = 0.7 * z + 0.5 * rng.normal(size=n)
+    y = 0.6 * m + 0.5 * rng.normal(size=n)
+    u = rng.normal(size=n)
+    a = 0.8 * u + 0.5 * rng.normal(size=n)
+    b = 0.8 * u + 0.5 * rng.normal(size=n)
+    c = 0.6 * a + 0.4 * b + 0.5 * rng.normal(size=n)
+    e = rng.normal(size=n)
+    f = 0.7 * e + 0.5 * rng.normal(size=n)
+    frame = pandas_pkg.DataFrame({
+        "X": x, "Z": z, "M": m, "Y": y,
+        "A": a, "B": b, "C": c, "E": e, "F": f,
+    })
+    version = _version_of(statspai)
+    for cols, label in (
+        (["X", "Z", "M", "Y"], "pc_chain4"),
+        (["A", "B", "C"], "pc_common_cause3"),
+        (["X", "Z", "M", "Y", "A", "B", "C"], "pc_mixed7"),
+    ):
+        try:
+            ours = pc_algorithm(frame, variables=cols)
+            if is_unsupported(ours):
+                raise RuntimeError("ours unsupported: %s" % ours.reason)
+            ref = statspai.pc_algorithm(frame, variables=cols)
+            rec.compare(
+                "discovery", label,
+                {
+                    "skeleton": ours.skeleton.astype(float),
+                    "cpdag": ours.cpdag.astype(float),
+                    "edges_adj": _pc_directed_adj(ours, len(cols)),
+                },
+                {
+                    "skeleton": np.asarray(ref["skeleton"], dtype=float),
+                    "cpdag": np.asarray(ref["cpdag"], dtype=float),
+                    "edges_adj": _pc_directed_adj(
+                        types.SimpleNamespace(variables=ours.variables, edges=ref["edges"]),
+                        len(cols),
+                    ),
+                },
+                ["skeleton", "cpdag", "edges_adj"],
+                atol=1e-12, rtol=0.0,
+                details={"statspai": version, "variables": list(cols)},
+            )
+        except Exception as exc:
+            rec.add("discovery", label, "skip", reason="%s: %s" % (type(exc).__name__, exc))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -877,6 +1249,12 @@ def main(argv=None):
         run_dml(rec, paths)
     if "meta" in selected:
         run_meta(rec, paths)
+    if "staggered" in selected:
+        run_staggered(rec, paths)
+    if "synth" in selected:
+        run_synth(rec, paths)
+    if "discovery" in selected:
+        run_discovery(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

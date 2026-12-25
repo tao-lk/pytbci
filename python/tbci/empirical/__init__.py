@@ -22,8 +22,16 @@ from ._distributions import (
     t_sf,
 )
 from ._result import EmpiricalResult, TestStatistic
+from .capabilities import (
+    ALIASES,
+    CAPABILITY_REGISTRY,
+    capability_matrix,
+    get_capability,
+    list_capabilities,
+)
 from ._unsupported import UnsupportedOperation, is_unsupported
 from .did import event_study, pretrend_test, twfe_did
+from .discovery import PCResult, fisher_z_pvalue, pc_algorithm
 from .diagnostics import (
     DesignDiagnostics,
     OverlapResult,
@@ -43,8 +51,11 @@ from .interop import (
     from_statspai_result,
     from_statsmodels_result,
     to_dataframe,
+    to_external_result,
     to_result_dict,
+    to_statspai_result,
 )
+from .forest import CausalForest, LinearMomentForest
 from .iv import FirstStageResults, IV2SLS, IVResult
 from .matching import (
     AIPWResult,
@@ -63,12 +74,26 @@ from .matching import (
 from .ols import OLS, WLS, ols, wls
 from .panel import PanelOLS, PanelResult
 from .rd import BandwidthResult, RDResult, rdbwselect, rdrobust
+from .staggered import (
+    BaconResult,
+    StaggeredResult,
+    SunAbrahamResult,
+    callaway_santanna,
+    goodman_bacon,
+    sun_abraham,
+)
+from .synth import SyntheticControlResult, synthetic_control
 
 __all__ = [
     "OLS", "WLS", "ols", "wls",
     "IV2SLS", "IVResult", "FirstStageResults",
     "PanelOLS", "PanelResult",
     "twfe_did", "event_study", "pretrend_test",
+    "callaway_santanna", "sun_abraham", "goodman_bacon",
+    "StaggeredResult", "SunAbrahamResult", "BaconResult",
+    "synthetic_control", "SyntheticControlResult",
+    "pc_algorithm", "PCResult", "fisher_z_pvalue",
+    "CausalForest", "LinearMomentForest",
     "fit_logit", "fit_probit", "propensity_score", "ps_weights",
     "standardized_mean_differences", "ipw", "aipw",
     "nearest_neighbor_match", "PropensityScoreResult", "EffectResult",
@@ -78,6 +103,9 @@ __all__ = [
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",
     "from_statsmodels_result", "from_linearmodels_result", "from_statspai_result",
+    "to_external_result", "to_statspai_result",
+    "CAPABILITY_REGISTRY", "ALIASES", "list_capabilities",
+    "get_capability", "capability_matrix",
     "LinearRegression", "Ridge", "LogisticRegression",
     "clone_estimator", "resolve_learner",
     "DMLEstimate", "DoubleMLPLR", "DoubleMLIRM", "DoubleMLPLIV", "DoubleMLIIVM",

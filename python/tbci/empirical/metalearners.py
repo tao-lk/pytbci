@@ -383,11 +383,21 @@ class DRLearner(_BaseMetaLearner):
 
     def __init__(self, model_propensity="logistic", model_regression="linear",
                  model_final="linear", n_folds=2, random_state=None,
-                 min_propensity=1e-6, trimming_threshold=None, smpls=None):
+                 min_propensity=1e-6, trimming_threshold=None, smpls=None,
+                 n_rep=1, agg="mean", mc_agg=None):
         if not isinstance(min_propensity, (int, float)) or isinstance(min_propensity, bool):
             raise TypeError("min_propensity must be a number")
         if not (0.0 < float(min_propensity) < 0.5):
             raise ValueError("min_propensity must lie between 0 and 0.5")
+        if isinstance(n_rep, bool) or int(n_rep) != n_rep or int(n_rep) < 1:
+            raise ValueError("n_rep must be a positive integer")
+        if mc_agg is not None:
+            agg = mc_agg
+        agg_key = str(agg).strip().lower()
+        if agg_key not in ("mean", "median"):
+            raise ValueError("agg must be 'mean' or 'median'")
+        self.n_rep = int(n_rep)
+        self.agg = agg_key
         if trimming_threshold is not None:
             if isinstance(trimming_threshold, bool) or not isinstance(trimming_threshold, (int, float)):
                 if trimming_threshold != "auto":
@@ -407,6 +417,7 @@ class DRLearner(_BaseMetaLearner):
         self.min_propensity = float(min_propensity)
         self.trimming_threshold_ = None
         self.smpls_input = smpls
+        self.n_rep_ = 1
 
     def fit(self, Y, T, X=None):
         self._unsupported = None
@@ -422,24 +433,49 @@ class DRLearner(_BaseMetaLearner):
         regression_template = _make_regressor(self.model_regression_spec, "model_regression")
         final_model = _make_regressor(self.model_final_spec, "model_final")
         smpls_by_rep = _normalize_smpls(
-            self.smpls_input, y.shape[0], self.n_folds, 1,
+            self.smpls_input, y.shape[0], self.n_folds, self.n_rep,
             random_state=self.random_state,
         )
-        rep_smpls = smpls_by_rep[0]
-        raw_propensity = np.full(y.shape[0], np.nan, dtype=np.float64)
-        mu0 = np.full(y.shape[0], np.nan, dtype=np.float64)
-        mu1 = np.full(y.shape[0], np.nan, dtype=np.float64)
-        for train, test in rep_smpls:
-            prop_model = clone_estimator(propensity_template)
-            prop_model.fit(x[train], t[train])
-            raw_propensity[test] = _positive_proba(prop_model, x[test])
-            outcome_model = clone_estimator(regression_template)
-            x_train_t = np.column_stack([x[train], t[train]])
-            outcome_model.fit(x_train_t, y[train])
-            zeros = np.zeros((test.size, 1), dtype=np.float64)
-            ones = np.ones((test.size, 1), dtype=np.float64)
-            mu0[test] = _linear_predict(outcome_model, np.hstack([x[test], zeros]))
-            mu1[test] = _linear_predict(outcome_model, np.hstack([x[test], ones]))
+        if self.smpls_input is not None and self.n_rep != 1 and len(smpls_by_rep) != self.n_rep:
+            raise ValueError("smpls repetitions must match n_rep")
+        self.n_rep_ = len(smpls_by_rep)
+
+        def crossfit_once(rep_smpls):
+            raw_prop = np.full(y.shape[0], np.nan, dtype=np.float64)
+            mu0_rep = np.full(y.shape[0], np.nan, dtype=np.float64)
+            mu1_rep = np.full(y.shape[0], np.nan, dtype=np.float64)
+            for train, test in rep_smpls:
+                prop_model = clone_estimator(propensity_template)
+                prop_model.fit(x[train], t[train])
+                raw_prop[test] = _positive_proba(prop_model, x[test])
+                outcome_model = clone_estimator(regression_template)
+                x_train_t = np.column_stack([x[train], t[train]])
+                outcome_model.fit(x_train_t, y[train])
+                zeros = np.zeros((test.size, 1), dtype=np.float64)
+                ones = np.ones((test.size, 1), dtype=np.float64)
+                mu0_rep[test] = _linear_predict(outcome_model, np.hstack([x[test], zeros]))
+                mu1_rep[test] = _linear_predict(outcome_model, np.hstack([x[test], ones]))
+            return raw_prop, mu0_rep, mu1_rep
+
+        raw_list = []
+        mu0_list = []
+        mu1_list = []
+        for rep_smpls in smpls_by_rep:
+            raw_rep, mu0_rep, mu1_rep = crossfit_once(rep_smpls)
+            raw_list.append(raw_rep)
+            mu0_list.append(mu0_rep)
+            mu1_list.append(mu1_rep)
+        stack_raw = np.vstack(raw_list)
+        stack_mu0 = np.vstack(mu0_list)
+        stack_mu1 = np.vstack(mu1_list)
+        if self.agg == "median":
+            raw_propensity = np.median(stack_raw, axis=0)
+            mu0 = np.median(stack_mu0, axis=0)
+            mu1 = np.median(stack_mu1, axis=0)
+        else:
+            raw_propensity = np.mean(stack_raw, axis=0)
+            mu0 = np.mean(stack_mu0, axis=0)
+            mu1 = np.mean(stack_mu1, axis=0)
         propensity = np.clip(raw_propensity, self.min_propensity, 1.0 - self.min_propensity)
         y0 = mu0 + (1.0 - t) * (y - mu0) / (1.0 - propensity)
         y1 = mu1 + t * (y - mu1) / propensity
@@ -467,12 +503,18 @@ class DRLearner(_BaseMetaLearner):
         self.mu1_ = mu1
         self.pseudo_outcomes_ = pseudo
         self.trim_mask_ = keep
+        self.all_nuisance_predictions_ = {
+            "ml_g0": stack_mu0,
+            "ml_g1": stack_mu1,
+            "ml_m": stack_raw,
+        }
         self.nuisance_predictions_ = {
             "ml_g0": mu0,
             "ml_g1": mu1,
             "ml_m": propensity,
         }
         self.classes_ = classes
+        self.smpls_ = smpls_by_rep
         self._store_training(x, t, y)
         return self
 

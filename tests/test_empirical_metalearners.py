@@ -328,3 +328,72 @@ def test_meta_learner_score_matches_manual_mse():
     refused_score = model.score(y, np.zeros_like(t), x)
     assert isinstance(refused_score, UnsupportedOperation)
     assert model.effect(x).shape == (x.shape[0],)
+
+def test_drlearner_repeated_cross_fitting_matches_averaged_nuisance():
+    y, t, x, x_test = _meta_data(seed=212)
+    n = y.shape[0]
+    rng = np.random.default_rng(212)
+    smpls = []
+    for _ in range(2):
+        order = rng.permutation(n)
+        fold_ids = np.empty(n, dtype=int)
+        fold_ids[order] = np.arange(n) % 2
+        smpls.append([
+            (np.where(fold_ids != fold)[0], np.where(fold_ids == fold)[0])
+            for fold in range(2)
+        ])
+
+    model = DRLearner(n_folds=2, n_rep=2, agg="mean", smpls=smpls).fit(y, t, x)
+    first = DRLearner(smpls=smpls[0]).fit(y, t, x)
+    second = DRLearner(smpls=smpls[1]).fit(y, t, x)
+    raw_prop = 0.5 * (first.propensity_raw_ + second.propensity_raw_)
+    mu0 = 0.5 * (first.mu0_ + second.mu0_)
+    mu1 = 0.5 * (first.mu1_ + second.mu1_)
+    prop = np.clip(raw_prop, model.min_propensity, 1.0 - model.min_propensity)
+    y0 = mu0 + (1.0 - t) * (y - mu0) / (1.0 - prop)
+    y1 = mu1 + t * (y - mu1) / prop
+    pseudo = y1 - y0
+    final = LinearRegression().fit(x, pseudo)
+    np.testing.assert_allclose(model.propensity_raw_, raw_prop, atol=1e-12)
+    np.testing.assert_allclose(model.mu0_, mu0, atol=1e-12)
+    np.testing.assert_allclose(model.mu1_, mu1, atol=1e-12)
+    np.testing.assert_allclose(model.pseudo_outcomes_, pseudo, atol=1e-12)
+    np.testing.assert_allclose(model.effect(x_test), final.predict(x_test), atol=1e-10)
+    assert model.n_rep_ == 2
+    assert model.all_nuisance_predictions_["ml_m"].shape == (2, n)
+    assert model.nuisance_predictions_["ml_m"].shape == (n,)
+
+    median = DRLearner(
+        n_folds=2, n_rep=2, mc_agg="median", smpls=smpls
+    ).fit(y, t, x)
+    med_prop_raw = np.median(
+        np.vstack([first.propensity_raw_, second.propensity_raw_]), axis=0
+    )
+    med_mu0 = np.median(np.vstack([first.mu0_, second.mu0_]), axis=0)
+    med_mu1 = np.median(np.vstack([first.mu1_, second.mu1_]), axis=0)
+    med_prop = np.clip(med_prop_raw, median.min_propensity, 1.0 - median.min_propensity)
+    med_pseudo = (
+        med_mu1 + t * (y - med_mu1) / med_prop
+        - med_mu0 - (1.0 - t) * (y - med_mu0) / (1.0 - med_prop)
+    )
+    med_final = LinearRegression().fit(x, med_pseudo)
+    np.testing.assert_allclose(median.propensity_raw_, med_prop_raw, atol=1e-12)
+    np.testing.assert_allclose(median.mu0_, med_mu0, atol=1e-12)
+    np.testing.assert_allclose(median.mu1_, med_mu1, atol=1e-12)
+    np.testing.assert_allclose(median.effect(x_test), med_final.predict(x_test), atol=1e-10)
+    assert median.agg == "median"
+
+    automatic = DRLearner(n_folds=3, n_rep=3, random_state=7).fit(y, t, x)
+    assert automatic.n_rep_ == 3
+    assert automatic.all_nuisance_predictions_["ml_g0"].shape == (3, n)
+    assert automatic.effect(x_test).shape == (n_test_shape := x_test.shape[0],)
+    assert DRLearner(n_folds=3, n_rep=2, random_state=7).fit(y, t, x).effect(x_test).shape == (n_test_shape,)
+
+    with pytest.raises(ValueError):
+        DRLearner(n_rep=0).fit(y, t, x)
+    with pytest.raises(ValueError):
+        DRLearner(n_rep=1.5).fit(y, t, x)
+    with pytest.raises(ValueError):
+        DRLearner(agg="mode")
+    with pytest.raises(ValueError):
+        DRLearner(n_rep=3, smpls=smpls).fit(y, t, x)

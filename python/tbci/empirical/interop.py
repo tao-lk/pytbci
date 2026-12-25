@@ -29,6 +29,8 @@ class ExternalResult(object):
         method: str = "external",
         params: Optional[Dict[str, float]] = None,
         model_info: Optional[Dict[str, Any]] = None,
+        n_obs: int = 0,
+        estimand: str = "ATE",
     ) -> None:
         self.estimate = float(estimate)
         self.se = float(se)
@@ -38,6 +40,8 @@ class ExternalResult(object):
         self.method = method
         self.params = None if params is None else dict(params)
         self.model_info = dict(model_info or {})
+        self.n_obs = int(n_obs)
+        self.estimand = str(estimand)
 
     def summary(self) -> str:
         return (
@@ -247,6 +251,113 @@ def from_statspai_result(result: Any) -> ExternalResult:
     )
 
 
+def to_external_result(result: Any) -> Any:
+    """Export a scalar tbci or external result as :class:`ExternalResult`.
+
+    UnsupportedOperation refusals are returned unchanged so callers can keep
+    using the structured refusal contract. Multi-parameter regression results
+    raise TypeError because a scalar effect container cannot represent their
+    covariance matrix; use :func:`to_result_dict` for those objects.
+    """
+    if isinstance(result, ExternalResult):
+        return ExternalResult(
+            estimate=result.estimate,
+            se=result.se,
+            pvalue=result.pvalue,
+            ci=result.ci,
+            alpha=result.alpha,
+            method=result.method,
+            params=result.params,
+            model_info=result.model_info,
+            n_obs=result.n_obs,
+            estimand=result.estimand,
+        )
+    if getattr(result, "status", None) == "unsupported" and hasattr(result, "to_dict"):
+        return result
+    if isinstance(result, dict):
+        if "estimate" not in result:
+            raise TypeError("result mapping must contain an 'estimate' key")
+        estimate = float(result["estimate"])
+        se = float(result.get("se", 0.0))
+        pvalue = float(result.get("pvalue", float("nan")))
+        ci = result.get("ci")
+        if ci is None:
+            ci = (estimate - 1.96 * se, estimate + 1.96 * se)
+        alpha = float(result.get("alpha", 0.05))
+        method = str(result.get("method", "external"))
+        params = result.get("params")
+        model_info = result.get("model_info")
+        n_obs = int(result.get("nobs", result.get("n_obs", 0)))
+        estimand = str(result.get("estimand", "ATE"))
+        return ExternalResult(
+            estimate=estimate, se=se, pvalue=pvalue, ci=tuple(ci),
+            alpha=alpha, method=method, params=params,
+            model_info=model_info, n_obs=n_obs, estimand=estimand,
+        )
+    if isinstance(result, EmpiricalResult):
+        raise TypeError(
+            "EmpiricalResult carries multiple parameters; use to_result_dict "
+            "or extract a scalar effect first"
+        )
+    if not hasattr(result, "estimate"):
+        raise TypeError("unsupported result type for to_external_result")
+    estimate = float(result.estimate)
+    se = float(getattr(result, "se", 0.0))
+    pvalue = float(getattr(result, "pvalue", float("nan")))
+    ci = getattr(result, "ci", None)
+    if ci is None:
+        ci = getattr(result, "ci_normal", None)
+    if ci is None:
+        ci = (estimate - 1.96 * se, estimate + 1.96 * se)
+    params = getattr(result, "params", None)
+    if params is not None and hasattr(params, "to_dict"):
+        params = {str(k): float(v) for k, v in params.to_dict().items()}
+    model_info = getattr(result, "model_info", None)
+    if model_info is None and hasattr(result, "to_dict"):
+        model_info = result.to_dict()
+    alpha = float(getattr(result, "alpha", 0.05))
+    method = str(getattr(result, "method", type(result).__name__))
+    n_obs = int(getattr(result, "n_obs", getattr(result, "nobs", 0)) or 0)
+    estimand = str(getattr(result, "estimand", "ATE"))
+    return ExternalResult(
+        estimate=estimate, se=se, pvalue=pvalue, ci=tuple(ci),
+        alpha=alpha, method=method, params=params, model_info=model_info,
+        n_obs=n_obs, estimand=estimand,
+    )
+
+
+def to_statspai_result(result: Any) -> Any:
+    """Export a scalar result as a StatsPAI CausalResult when StatsPAI is installed.
+
+    Statistical inference still comes from the original tbci or external
+    result; this converter only repackages its scalar fields for display or
+    downstream StatsPAI helpers. UnsupportedOperation refusals are returned
+    unchanged.
+    """
+    converted = to_external_result(result)
+    if converted is not result and not isinstance(converted, ExternalResult):
+        return converted
+    if not isinstance(converted, ExternalResult):
+        return converted
+    try:
+        from statspai.core.results import CausalResult
+    except ImportError as exc:
+        raise ImportError(
+            "to_statspai_result requires the optional statspai package"
+        ) from exc
+    return CausalResult(
+        method=converted.method,
+        estimand=converted.estimand,
+        estimate=converted.estimate,
+        se=converted.se,
+        pvalue=converted.pvalue,
+        ci=converted.ci,
+        alpha=converted.alpha,
+        n_obs=converted.n_obs,
+        model_info=dict(converted.model_info),
+    )
+
+
 def to_result_dict(result: Any) -> Dict[str, Any]:
     """Copy the scalar summary of a supported fit result into a dictionary."""
     if isinstance(result, ExternalResult):
@@ -259,6 +370,8 @@ def to_result_dict(result: Any) -> Dict[str, Any]:
             "method": result.method,
             "params": result.params,
             "model_info": result.model_info,
+            "n_obs": result.n_obs,
+            "estimand": result.estimand,
         }
     if isinstance(result, EmpiricalResult):
         ci = result.conf_int()
@@ -297,6 +410,10 @@ def to_result_dict(result: Any) -> Dict[str, Any]:
             "cov": cov.tolist(),
             "method": str(getattr(result, "method", type(result).__name__)),
         }
+    if hasattr(result, "to_dict") and callable(result.to_dict):
+        payload = result.to_dict()
+        if isinstance(payload, dict):
+            return payload
     raise TypeError("unsupported result type for to_result_dict")
 
 
@@ -307,5 +424,7 @@ __all__ = [
     "from_statspai_result",
     "from_statsmodels_result",
     "to_dataframe",
+    "to_external_result",
     "to_result_dict",
+    "to_statspai_result",
 ]

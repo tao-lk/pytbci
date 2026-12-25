@@ -1,0 +1,179 @@
+"""Capability registry for the pure NumPy empirical subpackage.
+
+Each entry records what an estimator supports, the options that are refused
+with ``UnsupportedOperation``, and the standalone API that exposes the
+capability. The registry is descriptive metadata only; it is never consulted
+by the numerical code, so it cannot change an estimate.
+"""
+
+from __future__ import annotations
+
+from copy import deepcopy
+
+
+CAPABILITY_REGISTRY = {
+    "ols": {
+        "module": "tbci.empirical.ols",
+        "entry_points": ["OLS", "WLS", "ols", "wls"],
+        "supported": ["HC0-HC3", "one-way cluster", "two-way cluster"],
+        "refused": ["kernel covariance", "Driscoll-Kraay covariance"],
+    },
+    "iv": {
+        "module": "tbci.empirical.iv",
+        "entry_points": ["IV2SLS"],
+        "supported": ["2SLS", "pinv and qr solvers", "homoskedastic and robust covariance", "clustered covariance", "first-stage diagnostics"],
+        "refused": ["kernel covariance", "Driscoll-Kraay covariance"],
+    },
+    "panel": {
+        "module": "tbci.empirical.panel",
+        "entry_points": ["PanelOLS"],
+        "supported": ["balanced and unbalanced panels", "entity and time effects", "robust and clustered covariance", "Driscoll-Kraay covariance", "entity autocovariance"],
+        "refused": ["unsupported covariance kernels"],
+    },
+    "did": {
+        "module": "tbci.empirical.did",
+        "entry_points": ["twfe_did", "event_study", "pretrend_test"],
+        "supported": ["twfe did", "event-study dummies", "pretrend wald test"],
+        "refused": ["unsupported weighting schemes"],
+    },
+    "staggered": {
+        "module": "tbci.empirical.staggered",
+        "entry_points": ["callaway_santanna", "sun_abraham", "goodman_bacon"],
+        "supported": [
+            "unconditional callaway-santanna",
+            "nevertreated and notyettreated controls",
+            "universal and varying base periods",
+            "sun-abraham interaction-weighted event study",
+            "goodman-bacon balanced-panel decomposition",
+            "single-dimensional unit clustering",
+        ],
+        "refused": [
+            "callaway_santanna covariates or sampling weights",
+            "repeated cross sections",
+            "multiplier bootstrap bands",
+            "unbalanced-panel estimators",
+            "sun_abraham covariates or not-yet-treated controls",
+            "sun_abraham multi-way clustering and ref_p other than -1",
+            "goodman_bacon unbalanced panels and drop_units",
+        ],
+    },
+    "synthetic_control": {
+        "module": "tbci.empirical.synth",
+        "entry_points": ["synthetic_control"],
+        "supported": [
+            "abadie-diamond-hainmueller predictor weights",
+            "equal, regression and nested v methods",
+            "pure numpy simplex least squares",
+            "pure numpy nelder-mead outer search",
+            "in-space placebo inference",
+            "leave-one-donor-out refits",
+        ],
+        "refused": [
+            "perfect_fit other than legacy",
+            "optimizers other than Nelder-Mead",
+            "fewer than two pre periods or no post periods",
+            "fewer than two donors for placebo or leave-one-out",
+        ],
+    },
+    "causal_discovery": {
+        "module": "tbci.empirical.discovery",
+        "entry_points": ["pc_algorithm", "fisher_z_pvalue"],
+        "supported": ["gaussian fisher-z conditional independence", "pc-stable skeleton", "collider orientation", "meek r1-r4", "forbidden and required background edges"],
+        "refused": ["non-fisherz ci tests", "collider conflict modes other than first", "singular or non-numeric inputs"],
+    },
+    "causal_forest": {
+        "module": "tbci.empirical.forest",
+        "entry_points": ["CausalForest", "LinearMomentForest"],
+        "supported": [
+            "honest subsampled trees",
+            "moment-loss gradient and hessian splitting",
+            "cross-fitted linear local centering",
+            "supplied orthogonalized residual scores",
+            "binary or continuous treatment",
+            "forest variance estimate",
+        ],
+        "refused": [
+            "outcome models other than linear",
+            "logistic propensity on non-binary treatment",
+            "linear moment design with more than twenty covariates",
+            "samples too small for the requested leaf size",
+        ],
+    },
+    "metalearners": {
+        "module": "tbci.empirical.metalearners",
+        "entry_points": ["TLearner", "SLearner", "XLearner", "DRLearner"],
+        "supported": ["binary treatment", "single-dimensional outcome", "repeated cross-fitting with mean or median nuisance aggregation", "propensity trimming"],
+        "refused": ["multi-arm treatment", "continuous treatment", "multi-dimensional outcomes"],
+    },
+    "dml": {
+        "module": "tbci.empirical.dml",
+        "entry_points": ["DoubleMLPLR", "DoubleMLIRM", "DoubleMLPLIV", "DoubleMLIIVM"],
+        "supported": ["folded cross-fitting", "linear, logistic and ensemble learners", "analytic scores"],
+        "refused": ["unsupported scores and learners"],
+    },
+    "rd": {
+        "module": "tbci.empirical.rd",
+        "entry_points": ["rdrobust", "rdbwselect"],
+        "supported": ["sharp and fuzzy rd", "local polynomial", "bias-corrected inference", "robust bandwidth selection"],
+        "refused": ["unsupported kernel and bandwidth configurations"],
+    },
+    "matching": {
+        "module": "tbci.empirical.matching",
+        "entry_points": ["propensity_score", "ipw", "aipw", "nearest_neighbor_match"],
+        "supported": ["logit and probit propensity", "linear, logit, probit and poisson outcome models", "cross-fitting", "trimming"],
+        "refused": ["unknown nuisance models"],
+    },
+    "interop": {
+        "module": "tbci.empirical.interop",
+        "entry_points": [
+            "as_arrays", "to_dataframe", "to_result_dict",
+            "from_statsmodels_result", "from_linearmodels_result",
+            "from_statspai_result", "to_external_result", "to_statspai_result",
+        ],
+        "supported": ["duck-typed data conversion", "external result import", "scalar result export"],
+        "refused": [],
+    },
+}
+
+ALIASES = {
+    "scm": "synthetic_control",
+    "pc": "causal_discovery",
+    "meta": "metalearners",
+    "synth": "synthetic_control",
+}
+
+
+def list_capabilities():
+    """Return a deep copy of the support registry keyed by capability."""
+    return deepcopy(CAPABILITY_REGISTRY)
+
+
+def get_capability(name):
+    """Return one registry entry or raise KeyError for an unknown name."""
+    key = ALIASES.get(str(name).strip().lower(), str(name).strip().lower())
+    if key not in CAPABILITY_REGISTRY:
+        raise KeyError("unknown capability %r" % name)
+    return deepcopy(CAPABILITY_REGISTRY[key])
+
+
+def capability_matrix():
+    """Return registry rows as a list of dictionaries for reporting."""
+    rows = []
+    for name, entry in CAPABILITY_REGISTRY.items():
+        rows.append({
+            "capability": name,
+            "module": entry["module"],
+            "entry_points": list(entry["entry_points"]),
+            "supported": list(entry["supported"]),
+            "refused": list(entry["refused"]),
+        })
+    return rows
+
+
+__all__ = [
+    "CAPABILITY_REGISTRY",
+    "ALIASES",
+    "list_capabilities",
+    "get_capability",
+    "capability_matrix",
+]
