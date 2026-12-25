@@ -284,7 +284,7 @@ def _supervised_corpus(n=200, seed=0):
 
 # --- keyatm corpus helpers ---
 
-POLIBLOG = HERE.parent / "examples" / "poliblog.csv"
+POLIBLOG = HERE / "data" / "poliblog.csv"
 MIN_DOC_FREQ = 3
 NUM_REGULAR_BASE = 6
 NUM_REGULAR_COV = 4

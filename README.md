@@ -385,17 +385,23 @@ result = fit_causal_estimator("demo_mean_diff", y, d)
 | 文件 | 来源与预处理 | 结构 |
 | --- | --- | --- |
 | `zh_template.csv` | 26 个中文政策文档拆出的真实段落，jieba 分词并加入领域词典 | 480 行，32 列 |
-| `en_template.csv` | `examples/poliblog.csv` 的 2000 条英文政治博客文本，nltk 分词与停用词处理 | 480 行，33 列，含 `source_blog` |
+| `en_template.csv` | 英文政治博客语料，nltk 分词与停用词处理 | 480 行，33 列，含 `source_blog` |
 
 文本列、来源列与语言元数据取自真实语料；`unit_id`、`time`、`first_treat`、`did_treat`、`event_time`、`treatment`、`instrument`、`running`、`rd_treat`、`y_continuous`、`y_binary`、`y_rd`、`y_panel`、`y_scm`、`text_score` 等因果与面板列围绕真实文本生成，用于端到端调试，不代表真实观测因果效应。`event_time` 保存首次处理期，永不受处理行为空；`y_panel` 含单位固定效应、时期固定效应、队列异质动态效应与共同处理项；`y_scm` 仅让 `unit_id=0` 在第 3 期后受到处理。
 
 ```powershell
-python examples/build_template_datasets.py --zh-source path/to/zh_txt --rows 480
-python examples/run_template_demo.py --lang zh --topic-rows 96 --json-out examples/output/zh_demo_report.json
-python examples/run_template_demo.py --lang en --topic-rows 96 --json-out examples/output/en_demo_report.json
+python examples/check_topic_models.py --lang zh --json-out examples/output/zh_topic_models.json
+python examples/check_causal_layer.py --lang zh
+python examples/check_empirical_suite.py --lang zh
+python examples/check_external_topic.py --lang zh
+python examples/check_topic_visuals.py --lang zh
+python examples/check_causal_visuals.py --lang zh
+python examples/check_dashboard.py --lang zh
+python examples/check_exports.py --lang zh
+python examples/check_style_options.py --lang zh
 ```
 
-当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 46/46、导出检查 14/14，外置 NMF 主题模型接入通过。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果、图件路径与导出产物清单。主题模型、因果层、因果估计、导出与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值与导出检查，或加 `--viz-dir` 指定图件输出目录，加 `--export-dir` 指定导出根目录。`--lang zh` 与 `--lang en` 同时驱动图件文字语言，产物前缀分别为 `zh_` 与 `en_`，同一轮只输出一种语言。
+各检查脚本相互独立，共享 `examples/_demo_data.py`、`_demo_causal.py`、`_demo_viz.py` 与 `_demo_io.py` 中的加载、拟合、可视化和归档函数。默认参数下中文与英文均通过主题模型 13/13、因果层 9/9、计量与因果估计 36/36、外置 NMF 主题模型接入、主题与模型可视化 39/39、计量因果可视化 7/7、导出 14/14、Dashboard 3/3 与样式选项 6/6。`check_*` 脚本统一支持 `--lang zh|en`、`--topic-rows`、`--max-vocab`、`--quick` 与 `--palette dawn|autumn|ggstyle|ocean`；可视化和导出脚本分别支持 `--viz-dir` 与 `--export-dir`。`--lang` 同时驱动图件文字语言，单次产物只输出一种语言。默认可视化需要 `viz` extra 中的 matplotlib 与 plotly。
 
 ### 等价性验证与边界
 
@@ -465,7 +471,17 @@ viz.set_palette("ocean")          # 后续渲染立即切换
 viz.term_barchart(model, topic=0).to_png("topic0.png")
 ```
 
-默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。
+默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。主题数超过分类色数时，配色层在CIELAB空间按感知距离贪心扩展颜色，16主题下四套配色均保持颜色唯一且两两色差明显。
+
+全部面板、`tbci.viz`包装函数与`Dashboard`统一接受`font`、`title`、`subtitle`、`caption`四个样式参数。不传时使用系统默认字体链与面板内置的中英文标题、副标题与图注；传入字符串可覆盖对应内容。`title=None`同时隐藏标题、默认副标题与默认图注，并移除主标题、副标题与图注预留空间；`subtitle=None`只隐藏副标题并收紧标题下方间距；`caption=None`隐藏图注且不保留底部图注空间。标题隐藏时显式传入自定义`caption`仍会显示。Plotly面板同步收紧隐藏标题后的顶部边距，`Dashboard.to_html`在隐藏标题、副标题或图注时移除对应页眉、页脚与空白。
+
+```python
+panel = viz.term_barchart(
+    model, topic=0, font="SimSun",
+    title="自定义标题", subtitle="自定义副标题", caption="自定义图注",
+)
+compact = viz.term_barchart(model, topic=0, title=None, subtitle=None, caption=None)
+```
 
 视觉规范采用学术图版风格：白底、细轴线、浅网格、紧凑字号与高信息密度，标题与副标题居中加粗并保持固定间距，面板标题最低14.5号，图级标题最低16号，色条标签外置。图例按渲染后的曲线采样点、散点、条块与图内注释占用自动选择最空区域，文档细读按渲染器实测字宽排布词项与近邻卡片，词云整体缩放填满画布且词间保留间隔，词概率直方图为中位数标注预留顶部空间。默认输出分辨率提升到200dpi，`to_png` 默认220dpi。
 
