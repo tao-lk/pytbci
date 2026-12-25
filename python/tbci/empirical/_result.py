@@ -219,9 +219,13 @@ class EmpiricalResult(object):
             raise ValueError("restrictions must have %d columns" % k)
         q = np.zeros((matrix.shape[0], 1), dtype=np.float64)
         if value is not None:
-            q = np.asarray(value, dtype=np.float64).reshape(-1, 1)
-            if q.shape[0] != matrix.shape[0]:
-                raise ValueError("value must have one entry per restriction")
+            raw_value = np.asarray(value, dtype=np.float64)
+            if raw_value.ndim == 0:
+                q = np.full((matrix.shape[0], 1), float(raw_value), dtype=np.float64)
+            else:
+                q = raw_value.reshape(-1, 1)
+                if q.shape[0] != matrix.shape[0]:
+                    raise ValueError("value must have one entry per restriction")
         diff = matrix @ self.params.reshape(-1, 1) - q
         cov_r = matrix @ self.cov @ matrix.T
         if not is_positive_definite(cov_r):

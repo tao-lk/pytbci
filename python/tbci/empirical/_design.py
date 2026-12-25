@@ -45,6 +45,38 @@ def constant_column_indices(x):
     return [int(i) for i in np.nonzero(np.ptp(arr, axis=0) == 0.0)[0]]
 
 
+def has_constant_span(x):
+    """Return whether the column space of x contains a constant vector.
+
+    A constant is explicit when a nonzero column is constant. Otherwise the
+    ones vector is regressed on scaled columns using SVD, matching
+    linearmodels.shared.linalg.has_constant up to the relative residual
+    tolerance of sqrt(machine precision).
+    """
+    arr = np.asarray(x, dtype=np.float64)
+    if arr.ndim == 1:
+        arr = arr.reshape(-1, 1)
+    if arr.ndim != 2 or arr.shape[1] == 0 or arr.shape[0] == 0:
+        return False
+    if np.any(np.all(arr == 1.0, axis=0)):
+        return True
+    single = (np.ptp(arr, axis=0) == 0.0) & ~np.all(arr == 0.0, axis=0)
+    if np.any(single):
+        return True
+    nobs = arr.shape[0]
+    peak = np.maximum(arr.max(axis=0), -arr.min(axis=0))
+    nonzero = peak != 0.0
+    if not np.any(nonzero):
+        return False
+    scaled = arr[:, nonzero] / peak[nonzero]
+    ones = np.ones(nobs, dtype=np.float64)
+    cond = max(scaled.shape) * np.finfo(np.float64).eps
+    coef, _, rank, _ = np.linalg.lstsq(scaled, ones, rcond=cond)
+    relative_resid = np.linalg.norm(ones - scaled @ coef) / np.sqrt(float(nobs))
+    tolerance = np.sqrt(np.finfo(np.float64).eps)
+    return bool(rank < nobs and relative_resid <= tolerance)
+
+
 def _append_constant_column(x, prepend=True):
     arr = np.asarray(x, dtype=np.float64)
     if arr.ndim == 1:

@@ -22,12 +22,57 @@ from ._distributions import (
     t_sf,
 )
 from ._result import EmpiricalResult, TestStatistic
+from .did import event_study, pretrend_test, twfe_did
+from .diagnostics import (
+    DesignDiagnostics,
+    OverlapResult,
+    balance_table,
+    condition_number,
+    design_diagnostics,
+    overlap_diagnostics,
+    vif,
+)
+from .interop import (
+    ExternalResult,
+    as_arrays,
+    from_linearmodels_result,
+    from_statspai_result,
+    from_statsmodels_result,
+    to_dataframe,
+    to_result_dict,
+)
 from .iv import FirstStageResults, IV2SLS, IVResult
+from .matching import (
+    AIPWResult,
+    EffectResult,
+    MatchResult,
+    PropensityScoreResult,
+    aipw,
+    fit_logit,
+    ipw,
+    nearest_neighbor_match,
+    propensity_score,
+    ps_weights,
+    standardized_mean_differences,
+)
 from .ols import OLS, WLS, ols, wls
+from .panel import PanelOLS, PanelResult
+from .rd import BandwidthResult, RDResult, rdbwselect, rdrobust
 
 __all__ = [
     "OLS", "WLS", "ols", "wls",
     "IV2SLS", "IVResult", "FirstStageResults",
+    "PanelOLS", "PanelResult",
+    "twfe_did", "event_study", "pretrend_test",
+    "fit_logit", "propensity_score", "ps_weights",
+    "standardized_mean_differences", "ipw", "aipw",
+    "nearest_neighbor_match", "PropensityScoreResult", "EffectResult",
+    "AIPWResult", "MatchResult",
+    "rdbwselect", "rdrobust", "BandwidthResult", "RDResult",
+    "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
+    "balance_table", "overlap_diagnostics", "OverlapResult",
+    "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",
+    "from_statsmodels_result", "from_linearmodels_result", "from_statspai_result",
     "EmpiricalResult", "TestStatistic",
     "normal_cdf", "normal_sf", "normal_ppf",
     "t_cdf", "t_sf", "t_ppf",
