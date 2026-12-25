@@ -1,6 +1,6 @@
 # pytbci
 
-`pytbci` 是面向文本因果推断的主题测量包，发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.3`。核心数值计算由 `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。
+`pytbci` 是面向文本因果推断的主题测量包，发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.4`。核心数值计算由 `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。
 
 ## 安装
 
@@ -132,16 +132,17 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 模块 | 主要接口 | 用途 |
 | --- | --- | --- |
 | 线性模型 | `OLS`、`WLS`、`ols`、`wls` | 参数估计、经典标准误、HC0 至 HC3、单向与双向聚类标准误 |
-| 工具变量 | `IV2SLS`、`IVResult`、`FirstStageResults` | 两阶段最小二乘、第一阶段诊断、弱工具检验、Anderson-Rubin 区间 |
-| 面板数据 | `PanelOLS`、`PanelResult` | 单向与双向固定效应、within 变换、稳健与聚类协方差、within 与 inclusive R² |
+| 工具变量 | `IV2SLS`、`IVResult`、`FirstStageResults` | 两阶段最小二乘、pinv或qr求解、样本内与样本外预测、第一阶段诊断、弱工具检验、Anderson-Rubin 区间 |
+| 面板数据 | `PanelOLS`、`PanelResult` | 单向与双向固定效应、within 变换、稳健、聚类、Driscoll-Kraay与实体自相关协方差、within 与 inclusive R² |
 | 双重差分 | `twfe_did`、`event_study`、`pretrend_test` | TWFE 平均处理效应、事件研究动态效应、预趋势联合 Wald 检验 |
 | 断点回归 | `rdbwselect`、`rdrobust`、`BandwidthResult`、`RDResult` | CCT 带宽选择、偏差校正估计、最近邻与聚类方差、模糊断点 |
-| 倾向得分 | `fit_logit`、`propensity_score`、`ps_weights` | 逻辑倾向得分、ATE/ATT/ATC/ATO/ATM 权重、重叠性截断 |
-| 匹配与 IPW | `nearest_neighbor_match`、`ipw`、`aipw`、`standardized_mean_differences` | 最近邻与卡尺匹配、逆概率加权、增广逆概率加权、平衡性诊断 |
+| 倾向得分 | `fit_logit`、`fit_probit`、`propensity_score`、`ps_weights` | 逻辑与概率单位倾向得分、ATE/ATT/ATC/ATO/ATM 权重、重叠性截断 |
+| 匹配与 IPW | `nearest_neighbor_match`、`ipw`、`aipw`、`standardized_mean_differences` | 最近邻与卡尺匹配、逆概率加权、增广逆概率加权、线性与GLM结局模型、平衡性诊断 |
 | 诊断 | `vif`、`condition_number`、`design_diagnostics`、`balance_table`、`overlap_diagnostics` | 共线性、条件数、组间平衡、共同支撑与极端得分 |
 | 学习器 | `LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner` | 纯NumPy回归与分类学习器、参数克隆与学习器解析 |
 | 双重机器学习 | `DMLEstimate`、`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` | Neyman正交得分、交叉拟合、DML1与DML2、PLR/IRM/PLIV/IIVM |
-| 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理下的条件平均处理效应、交叉拟合与DR伪结局 |
+| 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理下的条件平均处理效应、交叉拟合、DR伪结局与Crump自动裁剪 |
+| 能力协商 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛异常 |
 | 外部对接 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库只在接口内按需加载 |
 
 ### 线性模型与工具变量
@@ -171,7 +172,7 @@ print(iv.summary())
 print(iv.first_stage_diagnostics())
 ```
 
-`OLS` 与 `WLS` 支持 `cov_type` 取值 `nonrobust`、`HC0` 至 `HC3`、`cluster` 与 `clustered`；聚类协方差支持单向与双向聚类。`IV2SLS` 的 `cov_type` 支持 `unadjusted`、`robust`、`HC0` 至 `HC3` 与 `cluster`，诊断对象提供第一阶段 F、偏 R² 与 Shea 偏 R²。
+`OLS` 与 `WLS` 支持 `cov_type` 取值 `nonrobust`、`HC0` 至 `HC3`、`cluster` 与 `clustered`；聚类协方差支持单向与双向聚类。`IV2SLS` 的 `cov_type` 支持 `unadjusted`、`robust`、`HC0` 至 `HC3` 与 `cluster`，求解方式支持 `method="pinv"` 与 `method="qr"`；`IV2SLS.predict` 按 `[exog, endog]` 顺序预测，默认使用最近一次拟合系数，不传新数据时返回拟合值；`cov_type` 为 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时返回 `UnsupportedOperation`，不抛异常。诊断对象提供第一阶段 F、偏 R² 与 Shea 偏 R²。
 
 ### 面板固定效应与双重差分
 
@@ -193,7 +194,7 @@ print(panel.params, panel.std_errors)
 print(did.att, did.att_se, did.att_conf_int)
 ```
 
-`PanelOLS` 支持平衡与非平衡面板、`entity_effects`、`time_effects`、`debiased`、`auto_df`、`count_effects`、`group_debias`、稳健方差、单向聚类、双向聚类与显式多列聚类。`twfe_did` 返回 `EmpiricalResult` 并附带 `att`、`att_se`、`att_conf_int`；`event_study` 支持相对时间窗口、端点分箱、基准期省略、预处理虚拟变量与 `pretrend_test` 联合检验。
+`PanelOLS` 支持平衡与非平衡面板、`entity_effects`、`time_effects`、`debiased`、`auto_df`、`count_effects`、`group_debias`、稳健方差、单向聚类、双向聚类、显式多列聚类、Driscoll-Kraay 与实体自相关协方差。`cov_type` 取 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时支持 `kernel` 取 `bartlett`、`newey-west`、`parzen`、`gallant`、`qs`、`quadratic-spectral`、`andrews`，`bandwidth` 省略时使用 `floor(4 * (T / 100) ** (2 / 9))`。`twfe_did` 返回 `EmpiricalResult` 并附带 `att`、`att_se`、`att_conf_int`；`event_study` 支持相对时间窗口、端点分箱、基准期省略、预处理虚拟变量与 `pretrend_test` 联合检验。
 
 ### 断点回归
 
@@ -229,7 +230,7 @@ overlap = overlap_diagnostics(ps.propensity, treat)
 print(overlap.summary())
 ```
 
-`propensity_score` 返回 `PropensityScoreResult`，`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重；`aipw` 默认执行交叉拟合与影响函数标准误，支持 `trim` 与 `seed`；`nearest_neighbor_match` 支持有放回与无放回、卡尺、精确匹配与多近邻；`standardized_mean_differences` 与 `balance_table` 报告逐协变量平衡性。`overlap_diagnostics` 报告共同支撑范围、越界比例、极端得分比例、直方图重叠系数与预警标记。
+`propensity_score` 返回 `PropensityScoreResult`，`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重；`aipw` 默认执行交叉拟合与影响函数标准误，支持 `trim` 与 `seed`，`outcome_model` 可取 `linear`、`logit`、`probit`、`poisson`，`ps_model` 可取 `logit`、`probit`，`outcome_model` 或 `ps_model` 取其他值时返回 `UnsupportedOperation` 并列出可选值；`nearest_neighbor_match` 支持有放回与无放回、卡尺、精确匹配与多近邻；`standardized_mean_differences` 与 `balance_table` 报告逐协变量平衡性。`overlap_diagnostics` 报告共同支撑范围、越界比例、极端得分比例、直方图重叠系数与预警标记。
 
 ### 双重机器学习
 
@@ -251,7 +252,7 @@ print(irm.coef, irm.se, irm.ci)
 
 `DoubleMLPLR` 支持 `partialling out` 与 `IV-type`，`DoubleMLIRM` 支持 `ATE` 与 `ATTE`、`normalize_ipw`、字典或数组权重；`DoubleMLPLIV` 支持 `partial_x`、`partial_z`、`partial_xz` 与单工具或多工具；`DoubleMLIIVM` 估计 LATE，支持 `always_takers`、`never_takers` 两个 subgroup 开关与 `normalize_ipw`。四个模型均支持 `dml_procedure` 取值 `dml1` 与 `dml2`、`n_folds`、`n_rep`、显式 `smpls` 与 `random_state`；`fit` 返回 `DMLEstimate`，保存 `coef`、`theta`、`se`、`t_stat`、`pval`、`ci`、`summary()` 与 `nuisance_predictions`、`psi`、`psi_a`、`psi_b`、`all_coef`、`all_se` 等诊断字段。
 
-默认学习器为纯NumPy实现：`ml_l`、`ml_m`、`ml_g` 可传 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传字符串简写 `linear`、`ridge`、`logistic` 或任意实现scikit-learn协议的估计器。分类器用于二值0/1变量，PLR 的 `IV-type` 显式拒绝二值结局。`DoubleMLIRM` 与 `DoubleMLIIVM` 要求处理变量为0/1；`DoubleMLIIVM` 要求工具变量为0/1且只有一列。
+默认学习器为纯NumPy实现：`ml_l`、`ml_m`、`ml_g` 可传 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传字符串简写 `linear`、`ridge`、`logistic` 或任意实现scikit-learn协议的估计器。分类器用于二值0/1变量；`DoubleMLPLR` 的 `IV-type` 遇到二值结局返回 `UnsupportedOperation`，不抛异常。`DoubleMLPLIV` 的多工具 `IV-type`、`partial_z` 或 `partial_xz` 配合 `IV-type` 同样返回 `UnsupportedOperation`，并在 `supported_options` 与 `alternatives` 中说明可用路径。`DoubleMLIRM` 与 `DoubleMLIIVM` 要求处理变量为0/1；`DoubleMLIIVM` 要求工具变量为0/1且只有一列。
 
 ### 元学习器
 
@@ -267,7 +268,9 @@ dr_model = DRLearner(n_folds=3, random_state=7).fit(outcome, t, x)
 print(t_model.ate(x), x_model.effect(x)[:3], dr_model.ate(x))
 ```
 
-`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，支持浮点 `trimming_threshold` 裁剪样本，传入 `"auto"` 显式抛出 `NotImplementedError`。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为0和1。
+`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，`trimming_threshold` 支持 `None`、0至0.5的浮点数或 `"auto"`，`"auto"` 复刻 EconML 0.17.1 的 Crump 最优裁剪阈值，并把阈值与裁剪掩码记录在 `trimming_threshold_` 与 `trim_mask_`。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为0和1；处理变量不是恰好两个水平时，`fit` 返回 `UnsupportedOperation`，重复调用 `effect`、`ate`、`predict` 仍返回该拒绝对象，不会继续数值计算或抛出异常。
+
+`UnsupportedOperation` 提供 `supported=False`、`operation`、`reason`、`supported_options`、`alternatives`、`summary()` 与 `to_dict()`；`bool(result)` 为 `False`，`is_unsupported(result)` 用于显式判定。格式错误、维度不匹配、缺失值与非有限值仍按常规输入契约抛出 `ValueError` 或 `TypeError`；模型能力或数据域不支持时返回该对象，不用异常表达能力缺失。
 
 ### 外部库对接
 
@@ -286,14 +289,15 @@ summary = to_result_dict(fit)
 ### 等价性验证与边界
 
 - OLS、WLS、HC0 至 HC3、单向与双向聚类与 statsmodels、linearmodels 对照。
-- IV2SLS、诊断、面板固定效应与 TWFE 双向去均值与 linearmodels 对照；DiD 与直接面板虚拟变量回归及手算 Wald 二次型对齐。
+- IV2SLS、诊断、面板固定效应与 TWFE 双向去均值与 linearmodels 对照；IV 的 `pinv` 与 `qr` 参数一致，`qr` 与 `pinv` 以及 linearmodels 对照通过；`PanelOLS` 的 Driscoll-Kraay 与实体自相关协方差在 `bartlett`、`parzen`、`qs` 核和默认或显式带宽下与 linearmodels 逐元素一致；DiD 与直接面板虚拟变量回归及手算 Wald 二次型对齐。
 - 断点回归的数值核来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，只替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 对照误差在 1e-10 以内。
-- 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
+- 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 估计值和标准误差异在 1e-7 以内；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约1e-14，逻辑回归在统一 Newton 型求解下预测差异约4e-7；测试期对照不使 scikit-learn 成为运行期依赖。
-- `DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` 的估计方程、折分、DML1与DML2聚合、重复抽样聚合、IPW归一化、IIVM subgroups与标准误公式对照 DoubleML-Python，显式折分下参数与标准误差异在1e-15以内；`TLearner`、`SLearner`、`XLearner` 与 `DRLearner` 的效应公式对照 EconML 0.17.1，差异在1e-15以内。
-- `tbci.empirical` 当前覆盖 P0、P1 与 P2。P3 交错 DiD、合成控制、因果发现与因果森林尚未实现；元学习器暂不支持多类别处理或连续处理，`DRLearner` 的 `"auto"` 裁剪与重复抽样未实现，均显式报错。计划与来源记录见 `EMPIRICAL_PLAN.md`。
+- `parity/run_empirical.py` 固化为可重复对照入口，覆盖学习器、IV、面板协方差、AIPW、DoubleML 与 EconML 六组；默认从 CLI 参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 和 `PYTBCI_PARITY_DEPS` 发现上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 写出机器可读报告，任一对照失败时退出码为1。当前机器上 `parity/empirical_parity_report.json` 记录39项全部通过。
+- `tbci.empirical` 当前覆盖 P0、P1、P2 与 P2.5 稳健化。P3 交错 DiD、合成控制、因果发现与因果森林尚未实现；元学习器暂不支持多类别或连续处理，`DRLearner` 未提供 `n_rep` 接口，这些能力缺口按 `EMPIRICAL_PLAN.md` 的P3计划推进，不以近似实现替代。
 - 面板与 DiD 假设无时变混杂并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定倾向得分模型；断点回归需要运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 场景仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
+- `THIRD_PARTY_NOTICES.md` 保留在仓库供许可证审查，通过 `pyproject.toml` 的 `exclude` 明确排除出 wheel，不随发行包分发。
 
 ## 可视化
 
