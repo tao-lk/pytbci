@@ -101,7 +101,7 @@ class PrevalencePlot(Panel):
                 anchor = max(float(result.ci_high[0]), estimate)
             ax.text(
                 anchor + span * 0.035, i, f"{estimate:.3f}",
-                va="center", ha="left", fontsize=7.6, color=t["muted"],
+                va="center", ha="left", fontsize=9.8, color=t["muted"],
             )
         def _topic_text(topic, name):
             tid = int(topic)
@@ -112,7 +112,7 @@ class PrevalencePlot(Panel):
         ax.set_yticks(y)
         ax.set_yticklabels(
             [_topic_text(result.topic, result.topic_name) for result in ordered],
-            fontsize=8.7, color=t["ink_soft"],
+            fontsize=10.6, color=t["ink_soft"],
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_ylim(-0.6, k - 0.4)
@@ -165,7 +165,7 @@ class PrevalencePlot(Panel):
                 ax.annotate(
                     f"{estimate[-1]:.3f}", (xs[-1], estimate[-1]),
                     textcoords="offset points", xytext=(0, 8),
-                    ha="center", va="bottom", fontsize=7.0, color=t["muted"],
+                    ha="center", va="bottom", fontsize=9.2, color=t["muted"],
                 )
             if theme.is_default_topic_label(result.topic, result.topic_name):
                 ax_title = f"{result.topic}"
@@ -173,12 +173,12 @@ class PrevalencePlot(Panel):
                 ax_title = f"{result.topic} · {result.topic_name}"
             ax.set_title(
                 ax_title, loc="left",
-                fontsize=8.8, color=t["ink_soft"], pad=7,
+                fontsize=10.6, color=t["ink_soft"], pad=7,
             )
             if row == nrows - 1:
-                ax.set_xlabel(cov, fontsize=8.4, color=t["muted"])
+                ax.set_xlabel(cov, fontsize=9.8, color=t["muted"])
             if col == 0:
-                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=8.4, color=t["muted"])
+                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=9.8, color=t["muted"])
             ax.margins(y=0.16)
         for idx in range(k, nrows * ncols):
             row, col = divmod(idx, ncols)

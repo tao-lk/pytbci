@@ -125,10 +125,10 @@ class ContentCovariate(Panel):
         rotation = 0 if g <= 4 else 28
         ha = "center" if g <= 4 else "right"
         ax.set_xticklabels(
-            [_short(group, 22) for group in self.groups], fontsize=8.2,
+            [_short(group, 22) for group in self.groups], fontsize=9.8,
             rotation=rotation, ha=ha, color=t["ink_soft"],
         )
-        ax.set_yticklabels(self._words, fontsize=8.2, color=t["ink_soft"])
+        ax.set_yticklabels(self._words, fontsize=9.8, color=t["ink_soft"])
         ax.tick_params(length=0, pad=6)
         topn = {}
         for gi in range(g):
@@ -147,7 +147,7 @@ class ContentCovariate(Panel):
                         ),
                         fontweight=600 if wi in topn[gi] else 400,
                     )
-        ax.set_xlabel(theme.tr("Content group", "内容分组"), fontsize=8.6, color=t["muted"], labelpad=8)
+        ax.set_xlabel(theme.tr("Content group", "内容分组"), fontsize=10.6, color=t["muted"], labelpad=8)
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=30,
         )

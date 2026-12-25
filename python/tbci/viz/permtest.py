@@ -46,7 +46,7 @@ class PermutationTestPlot(Panel):
             ax = fig.subplots()
             ax.text(
                 0.5, 0.5, theme.tr("No permutation results to display", "没有可显示的置换结果"),
-                ha="center", va="center", fontsize=10, color=t["muted"],
+                ha="center", va="center", fontsize=12.5, color=t["muted"],
             )
             ax.set_axis_off()
             return
@@ -78,7 +78,7 @@ class PermutationTestPlot(Panel):
             p_text = f"p = {pvalue:.3f}" if np.isfinite(pvalue) else "p = NA"
             ax.text(
                 0.975, 0.955, p_text, transform=ax.transAxes, ha="right", va="top",
-                fontsize=8.2, color=t["ink_soft"], zorder=5,
+                fontsize=9.8, color=t["ink_soft"], zorder=5,
                 bbox=dict(
                     boxstyle="round,pad=0.3", facecolor=t["surface"],
                     edgecolor=t["border"], linewidth=0.7,
@@ -86,7 +86,7 @@ class PermutationTestPlot(Panel):
             )
             ax.text(
                 0.025, 0.955, theme.tr("obs {v:+.3f}", "观测 {v:+.3f}", v=observed), transform=ax.transAxes,
-                ha="left", va="top", fontsize=7.8, color=color_obs, zorder=5,
+                ha="left", va="top", fontsize=9.8, color=color_obs, zorder=5,
             )
             if theme.is_default_topic_label(result.topic, result.topic_name):
                 panel_title = f"{result.topic}"
@@ -94,12 +94,12 @@ class PermutationTestPlot(Panel):
                 panel_title = f"{result.topic} · {_short(result.topic_name)}"
             ax.set_title(
                 panel_title, loc="left",
-                fontsize=8.8, color=t["ink_soft"], pad=7,
+                fontsize=10.6, color=t["ink_soft"], pad=7,
             )
             if row == nrows - 1:
-                ax.set_xlabel(self._covariate_name, fontsize=8.4, color=t["muted"])
+                ax.set_xlabel(self._covariate_name, fontsize=9.8, color=t["muted"])
             if col == 0:
-                ax.set_ylabel(theme.tr("Permutation count", "置换次数"), fontsize=8.4, color=t["muted"])
+                ax.set_ylabel(theme.tr("Permutation count", "置换次数"), fontsize=9.8, color=t["muted"])
             ax.margins(y=0.18)
             from matplotlib.ticker import MaxNLocator
             ax.yaxis.set_major_locator(MaxNLocator(integer=True))

@@ -106,10 +106,10 @@ class PrevalenceHeatmap(Panel):
         ax.set_yticks(range(g))
         rotation = 0 if k <= 4 else 30
         ha = "center" if k <= 4 else "right"
-        ax.set_xticklabels(xlabels, fontsize=8.0, rotation=rotation, ha=ha, color=t["ink_soft"])
+        ax.set_xticklabels(xlabels, fontsize=9.8, rotation=rotation, ha=ha, color=t["ink_soft"])
         ax.set_yticklabels(
             [f"{_short(group, 22)} · n={n}" for group, n in zip(self._groups, self._n)],
-            fontsize=8.4, color=t["ink_soft"],
+            fontsize=9.8, color=t["ink_soft"],
         )
         ax.tick_params(length=0, pad=6)
         if annot:
@@ -125,7 +125,7 @@ class PrevalenceHeatmap(Panel):
                         ),
                         fontweight=600 if topic == int(row_max[gi]) else 400,
                     )
-        ax.set_xlabel(theme.tr("Topic", "主题"), fontsize=8.8, color=t["muted"], labelpad=8)
+        ax.set_xlabel(theme.tr("Topic", "主题"), fontsize=10.6, color=t["muted"], labelpad=8)
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=30,
         )

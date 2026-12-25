@@ -801,6 +801,76 @@ def run_causal_visualizations(rows, language, out_dir):
     return checks
 
 
+def run_export_tests(topic_data, fitted, language, out_dir):
+    """Export every fitted model's common and model-specific result tables."""
+    import tbci.export as export
+
+    out_path = Path(out_dir) / language
+    out_path.mkdir(parents=True, exist_ok=True)
+    checks = []
+    meta = {
+        "doc_id": [row.get("doc_id", "") for row in topic_data.rows],
+        "source_doc": [row.get("source_doc", "") for row in topic_data.rows],
+        "group": [row.get("group", "") for row in topic_data.rows],
+        "time": [row.get("time", "") for row in topic_data.rows],
+    }
+    for name, model in fitted.items():
+        started = time.time()
+        try:
+            files = export.export_model(
+                model, out_path / name, topn=15, long=True,
+                include_draws=False, doc_meta=meta,
+            )
+            missing = [key for key, path in files.items() if not Path(path).is_file()]
+            if missing:
+                raise RuntimeError("missing export artifacts: %s" % ", ".join(missing))
+            checks.append({
+                "name": "export_%s" % name,
+                "status": "pass",
+                "seconds": round(time.time() - started, 3),
+                "artifacts": [_artifact_label(path) for path in files.values()],
+                "files": len(files),
+            })
+        except Exception as exc:
+            checks.append({
+                "name": "export_%s" % name,
+                "status": "fail",
+                "seconds": round(time.time() - started, 3),
+                "error": "%s: %s" % (type(exc).__name__, exc),
+                "traceback": traceback.format_exc(limit=4),
+            })
+    lda = fitted.get("LDA")
+    if lda is not None:
+        started = time.time()
+        try:
+            import tbci.viz as viz
+            panel_dir = out_path / "panels"
+            artifacts = []
+            for filename, panel in (
+                ("term_barchart.csv", viz.term_barchart(lda, topic=0, n=8)),
+                ("word_cloud.csv", viz.word_cloud(lda, topic=0, n=40)),
+                ("topic_bubble.csv", viz.topic_bubble(lda)),
+                ("document_topic_histogram.csv", viz.topic_document_histogram(lda)),
+            ):
+                target = panel_dir / filename
+                artifacts.append(export.export_panel(panel, str(target)))
+            checks.append({
+                "name": "export_panel_tables",
+                "status": "pass",
+                "seconds": round(time.time() - started, 3),
+                "artifacts": [_artifact_label(path) for path in artifacts],
+            })
+        except Exception as exc:
+            checks.append({
+                "name": "export_panel_tables",
+                "status": "fail",
+                "seconds": round(time.time() - started, 3),
+                "error": "%s: %s" % (type(exc).__name__, exc),
+                "traceback": traceback.format_exc(limit=4),
+            })
+    return checks
+
+
 def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
     """Render native topic, K-selection, and cross-validation panels."""
     import tbci.viz as viz
@@ -848,6 +918,30 @@ def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
             "artifacts": [_save_png(
                 viz.term_barchart(lda, topic=0, n=8, mode="prob"),
                 out_path / (prefix + "lda_terms_topic0.png"),
+            )],
+        })
+        record("lda_word_cloud", lambda: {
+            "artifacts": [_save_png(
+                viz.word_cloud(lda, topic=0, n=60),
+                out_path / (prefix + "lda_word_cloud.png"),
+            )],
+        })
+        record("lda_word_probability_histogram", lambda: {
+            "artifacts": [_save_png(
+                viz.word_probability_histogram(lda, topic=0, n=60),
+                out_path / (prefix + "lda_word_probability_histogram.png"),
+            )],
+        })
+        record("lda_topic_bubble", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_bubble(lda),
+                out_path / (prefix + "lda_topic_bubble.png"),
+            )],
+        })
+        record("lda_document_topic_histogram", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_document_histogram(lda),
+                out_path / (prefix + "lda_document_topic_histogram.png"),
             )],
         })
         record("lda_topic_similarity", lambda: {
@@ -1021,6 +1115,18 @@ def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
                 out_path / (prefix + "stm_content_covariate_topic0.png"),
             )],
         })
+        record("stm_effect_heatmap", lambda: {
+            "artifacts": [_save_png(
+                viz.effect_heatmap(stm),
+                out_path / (prefix + "stm_effect_heatmap.png"),
+            )],
+        })
+        record("stm_content_variation", lambda: {
+            "artifacts": [_save_png(
+                viz.content_variation(stm, topic=0, n=8),
+                out_path / (prefix + "stm_content_variation_topic0.png"),
+            )],
+        })
         record("stm_predicted_prevalence_contrast", lambda: {
             "artifacts": [_save_png(
                 viz.predicted_prevalence_plot(
@@ -1057,6 +1163,104 @@ def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
                 out_path / (prefix + "tot_topics_over_time.png"),
             )],
         })
+        record("tot_topic_time_density", lambda: {
+            "artifacts": [_save_png(
+                viz.topic_time_density(tot, topics=[0, 1]),
+                out_path / (prefix + "tot_topic_time_density.png"),
+            )],
+        })
+
+    dtm = fitted.get("DTM")
+    if dtm is not None:
+        record("dtm_dynamic_term_evolution", lambda: {
+            "artifacts": [_save_png(
+                viz.dynamic_term_evolution(dtm, topic=0, n=6),
+                out_path / (prefix + "dtm_dynamic_term_evolution.png"),
+            )],
+        })
+    detm = fitted.get("DETM")
+    if detm is not None:
+        record("detm_dynamic_term_evolution", lambda: {
+            "artifacts": [_save_png(
+                viz.dynamic_term_evolution(detm, topic=0, n=6),
+                out_path / (prefix + "detm_dynamic_term_evolution.png"),
+            )],
+        })
+    for model_name, filename in (
+        ("DMR", "dmr_effect_heatmap"),
+        ("GDMR", "gdmr_effect_heatmap"),
+        ("KeyATM", "keyatm_effect_heatmap"),
+        ("Scholar", "scholar_effect_heatmap"),
+        ("SupervisedLDA", "supervised_lda_effect_heatmap"),
+    ):
+        model = fitted.get(model_name)
+        if model is None:
+            continue
+        record(filename, lambda model=model, filename=filename: {
+            "artifacts": [_save_png(
+                viz.effect_heatmap(model),
+                out_path / (prefix + filename + ".png"),
+            )],
+        })
+    gdmr = fitted.get("GDMR")
+    if gdmr is not None:
+        record("gdmr_response", lambda: {
+            "artifacts": [_save_png(
+                viz.gdmr_response(gdmr, covariate=0, points=30),
+                out_path / (prefix + "gdmr_response.png"),
+            )],
+        })
+    sage = fitted.get("SAGE")
+    if sage is not None:
+        record("sage_content_variation", lambda: {
+            "artifacts": [_save_png(
+                viz.content_variation(sage, topic=0, n=8),
+                out_path / (prefix + "sage_content_variation_topic0.png"),
+            )],
+        })
+    sts = fitted.get("STS")
+    if sts is not None:
+        record("sts_prevalence_effect_heatmap", lambda: {
+            "artifacts": [_save_png(
+                viz.effect_heatmap(sts, kind="prevalence"),
+                out_path / (prefix + "sts_prevalence_effect_heatmap.png"),
+            )],
+        })
+        record("sts_sentiment_effect_heatmap", lambda: {
+            "artifacts": [_save_png(
+                viz.effect_heatmap(sts, kind="sentiment"),
+                out_path / (prefix + "sts_sentiment_effect_heatmap.png"),
+            )],
+        })
+        record("sts_sentiment_wording", lambda: {
+            "artifacts": [_save_png(
+                viz.sentiment_wording(sts, topic=0, n=8),
+                out_path / (prefix + "sts_sentiment_wording.png"),
+            )],
+        })
+
+    def build_keyatm_dynamic():
+        base = fitted.get("KeyATM")
+        keywords = getattr(base, "keywords", None)
+        if not keywords:
+            keywords = _keyatm_keywords(topic_data.docs, language)
+        model = tbci.KeyATM(keywords, num_topics=2, seed=13)
+        model.fit(
+            topic_data.docs,
+            timestamps=topic_data.timestamps,
+            num_states=2,
+            iters=30,
+            burn_in=10,
+            optimize_interval=0,
+        )
+        return {
+            "artifacts": [_save_png(
+                viz.dynamic_prevalence(model),
+                out_path / (prefix + "keyatm_dynamic_prevalence.png"),
+            )],
+        }
+
+    record("keyatm_dynamic_prevalence", build_keyatm_dynamic)
     return checks
 
 
@@ -1093,6 +1297,7 @@ def main(argv=None):
                         help="use fewer iterations for faster smoke runs")
     parser.add_argument("--json-out", default=None)
     parser.add_argument("--viz-dir", default=str(ROOT / "examples" / "output" / "figures"))
+    parser.add_argument("--export-dir", default=str(ROOT / "examples" / "output" / "exports"))
     parser.add_argument("--no-viz", action="store_true",
                         help="skip the visualization stage")
     parser.add_argument("--palette", default=None,
@@ -1128,6 +1333,9 @@ def main(argv=None):
     )
     if not args.no_viz:
         viz_checks.extend(run_causal_visualizations(rows, args.lang, args.viz_dir))
+    export_checks = run_export_tests(
+        topic_data, fitted, args.lang, args.export_dir,
+    )
 
     report = {
         "language": args.lang,
@@ -1139,11 +1347,13 @@ def main(argv=None):
         "empirical_models": empirical_checks,
         "external_topic_model": external_topic,
         "visualizations": viz_checks,
+        "exports": export_checks,
         "summary": {
             "topic_models": _summarize(topic_checks),
             "causal_layer": _summarize(causal_checks),
             "empirical_models": _summarize(empirical_checks),
             "visualizations": _summarize(viz_checks),
+            "exports": _summarize(export_checks),
         },
     }
     print("topic models: %d/%d" % (
@@ -1161,6 +1371,11 @@ def main(argv=None):
             report["summary"]["visualizations"]["total"],
             args.viz_dir,
         ))
+    print("exports: %d/%d -> %s" % (
+        report["summary"]["exports"]["passed"],
+        report["summary"]["exports"]["total"],
+        args.export_dir,
+    ))
     failures = [
         ("topic", check) for check in topic_checks if check["status"] == "fail"
     ] + [
@@ -1169,6 +1384,8 @@ def main(argv=None):
         ("empirical", check) for check in empirical_checks if check["status"] == "fail"
     ] + [
         ("viz", check) for check in viz_checks if check["status"] == "fail"
+    ] + [
+        ("export", check) for check in export_checks if check["status"] == "fail"
     ]
     for group, check in failures:
         print("FAIL [%s] %s: %s" % (group, check["name"], check.get("error")))

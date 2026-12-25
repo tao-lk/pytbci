@@ -153,7 +153,7 @@ class TopicCorrelation(Panel):
                     color = to_hex(cmap((value + vmax) / (2 * vmax)))
                     ax.text(
                         j, i, f"{value:.2f}", ha="center", va="center",
-                        fontsize=7.3 if m <= 8 else 6.4,
+                        fontsize=9.2 if m <= 8 else 6.4,
                         color=theme.readable_ink(color),
                     )
         tick = [str(self._topics[i]) for i in order]
@@ -163,8 +163,8 @@ class TopicCorrelation(Panel):
         ax.set_xticklabels(tick, fontsize=font, color=t["muted"])
         ax.set_yticklabels(tick, fontsize=font, color=t["muted"])
         ax.tick_params(length=0, pad=6)
-        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
-        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
+        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=10.6, color=t["muted"])
+        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=10.6, color=t["muted"])
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
         )

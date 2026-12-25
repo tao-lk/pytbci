@@ -30,6 +30,33 @@ from .quality import CoherenceFrontier, SearchK
 from .effect import EffectPlot
 from .prevalence import PrevalencePlot
 from .terms import TermBarchart, TopicSimilarity, term_topic_browser
+from .distributions import (
+    WordCloud,
+    WordProbabilityHistogram,
+    TopicBubble,
+    TopicDocumentHistogram,
+    word_cloud,
+    word_probability_histogram,
+    topic_bubble,
+    topic_document_histogram,
+)
+from .model_views import (
+    DynamicTermEvolution,
+    TopicTimeDensity,
+    EffectHeatmap,
+    CoefficientBar,
+    ContentVariation,
+    SentimentWording,
+    GDMRResponse,
+    DynamicPrevalence,
+    dynamic_term_evolution,
+    topic_time_density,
+    effect_heatmap,
+    content_variation,
+    sentiment_wording,
+    gdmr_response,
+    dynamic_prevalence,
+)
 from .health import TopicHealth
 from .groups import PrevalenceHeatmap
 from .temporal import TopicsOverTime
@@ -171,6 +198,29 @@ __all__ = [
     "PrevalencePlot",
     "TermBarchart",
     "TopicSimilarity",
+    "WordCloud",
+    "WordProbabilityHistogram",
+    "TopicBubble",
+    "TopicDocumentHistogram",
+    "word_cloud",
+    "word_probability_histogram",
+    "topic_bubble",
+    "topic_document_histogram",
+    "DynamicTermEvolution",
+    "TopicTimeDensity",
+    "EffectHeatmap",
+    "CoefficientBar",
+    "ContentVariation",
+    "SentimentWording",
+    "GDMRResponse",
+    "DynamicPrevalence",
+    "dynamic_term_evolution",
+    "topic_time_density",
+    "effect_heatmap",
+    "content_variation",
+    "sentiment_wording",
+    "gdmr_response",
+    "dynamic_prevalence",
     "TopicHealth",
     "PrevalenceHeatmap",
     "TopicsOverTime",

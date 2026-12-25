@@ -146,7 +146,7 @@ class TopicsOverTime(Panel):
             ax.annotate(
                 f"{series[peak]:.2f}", (self._x[peak], series[peak]),
                 textcoords="offset points", xytext=(0, 8),
-                ha="center", va="bottom", fontsize=7.0, color=t["ink_soft"],
+                ha="center", va="bottom", fontsize=9.2, color=t["ink_soft"],
             )
             if theme.is_default_topic_label(topic, self._labels[topic]):
                 panel_title = f"{topic}"
@@ -154,12 +154,12 @@ class TopicsOverTime(Panel):
                 panel_title = f"{topic} · {_short(self._labels[topic])}"
             ax.set_title(
                 panel_title, loc="left",
-                fontsize=8.6, color=t["ink_soft"], pad=7,
+                fontsize=10.6, color=t["ink_soft"], pad=7,
             )
             if topic % ncols == 0:
-                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=8.2, color=t["muted"])
+                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=9.8, color=t["muted"])
             if topic // ncols == nrows - 1:
-                ax.set_xlabel(theme.tr("Time", "时间"), fontsize=8.2, color=t["muted"])
+                ax.set_xlabel(theme.tr("Time", "时间"), fontsize=9.8, color=t["muted"])
             ax.margins(y=0.16)
             if shared_y:
                 ax.set_ylim(0, ymax * 1.14)
@@ -177,7 +177,7 @@ class TopicsOverTime(Panel):
                     ax.set_xticks(self._x)
                     ax.set_xticklabels(
                         [str(value) for value in self._times],
-                        rotation=35, ha="right", fontsize=7.2,
+                        rotation=35, ha="right", fontsize=9.2,
                     )
         if self.has_ci:
             source = theme.tr("HMM posterior intervals", "HMM后验区间") \

@@ -225,7 +225,7 @@ class DocumentMap(Panel):
                 cx, cy = float(np.median(xy[hit, 0])), float(np.median(xy[hit, 1]))
                 ax.annotate(
                     str(self.highlight_topic), (cx, cy), ha="center", va="center",
-                    fontsize=8.0, fontweight=700,
+                    fontsize=9.8, fontweight=700,
                     color=theme.readable_ink(color),
                     bbox=dict(
                         boxstyle="round,pad=0.38", facecolor=t["surface"],
@@ -235,7 +235,7 @@ class DocumentMap(Panel):
                 )
             ax.legend(
                 loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
-                fontsize=8.0, markerscale=1.6, handletextpad=0.4, labelspacing=0.8,
+                fontsize=9.8, markerscale=1.6, handletextpad=0.4, labelspacing=0.8,
             )
         elif categorical:
             for topic in topics:
@@ -250,7 +250,7 @@ class DocumentMap(Panel):
                     cx, cy = float(np.median(xy[mask, 0])), float(np.median(xy[mask, 1]))
                     ax.annotate(
                         str(topic), (cx, cy), ha="center", va="center",
-                        fontsize=7.6, fontweight=700, color=theme.readable_ink(color),
+                        fontsize=9.8, fontweight=700, color=theme.readable_ink(color),
                         bbox=dict(
                             boxstyle="circle,pad=0.3", facecolor=color,
                             edgecolor=t["surface"], linewidth=1.1,
@@ -259,8 +259,8 @@ class DocumentMap(Panel):
                     )
             ax.legend(
                 loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
-                fontsize=7.8, markerscale=1.7, handletextpad=0.4, labelspacing=0.65,
-                title=theme.tr("Dominant topic", "主导主题"), title_fontsize=8.2,
+                fontsize=9.8, markerscale=1.7, handletextpad=0.4, labelspacing=0.65,
+                title=theme.tr("Dominant topic", "主导主题"), title_fontsize=9.8,
             )
         else:
             hb = ax.hexbin(
@@ -272,7 +272,7 @@ class DocumentMap(Panel):
             ax.text(
                 0.985, 0.02,
                 theme.tr("{n} topics · pass highlight_topic= to isolate one", "{n}个主题 · 传入highlight_topic可单独高亮", n=len(topics)),
-                transform=ax.transAxes, fontsize=7.4, ha="right", va="bottom",
+                transform=ax.transAxes, fontsize=9.2, ha="right", va="bottom",
                 color=t["muted"], zorder=5,
                 bbox=dict(
                     boxstyle="round,pad=0.35", facecolor=t["surface"],
@@ -281,8 +281,8 @@ class DocumentMap(Panel):
             )
 
         ax.tick_params(labelbottom=False, labelleft=False, length=0)
-        ax.set_xlabel(theme.tr("Dimension 1", "维度1"), fontsize=8.4, color=t["muted"])
-        ax.set_ylabel(theme.tr("Dimension 2", "维度2"), fontsize=8.4, color=t["muted"])
+        ax.set_xlabel(theme.tr("Dimension 1", "维度1"), fontsize=9.8, color=t["muted"])
+        ax.set_ylabel(theme.tr("Dimension 2", "维度2"), fontsize=9.8, color=t["muted"])
         theme.left_title(ax, theme.tr(self.title, "文档地图"), self._subtitle())
 
     def to_html(self, path=None, **kwargs):

@@ -174,7 +174,7 @@ class DocumentInspector(Panel):
         theme.figure_title(
             fig, theme.tr(self.title, "文档细读"),
             theme.tr("Document {d} · {dom}", "文档{d} · {dom}", d=self.doc, dom=dominant_text),
-            fontsize=10.4,
+            fontsize=12.5,
         )
 
     def _draw_theta(self, ax):
@@ -190,7 +190,7 @@ class DocumentInspector(Panel):
         for i, topic in enumerate(top):
             ax.text(
                 vals[i] + xmax * 0.025, i, f"{vals[i]:.3f}", va="center",
-                ha="left", fontsize=7.4, color=t["muted"], zorder=4,
+                ha="left", fontsize=9.2, color=t["muted"], zorder=4,
             )
         def _row_label(topic):
             if theme.is_default_topic_label(topic, self._label(topic)):
@@ -200,17 +200,17 @@ class DocumentInspector(Panel):
         ax.set_yticks(y)
         ax.set_yticklabels(
             [_row_label(topic) for topic in top],
-            fontsize=8.2, color=t["ink_soft"],
+            fontsize=9.8, color=t["ink_soft"],
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.invert_yaxis()
-        ax.set_xlabel(theme.tr("Topic proportion · θ", "主题占比 · θ"), fontsize=8.4, color=t["muted"])
+        ax.set_xlabel(theme.tr("Topic proportion · θ", "主题占比 · θ"), fontsize=9.8, color=t["muted"])
         ax.margins(y=0.14)
         theme.left_title(
             ax, theme.tr("Topic mixture", "主题构成"),
             theme.tr("Leading topics in this document; bars are θ and values are shown beside them",
                      "本篇文档的主导主题；条形长度为θ，数值标于右侧"),
-            fontsize=9.8, pad=25,
+            fontsize=12.5, pad=25,
         )
 
     def _draw_text(self, ax):
@@ -224,12 +224,12 @@ class DocumentInspector(Panel):
         ax.set_ylim(0, 1)
         if not self._tokens:
             ax.text(0.0, 0.82, theme.tr("No tokens available for this document", "本篇文档没有可用词项"),
-                    transform=ax.transAxes, fontsize=9, color=t["muted"])
+                    transform=ax.transAxes, fontsize=10.6, color=t["muted"])
             theme.left_title(
                 ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
                 theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
                          "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
-                fontsize=9.8, pad=25,
+                fontsize=12.5, pad=25,
             )
             return
 
@@ -277,13 +277,13 @@ class DocumentInspector(Panel):
                 if not colored:
                     ax.text(
                         x_frac, y_frac, token, transform=ax.transAxes,
-                        fontsize=8.0, family=family, va="center", ha="left",
+                        fontsize=9.8, family=family, va="center", ha="left",
                         color=t["subtle"],
                     )
                     continue
                 ax.text(
                     x_frac, y_frac, token, transform=ax.transAxes,
-                    fontsize=8.0, family=family, va="center", ha="left",
+                    fontsize=9.8, family=family, va="center", ha="left",
                     color=t["ink"], zorder=3,
                     bbox=dict(
                         boxstyle="round,pad=0.18",
@@ -295,14 +295,14 @@ class DocumentInspector(Panel):
             _, y_trunc = inverse.transform((bbox.x0 + 2.0, top_px - len(lines) * line_h - 5.0))
             ax.text(
                 0.0, max(0.015, y_trunc), theme.tr("… truncated", "… 已截断"),
-                transform=ax.transAxes, fontsize=7.4,
+                transform=ax.transAxes, fontsize=9.2,
                 style="italic", color=t["subtle"], va="top",
             )
         theme.left_title(
             ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
             theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
                      "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
-            fontsize=9.8, pad=25,
+            fontsize=12.5, pad=25,
         )
 
     def _draw_neighbors(self, ax):
@@ -318,7 +318,7 @@ class DocumentInspector(Panel):
         dominant_color = theme.topic_color(self.dominant, n=self._n_topics)
         if not neighbors:
             ax.text(0.0, 0.55, theme.tr("No neighbor documents available", "没有近邻文档"),
-                    transform=ax.transAxes, fontsize=9, color=t["muted"])
+                    transform=ax.transAxes, fontsize=10.6, color=t["muted"])
         else:
             slots = len(neighbors)
             top = 0.94
@@ -345,17 +345,17 @@ class DocumentInspector(Panel):
                 snippet = _trim_snippet(snippet, 58.0)
                 ax.text(
                     0.018, y_top - height * 0.5, f"[{idx}]",
-                    transform=ax.transAxes, fontsize=8.2, fontweight=600,
+                    transform=ax.transAxes, fontsize=9.8, fontweight=600,
                     color=dominant_color, va="center", ha="left", zorder=2,
                 )
                 ax.text(
                     0.075, y_top - height * 0.5, f"θ {prop:.2f}",
-                    transform=ax.transAxes, fontsize=7.8, color=t["muted"],
+                    transform=ax.transAxes, fontsize=9.8, color=t["muted"],
                     va="center", ha="left", zorder=2,
                 )
                 ax.text(
                     0.155, y_top - height * 0.5, snippet,
-                    transform=ax.transAxes, fontsize=8.0, color=t["ink_soft"],
+                    transform=ax.transAxes, fontsize=9.8, color=t["ink_soft"],
                     va="center", ha="left", zorder=2,
                 )
         if theme.is_default_topic_label(self.dominant, self._label(self.dominant)):
@@ -368,5 +368,5 @@ class DocumentInspector(Panel):
                 "与主导主题{t}关联最强的文档 · {label}",
                 t=self.dominant, label=_short(self._label(self.dominant), 40))
         theme.left_title(
-            ax, theme.tr("Neighbors", "近邻文档"), neighbor_note, fontsize=9.8, pad=25,
+            ax, theme.tr("Neighbors", "近邻文档"), neighbor_note, fontsize=12.5, pad=25,
         )

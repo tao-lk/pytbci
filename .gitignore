@@ -13,3 +13,4 @@ __pycache__/
 .upstream_deps/
 
 examples/output/figures/
+examples/output/exports/

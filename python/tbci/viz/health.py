@@ -117,7 +117,7 @@ class TopicHealth(Panel):
                 suffix += theme.tr("  low mass", "  低质量")
             ax.text(
                 float(row["mass_frac"]) + xmax * 0.018, i, suffix,
-                va="center", ha="left", fontsize=7.4, color=t["muted"], zorder=4,
+                va="center", ha="left", fontsize=9.2, color=t["muted"], zorder=4,
             )
         ax.set_yticks(y)
         def _row_label(row):
@@ -128,7 +128,7 @@ class TopicHealth(Panel):
 
         ax.set_yticklabels(
             [_row_label(row) for _, row in df.iterrows()],
-            fontsize=8.3, color=t["ink_soft"],
+            fontsize=9.8, color=t["ink_soft"],
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_ylim(-0.6, k - 0.25)
@@ -154,7 +154,7 @@ class TopicHealth(Panel):
                 Patch(facecolor=t["duplicate"], label=theme.tr("duplicate", "近重复")),
             ],
             loc="lower right", frameon=True, facecolor=t["surface"],
-            edgecolor=t["border"], framealpha=0.94, fontsize=7.4,
+            edgecolor=t["border"], framealpha=0.94, fontsize=9.2,
             borderpad=0.6, handlelength=0.9,
         )
         legend.get_frame().set_linewidth(0.6)

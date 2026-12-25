@@ -95,7 +95,7 @@ class CrossValidationPlot(Panel):
             ax = fig.subplots(1, 1)
             t = theme.tokens()
             ax.text(0.5, 0.5, theme.tr("No per-fold metrics to plot", "没有可绘制的逐折指标"), ha="center",
-                    va="center", fontsize=9.5, color=t["muted"])
+                    va="center", fontsize=10.6, color=t["muted"])
             ax.set_axis_off()
             return
         axes = fig.subplots(1, len(metrics), squeeze=False)[0]
@@ -126,16 +126,16 @@ class CrossValidationPlot(Panel):
             ax.axhline(mean, color=t["accent"], lw=1.8, zorder=2)
             ax.text(
                 0.43, mean, theme.tr("mean {v:.4g}", "均值 {v:.4g}", v=mean), transform=ax.get_yaxis_transform(),
-                ha="right", va="bottom", fontsize=7.2, color=t["accent"],
+                ha="right", va="bottom", fontsize=9.2, color=t["accent"],
                 zorder=5,
             )
             ax.set_xlim(-0.5, 0.5)
             ax.set_xticks([])
             ax.set_title(
-                f"{label} · {hint}", loc="left", fontsize=8.8,
+                f"{label} · {hint}", loc="left", fontsize=10.6,
                 color=t["ink_soft"], pad=8,
             )
-            ax.set_ylabel(label, fontsize=8.6, color=t["muted"])
+            ax.set_ylabel(label, fontsize=10.6, color=t["muted"])
             ax.margins(y=0.2)
 
     def _draw_covariate(self, fig):
@@ -148,7 +148,7 @@ class CrossValidationPlot(Panel):
             ax.text(
                 0.5, 0.5,
                 theme.tr("Covariate-effect stability is undefined\nlearned effects are near zero", "协变量效应稳定性无定义\n学习到的效应接近零"),
-                ha="center", va="center", fontsize=9.5, color=t["accent"],
+                ha="center", va="center", fontsize=10.6, color=t["accent"],
             )
             ax.set_axis_off()
             return
@@ -169,20 +169,20 @@ class CrossValidationPlot(Panel):
         ax.barh(y, sign_values, height=0.58, color=t["primary"], alpha=0.9, zorder=2)
         ax.axvline(0.5, color=t["zero"], ls=(0, (3, 3)), lw=1.0, zorder=1)
         ax.text(0.5, -0.72, theme.tr("chance 0.5", "随机水平0.5"), ha="center", va="bottom",
-                fontsize=7.1, color=t["muted"])
+                fontsize=9.2, color=t["muted"])
         for yi, value in zip(y, sign):
             label = "n/a" if not np.isfinite(value) else f"{value:.2f}"
             ax.text(
                 (sign_values[yi] if np.isfinite(value) else 0.0) + 0.025,
-                yi, label, va="center", ha="left", fontsize=7.4, color=t["muted"],
+                yi, label, va="center", ha="left", fontsize=9.2, color=t["muted"],
             )
         ax.set_xlim(0, 1.16)
         ax.set_yticks(y)
-        ax.set_yticklabels(names, fontsize=8.2, color=t["ink_soft"])
+        ax.set_yticklabels(names, fontsize=9.8, color=t["ink_soft"])
         ax.invert_yaxis()
         ax.tick_params(axis="y", length=0, pad=8)
-        ax.set_xlabel(theme.tr("Sign agreement", "符号一致率"), fontsize=8.3, color=t["muted"])
-        ax.set_title(theme.tr("Covariate-effect sign agreement", "协变量效应符号一致率"), loc="left", fontsize=8.8,
+        ax.set_xlabel(theme.tr("Sign agreement", "符号一致率"), fontsize=9.8, color=t["muted"])
+        ax.set_title(theme.tr("Covariate-effect sign agreement", "协变量效应符号一致率"), loc="left", fontsize=10.6,
                      color=t["ink_soft"], pad=8)
 
         ax = axes[1]
@@ -196,29 +196,29 @@ class CrossValidationPlot(Panel):
         for yi, value in zip(y, corr):
             if not np.isfinite(value):
                 ax.text(0.025, yi, theme.tr("n/a · no variance", "不适用 · 方差为零"), va="center", ha="left",
-                        fontsize=7.2, color=t["muted"])
+                        fontsize=9.2, color=t["muted"])
             else:
                 offset = 0.04 if value >= 0 else -0.04
                 ax.text(
                     value + offset, yi, f"{value:.2f}", va="center",
                     ha="left" if value >= 0 else "right",
-                    fontsize=7.4, color=t["muted"],
+                    fontsize=9.2, color=t["muted"],
                 )
         ax.set_xlim(-1.12, 1.12)
         ax.set_yticks(y)
         ax.set_yticklabels([])
         ax.invert_yaxis()
         ax.tick_params(axis="y", length=0)
-        ax.set_xlabel(theme.tr("Magnitude correlation · Pearson r", "幅度相关 · Pearson r"), fontsize=8.3, color=t["muted"])
+        ax.set_xlabel(theme.tr("Magnitude correlation · Pearson r", "幅度相关 · Pearson r"), fontsize=9.8, color=t["muted"])
         ax.set_title(theme.tr("Covariate-effect magnitude correlation", "协变量效应幅度相关"), loc="left",
-                     fontsize=8.8, color=t["ink_soft"], pad=8)
+                     fontsize=10.6, color=t["ink_soft"], pad=8)
         sub = (
             theme.tr("Covariate-effect stability, not predictive coverage · ", "协变量效应稳定性，非预测覆盖 · ") +
             f"{stability['n_pairs']} fold pairs · feature macro sign "
             f"{stability['sign_agreement']:.2f} and magnitude "
             f"{stability['magnitude_correlation']:.2f}"
         )
-        fig.supxlabel(sub, fontsize=7.7, color=t["muted"])
+        fig.supxlabel(sub, fontsize=9.8, color=t["muted"])
 
     def _draw_supervised(self, fig):
         import numpy as np
@@ -256,27 +256,27 @@ class CrossValidationPlot(Panel):
                 ax.text(
                     0.035, 0.955,
                     theme.tr("slope {s:.2f} · intercept {b:.2f}", "斜率{s:.2f} · 截距{b:.2f}", s=slope, b=intercept),
-                    transform=ax.transAxes, ha="left", va="top", fontsize=7.6,
+                    transform=ax.transAxes, ha="left", va="top", fontsize=9.8,
                     color=t["ink_soft"], zorder=5,
                     bbox=dict(
                         boxstyle="round,pad=0.32", facecolor=t["surface"],
                         edgecolor=t["border"], linewidth=0.7, alpha=0.95,
                     ),
                 )
-            ax.set_xlabel(theme.tr("Predicted · out-of-fold", "预测值 · 折外"), fontsize=8.4, color=t["muted"])
-            ax.set_ylabel(theme.tr("Observed", "观测值"), fontsize=8.4, color=t["muted"])
-            ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="left", fontsize=8.8,
+            ax.set_xlabel(theme.tr("Predicted · out-of-fold", "预测值 · 折外"), fontsize=9.8, color=t["muted"])
+            ax.set_ylabel(theme.tr("Observed", "观测值"), fontsize=9.8, color=t["muted"])
+            ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="left", fontsize=10.6,
                          color=t["ink_soft"], pad=8)
             ax.legend(
                 loc="lower right", frameon=True, facecolor=t["surface"],
-                edgecolor=t["border"], framealpha=0.94, fontsize=7.1,
+                edgecolor=t["border"], framealpha=0.94, fontsize=9.2,
                 borderpad=0.55, handlelength=1.0,
             )
             ax.set_aspect("equal", adjustable="box")
         else:
             ax.text(
                 0.5, 0.5, theme.tr("No calibration table\nconstant or too few predictions", "无校准表\n预测恒定或数量过少"),
-                ha="center", va="center", fontsize=8.4, color=t["muted"],
+                ha="center", va="center", fontsize=9.8, color=t["muted"],
             )
             ax.set_axis_off()
         self._draw_fold_spread(axes[1])
@@ -300,7 +300,7 @@ class CrossValidationPlot(Panel):
                 available.append((label, color, np.asarray(values, dtype=float)))
         if not available:
             ax.text(0.5, 0.5, theme.tr("No per-fold error metrics", "没有逐折误差指标"), ha="center",
-                    va="center", fontsize=8.4, color=t["muted"])
+                    va="center", fontsize=9.8, color=t["muted"])
             ax.set_axis_off()
             return
         for index, (label, color, values) in enumerate(available):
@@ -317,13 +317,13 @@ class CrossValidationPlot(Panel):
                       lw=1.8, zorder=2)
             ax.annotate(
                 f"{mean:.3g}", (index, mean), textcoords="offset points",
-                xytext=(0, 8), fontsize=7.2, ha="center", va="bottom",
+                xytext=(0, 8), fontsize=9.2, ha="center", va="bottom",
                 color=t["accent"],
             )
         ax.set_xticks(range(len(available)))
-        ax.set_xticklabels([label for label, _, _ in available], fontsize=8.6, color=t["ink_soft"])
+        ax.set_xticklabels([label for label, _, _ in available], fontsize=10.6, color=t["ink_soft"])
         ax.set_xlim(-0.55, len(available) - 0.45)
-        ax.set_ylabel(theme.tr("Per-fold value", "逐折取值"), fontsize=8.4, color=t["muted"])
-        ax.set_title(theme.tr("Per-fold error spread", "逐折误差分布"), loc="left", fontsize=8.8,
+        ax.set_ylabel(theme.tr("Per-fold value", "逐折取值"), fontsize=9.8, color=t["muted"])
+        ax.set_title(theme.tr("Per-fold error spread", "逐折误差分布"), loc="left", fontsize=10.6,
                      color=t["ink_soft"], pad=8)
         ax.margins(y=0.2)

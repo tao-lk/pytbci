@@ -408,27 +408,28 @@ def apply_matplotlib(plt):
         "savefig.edgecolor": t["surface"],
         "axes.facecolor": t["surface"],
         "axes.edgecolor": t["border"],
-        "axes.linewidth": 0.7,
+        "axes.linewidth": 0.8,
         "axes.labelcolor": t["ink_soft"],
-        "axes.labelsize": 8.8,
-        "axes.labelpad": 4,
-        "axes.titlesize": 9.8,
+        "axes.labelsize": 11.0,
+        "axes.labelpad": 6,
+        "axes.titlesize": 13.5,
+        "axes.titleweight": 600,
         "axes.titlecolor": t["ink"],
         "xtick.color": t["muted"],
         "ytick.color": t["muted"],
-        "xtick.labelsize": 8.0,
-        "ytick.labelsize": 8.0,
+        "xtick.labelsize": 10.0,
+        "ytick.labelsize": 10.0,
         "xtick.major.size": 0,
         "ytick.major.size": 0,
-        "xtick.major.pad": 4,
-        "ytick.major.pad": 4,
+        "xtick.major.pad": 5,
+        "ytick.major.pad": 5,
         "text.color": t["ink"],
         "legend.frameon": False,
-        "legend.fontsize": 7.6,
-        "legend.title_fontsize": 7.6,
+        "legend.fontsize": 10.0,
+        "legend.title_fontsize": 10.0,
         "legend.handlelength": 1.1,
         "lines.solid_capstyle": "butt",
-        "lines.linewidth": 1.35,
+        "lines.linewidth": 1.45,
         "patch.linewidth": 0.0,
         "figure.dpi": 200,
     })
@@ -446,7 +447,7 @@ def style_axes(ax, *, grid="y", spines=("top", "right"), facecolor=None):
         if name in ax.spines:
             ax.spines[name].set_color(t["border"])
             ax.spines[name].set_linewidth(0.7)
-    ax.tick_params(colors=t["muted"], labelsize=8.0, length=0, pad=4)
+    ax.tick_params(colors=t["muted"], labelsize=10.0, length=0, pad=5)
     if grid:
         ax.grid(True, axis=grid, color=t["grid"], lw=0.65, alpha=1.0, zorder=0)
     else:
@@ -455,33 +456,37 @@ def style_axes(ax, *, grid="y", spines=("top", "right"), facecolor=None):
     return ax
 
 
-def left_title(ax, title, subtitle=None, *, pad=None, fontsize=9.8):
-    """Left-aligned title with an optional smaller subtitle beneath it."""
+def left_title(ax, title, subtitle=None, *, pad=None, fontsize=14.5):
+    """Centered bold title with an optional subtitle beneath it.
+
+    The function keeps its historical name so existing panels remain compatible.
+    """
     t = tokens()
+    fontsize = max(float(fontsize), 14.5)
     ax.set_title(
-        title, loc="left", fontsize=fontsize, fontweight=600,
-        color=t["ink"], pad=(pad if pad is not None else (21 if subtitle else 8)),
+        title, loc="center", fontsize=fontsize, fontweight=700,
+        color=t["ink"], pad=(pad if pad is not None else (27 if subtitle else 10)),
     )
     if subtitle:
         ax.text(
-            0.0, 1.015, subtitle, transform=ax.transAxes, ha="left", va="bottom",
-            fontsize=7.7, color=t["muted"], clip_on=False,
+            0.5, 1.02, subtitle, transform=ax.transAxes, ha="center", va="bottom",
+            fontsize=10.4, color=t["muted"], clip_on=False,
         )
 
 
-def figure_title(fig, title, subtitle=None, *, fontsize=10.8):
-    """One-line header for multi-axes figures, left aligned.
-
-    Constrained layout does not reserve space for a figure-level suptitle, so
-    shrink its layout rectangle by roughly half an inch at the top. Without this
-    the suptitle sits on top of the first row of axes titles.
-    """
+def figure_title(fig, title, subtitle=None, *, fontsize=16.0):
+    """Centered figure header with an optional subtitle beneath it."""
     t = tokens()
-    text = f"{title}  ·  {subtitle}" if subtitle else title
+    fontsize = max(float(fontsize), 16.0)
     fig.suptitle(
-        text, x=0.012, y=0.995, ha="left", va="top",
-        fontsize=fontsize, fontweight=600, color=t["ink"],
+        title, x=0.5, y=0.995, ha="center", va="top",
+        fontsize=fontsize, fontweight=700, color=t["ink"],
     )
+    if subtitle:
+        fig.text(
+            0.5, 0.948, subtitle, ha="center", va="top",
+            fontsize=11.0, color=t["muted"],
+        )
     try:
         engine = fig.get_layout_engine()
         if engine is None or not hasattr(engine, "get"):
@@ -492,7 +497,7 @@ def figure_title(fig, title, subtitle=None, *, fontsize=10.8):
         height = float(fig.get_size_inches()[1])
         if height <= 0:
             return
-        reserve = max(0.46 / height, 0.025)
+        reserve = max((0.78 if subtitle else 0.52) / height, 0.03)
         rect = params.get("rect") or (0.0, 0.0, 1.0, 1.0)
         bottom = rect[1]
         top = rect[1] + rect[3] - reserve
@@ -503,39 +508,39 @@ def figure_title(fig, title, subtitle=None, *, fontsize=10.8):
         pass
 
 
-def note_text(fig, text, *, y=-0.01, fontsize=7.8):
+def note_text(fig, text, *, y=-0.01, fontsize=9.2):
     """Quiet footnote at the bottom of a figure."""
     t = tokens()
     fig.text(0.012, y, text, ha="left", va="top", fontsize=fontsize,
              color=t["muted"])
 
 
-def style_colorbar(cbar, label=None, *, label_size=8.2):
+def style_colorbar(cbar, label=None, *, label_size=10.0):
     t = tokens()
     if label:
         cbar.set_label(label, fontsize=label_size, color=t["muted"], labelpad=8)
     cbar.outline.set_visible(False)
-    cbar.ax.tick_params(labelsize=7.6, colors=t["muted"], length=0, pad=4)
+    cbar.ax.tick_params(labelsize=9.2, colors=t["muted"], length=0, pad=4)
     return cbar
 
 
 def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
                   margin=None, subtitle=None):
-    """Apply the compact academic style to a Plotly figure in place."""
+    """Apply the academic plate style to a Plotly figure in place."""
     t = tokens()
     title_text = title
     if title and subtitle:
         title_text = (
-            f"<span style='font-size:15px;font-weight:600;color:{t['ink']}'>{title}</span>"
-            f"<br><span style='font-size:10.5px;font-weight:400;color:{t['muted']}'>{subtitle}</span>"
+            f"<span style='font-size:19px;font-weight:700;color:{t['ink']}'>{title}</span>"
+            f"<br><span style='font-size:12px;font-weight:400;color:{t['muted']}'>{subtitle}</span>"
         )
     axis = dict(
         showgrid=True, gridcolor=t["grid"], gridwidth=0.8,
         zeroline=False,
         showline=True, linecolor=t["border"], linewidth=0.8,
-        mirror=False, ticks="outside", ticklen=3, tickcolor=t["border"],
-        tickfont=dict(size=10, color=t["muted"]),
-        title_font=dict(size=10.5, color=t["ink_soft"]),
+        mirror=False, ticks="outside", ticklen=4, tickcolor=t["border"],
+        tickfont=dict(size=11.5, color=t["muted"]),
+        title_font=dict(size=12.5, color=t["ink_soft"]),
         automargin=True,
     )
     layout = dict(
@@ -544,26 +549,26 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
         plot_bgcolor=t["surface"],
         font=dict(
             family="'Helvetica Neue', Helvetica, Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif",
-            size=11, color=t["ink"],
+            size=12.5, color=t["ink"],
         ),
         colorway=t["sequence"],
         title=dict(
-            text=title_text, x=0.01, xanchor="left", y=0.98, yanchor="top",
-            font=dict(size=15, color=t["ink"]),
+            text=title_text, x=0.5, xanchor="center", y=0.98, yanchor="top",
+            font=dict(size=19, color=t["ink"]),
         ),
         legend=dict(
             bgcolor="rgba(255,255,255,0.9)", bordercolor=t["border"], borderwidth=0,
-            font=dict(size=10, color=t["ink_soft"]),
+            font=dict(size=11, color=t["ink_soft"]),
             orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1.0,
         ),
         xaxis=axis,
         yaxis=axis,
         hoverlabel=dict(
             bgcolor="#ffffff", bordercolor=t["border"],
-            font=dict(color=t["ink"], size=10),
+            font=dict(color=t["ink"], size=11.5),
         ),
         showlegend=showlegend,
-        margin=margin or dict(l=58, r=20, t=72 if (title and subtitle) else 52, b=48),
+        margin=margin or dict(l=64, r=22, t=84 if (title and subtitle) else 62, b=54),
     )
     if height is not None:
         layout["height"] = height

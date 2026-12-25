@@ -395,7 +395,7 @@ python examples/run_template_demo.py --lang zh --topic-rows 96 --json-out exampl
 python examples/run_template_demo.py --lang en --topic-rows 96 --json-out examples/output/en_demo_report.json
 ```
 
-当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 26/26，外置 NMF 主题模型接入通过。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果与各图件路径。主题模型、因果层、因果估计与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值检查，或加 `--viz-dir` 指定图件输出目录。`--lang zh` 与 `--lang en` 同时驱动图件文字语言，产物前缀分别为 `zh_` 与 `en_`，同一轮只输出一种语言。
+当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 46/46、导出检查 14/14，外置 NMF 主题模型接入通过。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果、图件路径与导出产物清单。主题模型、因果层、因果估计、导出与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值与导出检查，或加 `--viz-dir` 指定图件输出目录，加 `--export-dir` 指定导出根目录。`--lang zh` 与 `--lang en` 同时驱动图件文字语言，产物前缀分别为 `zh_` 与 `en_`，同一轮只输出一种语言。
 
 ### 等价性验证与边界
 
@@ -413,6 +413,22 @@ python examples/run_template_demo.py --lang en --topic-rows 96 --json-out exampl
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
 - `THIRD_PARTY_NOTICES.md` 保留在仓库供许可证审查，通过 `pyproject.toml` 的 `exclude` 明确排除出 wheel，不随发行包分发。
 
+## 结果导出
+
+`tbci.export` 不随 `import tbci` 自动加载，需显式导入，核心导出只用标准库 csv、json、numpy，不依赖 pandas 或 matplotlib：
+
+```python
+import tbci
+import tbci.export as export
+
+model = tbci.LDA(num_topics=2, seed=13).fit(docs)
+files = export.export_model(model, "output/lda", topn=20, doc_meta={"doc_id": ids})
+```
+
+- `export_model` 写出 `topic_word.csv` 长表、`doc_topic.csv` 文档主题概率表、`top_words.csv`、`topic_summary.csv`、全精度 `arrays.npz` 与 `manifest.json`。
+- 可选模型专属表按真实拟合状态优雅输出：GDMR 连续元数据响应、CTM 主题相关、STM 与 STS 流行率系数与情感结果、KeyATM 关键词率与时间片段表、SAGE 内容系数、DTM 时间切片词分布与漂移表、DETM 时变词分布、TopicsOverTime 时间参数、SupervisedLDA 系数与常数、Scholar 协变量与内容效应；未拟合时间信息的 KeyATM 不访问时间属性，不因原理上不支持的输出中断整包导出。
+- `export_topic_word`、`export_doc_topic`、`export_top_words`、`export_topic_summary`、`export_panel` 可单独调用；`export_panel` 把任意面板的 `to_frame` 数据表写成 CSV 或 JSON。
+
 ## 可视化
 
 `tbci.viz` 不随 `import tbci` 自动加载，需显式导入：
@@ -427,7 +443,7 @@ frame = viz.topic_health(m).to_frame()
 print(frame[["topic", "flag"]])
 ```
 
-可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。
+可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题词云、词概率直方图、主题气泡图、主题文档数量直方图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、动态模型词演化、TopicsOverTime时间密度、模型专属效应热图、主题系数条形图、情绪措辞差异、GDMR连续响应、KeyATM动态流行率、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。四个通用分布图只读取 `topic_word` 与 `doc_topic`，适用于内置13个模型与外置主题模型。
 
 ### 四套配色与统一样式
 
@@ -451,7 +467,7 @@ viz.term_barchart(model, topic=0).to_png("topic0.png")
 
 默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。
 
-视觉规范采用学术图版风格：白底、细轴线、浅网格、紧凑字号与高信息密度，标题与副标题左对齐，色条标签外置，图例与数值标签避让数据点与参考线。默认输出分辨率提升到200dpi，`to_png` 默认220dpi。
+视觉规范采用学术图版风格：白底、细轴线、浅网格、紧凑字号与高信息密度，标题与副标题居中加粗，面板标题最低14.5号，图级标题最低16号，色条标签外置，图例与数值标签避让数据点与参考线。默认输出分辨率提升到200dpi，`to_png` 默认220dpi。
 
 ### 单语输出与语言切换
 

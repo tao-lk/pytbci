@@ -73,7 +73,7 @@ class CoherenceFrontier(Panel):
         for _, row in df.iterrows():
             ax.annotate(
                 str(int(row["topic"])), (row["coherence"], row["exclusivity"]),
-                fontsize=7.2, ha="center", va="center",
+                fontsize=9.2, ha="center", va="center",
                 color=theme.readable_ink(
                     theme.topic_color(int(row["topic"]), n=len(df))
                 ),
@@ -89,7 +89,7 @@ class CoherenceFrontier(Panel):
             ax.text(
                 0.985, 0.975, theme.tr("higher coherence · higher exclusivity", "一致性更高 · 排他性更高"),
                 transform=ax.transAxes, ha="right", va="top",
-                fontsize=7.4, color=t["muted"], alpha=0.9,
+                fontsize=9.2, color=t["muted"], alpha=0.9,
             )
 
         ax.set_xmargin(0.12)
@@ -119,7 +119,7 @@ class CoherenceFrontier(Panel):
             for f in (0.25, 0.5, 1.0)
         ]
         legend = ax.legend(
-            handles=handles, title=theme.tr("Prevalence", "流行率"), fontsize=7.2, title_fontsize=7.6,
+            handles=handles, title=theme.tr("Prevalence", "流行率"), fontsize=9.2, title_fontsize=9.8,
             loc=legend_loc, labelspacing=1.35, borderpad=0.9, frameon=True,
             facecolor=t["surface"], edgecolor=t["border"], framealpha=0.94,
             handletextpad=0.9,
@@ -261,7 +261,7 @@ class SearchK(Panel):
                         ax.annotate(
                             f"{y:.3g}", (x, y), textcoords="offset points",
                             xytext=offset, ha=halign, va=valign,
-                            fontsize=7.0, color=t["muted"], bbox=label_box,
+                            fontsize=9.2, color=t["muted"], bbox=label_box,
                             zorder=4,
                         )
                 else:
@@ -274,19 +274,19 @@ class SearchK(Panel):
                         f"{values[best_idx]:.3g}",
                         (ks[best_idx], values[best_idx]),
                         textcoords="offset points", xytext=offset,
-                        ha=halign, va=valign, fontsize=7.2,
+                        ha=halign, va=valign, fontsize=9.2,
                         color=t["ink_soft"], bbox=label_box, zorder=4,
                     )
-            ax.set_ylabel(label, fontsize=9.0, color=t["ink_soft"])
+            ax.set_ylabel(label, fontsize=10.6, color=t["ink_soft"])
             ax.set_title(
-                f"{label} · {hint}", loc="left", fontsize=8.8,
+                f"{label} · {hint}", loc="left", fontsize=10.6,
                 color=t["muted"], pad=8,
             )
 
         axes[-1].set_xlabel(theme.tr("Number of topics · K", "主题数 · K"))
         tick_k = [int(value) for value in df["k"]]
         axes[-1].set_xticks(tick_k)
-        axes[-1].set_xticklabels([str(value) for value in tick_k], fontsize=8.2)
+        axes[-1].set_xticklabels([str(value) for value in tick_k], fontsize=9.8)
         metric = self._rows[0].get("coherence_metric", "u_mass")
         theme.figure_title(
             fig, theme.tr("Choosing K", "主题数选择"),

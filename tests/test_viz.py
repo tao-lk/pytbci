@@ -352,3 +352,174 @@ def test_causal_panels_render_and_localize():
         plt.close(fig)
     finally:
         viz.set_language(original_lang)
+
+
+def test_common_distribution_panels_cover_all_models(lda, docs):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    cloud = viz.word_cloud(lda, topic=0, n=20)
+    cloud_frame = cloud.to_frame()
+    assert list(cloud_frame.columns) == ["term", "prob", "x", "y", "fontsize"]
+    assert not cloud_frame.empty
+
+    hist = viz.word_probability_histogram(lda, topic=0, n=20)
+    hist_frame = hist.to_frame()
+    assert list(hist_frame.columns) == ["term", "prob", "rank", "cum_share"]
+    assert hist_frame["rank"].is_monotonic_increasing
+
+    bubble = viz.topic_bubble(lda)
+    bubble_frame = bubble.to_frame()
+    assert list(bubble_frame.columns) == [
+        "topic", "topic_name", "prevalence", "exclusivity", "dominant_docs",
+    ]
+    assert len(bubble_frame) == 2
+
+    counts = viz.topic_document_histogram(lda)
+    count_frame = counts.to_frame()
+    assert list(count_frame.columns) == ["topic", "topic_name", "documents", "share"]
+    assert int(count_frame["documents"].sum()) == len(docs)
+    assert float(count_frame["share"].sum()) == pytest.approx(1.0)
+
+    for panel in (cloud, hist, bubble, counts):
+        fig = panel.to_png(None)
+        assert fig is not None
+        plt.close(fig)
+
+
+def test_stm_model_views_and_unsupported_content_variation(lda, stm, docs):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    heat = viz.effect_heatmap(stm)
+    assert list(heat.to_frame().columns) == ["row", "column", "value"]
+    assert not heat.to_frame().empty
+    fig = heat.to_png(None)
+    plt.close(fig)
+
+    n = len(docs)
+    X = np.column_stack([np.ones(n), np.array([float(i % 2) for i in range(n)])])
+    groups = np.array(["g0" if i % 2 == 0 else "g1" for i in range(n)])
+    content_model = tbci.STM(num_topics=2, seed=1)
+    content_model.fit(docs, prevalence=X, content=groups, iters=8)
+    variation = viz.content_variation(content_model, topic=0, n=4)
+    frame = variation.to_frame()
+    assert list(frame.columns) == ["term", "group", "prob"]
+    assert not frame.empty
+    fig = variation.to_png(None)
+    plt.close(fig)
+
+    with pytest.raises(RuntimeError):
+        viz.content_variation(lda, topic=0)
+
+
+def test_dynamic_and_metadata_panels_with_public_attributes():
+    plt = pytest.importorskip("matplotlib.pyplot")
+
+    class DTM:
+        num_topics = 2
+        num_times = 4
+        topic_names = ["t0", "t1"]
+        vocabulary = ["a", "b", "c", "d", "e"]
+        doc_topic = _theta(8, 2)
+        beta_over_time = np.linspace(0.05, 0.45, 4 * 2 * 5).reshape(4, 2, 5)
+
+    evolution = viz.dynamic_term_evolution(DTM(), topic=0, n=3).to_frame()
+    assert list(evolution.columns) == ["term", "time", "prob"]
+    assert set(evolution["time"]) == {0, 1, 2, 3}
+
+    class TopicsOverTime:
+        num_topics = 3
+        topic_names = ["t0", "t1", "t2"]
+        topic_time = np.array([[2.0, 4.0], [1.5, 2.5], [3.0, 3.0]])
+        time_range = (0.0, 1.0)
+
+    density = viz.topic_time_density(TopicsOverTime(), topics=[2], points=30)
+    density_frame = density.to_frame()
+    assert list(density_frame.columns) == ["topic", "time_norm", "time", "density"]
+    assert set(density_frame["topic"]) == {2}
+    fig = density.to_png(None)
+    plt.close(fig)
+
+    class GDMR:
+        num_topics = 2
+        topic_names = ["t0", "t1"]
+        metadata_range = [(0.0, 1.0), (0.0, 2.0)]
+        metadata_names = ["m0", "m1"]
+
+        def tdf_linspace(self, lo, hi, n):
+            grid = np.linspace(lo, hi, n)
+            return np.column_stack([grid, 1.0 - grid])
+
+        def tdf(self, pts):
+            return np.column_stack([pts[:, 1] / 2.0, 1.0 - pts[:, 1] / 2.0])
+
+    response = viz.gdmr_response(GDMR(), covariate=1, points=25)
+    response_frame = response.to_frame()
+    assert list(response_frame.columns) == ["m1", "topic", "prevalence"]
+    assert len(response_frame) == 25 * 2
+
+    class DynamicKeyATM:
+        time_prevalence = np.array([[0.6, 0.4], [0.5, 0.5], [0.3, 0.7]])
+        time_labels = ["s0", "s1", "s2"]
+
+    dynamic = viz.dynamic_prevalence(DynamicKeyATM()).to_frame()
+    assert list(dynamic.columns) == ["time", "topic", "prevalence"]
+    assert len(dynamic) == 6
+
+
+def test_effect_dispatch_across_remaining_models():
+    class DMR:
+        num_topics = 2
+        topic_names = ["t0", "t1"]
+        feature_effects = np.array([[0.4, -0.2, 0.1], [-0.3, 0.5, 0.2]])
+        feature_names = ["intercept", "x1", "x2"]
+
+    class KeyATM(DMR):
+        pass
+
+    class Scholar:
+        num_topics = 2
+        topic_names = ["t0", "t1"]
+        covariate_effects = np.array([[0.2, -0.1], [0.5, 0.3]])
+        covariate_names = ["c1", "c2"]
+
+    class SupervisedLDA:
+        num_topics = 2
+        topic_names = ["t0", "t1"]
+        coefficients = np.array([0.3, -0.4])
+        coefficient_se = np.array([0.05, 0.08])
+
+    class STS:
+        num_topics = 2
+        topic_names = ["t0", "t1"]
+        feature_names = ["intercept", "x1"]
+        prevalence_effects = np.array([[0.2, -0.1], [0.4, 0.3]])
+        sentiment_effects = np.array([[0.1, 0.2], [-0.2, 0.4]])
+        sentiment = _theta(10, 2)
+        vocabulary = ["a", "b", "c", "d", "e"]
+
+        def topic_word_at(self, level):
+            base = np.array([[0.4, 0.3, 0.15, 0.1, 0.05], [0.2, 0.2, 0.2, 0.2, 0.2]])
+            scale = float(level)
+            out = base.copy()
+            out[:, 0] += 0.1 * scale
+            return out
+
+    assert not viz.effect_heatmap(DMR()).to_frame().empty
+    assert not viz.effect_heatmap(KeyATM()).to_frame().empty
+    assert not viz.effect_heatmap(Scholar()).to_frame().empty
+    bar = viz.effect_heatmap(SupervisedLDA())
+    assert isinstance(bar, viz.CoefficientBar)
+    assert not bar.to_frame().empty
+    assert not viz.effect_heatmap(STS(), kind="prevalence").to_frame().empty
+    assert not viz.effect_heatmap(STS(), kind="sentiment").to_frame().empty
+    wording = viz.sentiment_wording(STS(), topic=0, n=4)
+    assert list(wording.to_frame().columns) == ["sentiment_level", "term", "prob"]
+    assert not wording.to_frame().empty
+
+
+def test_panel_titles_are_centered_and_large(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    fig = viz.term_barchart(lda, topic=0, n=5).to_png(None)
+    ax = fig.axes[0]
+    assert ax.title.get_fontsize() >= 14.5
+    assert abs(float(ax.title.get_position()[0]) - 0.5) < 1e-6
+    assert ax.title.get_fontweight() >= 600
+    plt.close(fig)

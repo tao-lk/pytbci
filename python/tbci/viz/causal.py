@@ -139,7 +139,7 @@ class CoefPlot(Panel):
                 ax.text(
                     max(row["ci_high"], row["coef"]) + span * 0.035, i,
                     f"{row['coef']:+.3f}", va="center", ha="left",
-                    fontsize=7.4, color=t["muted"], zorder=4,
+                    fontsize=9.2, color=t["muted"], zorder=4,
                 )
             else:
                 ax.plot(row["coef"], i, "x", color=color, ms=6.4, mew=1.6, zorder=3)
@@ -147,7 +147,7 @@ class CoefPlot(Panel):
         ax.set_ylim(-0.65, len(rows) - 0.35)
         ax.set_yticks(y)
         ax.set_yticklabels(
-            [row["display"] for row in rows], fontsize=8.2, color=t["ink_soft"]
+            [row["display"] for row in rows], fontsize=9.8, color=t["ink_soft"]
         )
         ax.tick_params(axis="y", length=0, pad=6)
         ax.set_xlabel(theme.tr("Coefficient with {p:.0f}% interval",
@@ -530,7 +530,7 @@ class BalancePlot(Panel):
         ax.set_ylim(-0.65, len(rows) - 0.35)
         ax.set_yticks(y)
         ax.set_yticklabels([row["covariate"] for row in rows],
-                           fontsize=8.2, color=t["ink_soft"])
+                           fontsize=9.8, color=t["ink_soft"])
         ax.tick_params(axis="y", length=0, pad=6)
         ax.set_xlabel(theme.tr("Standardized mean difference",
                                "标准化均值差"))
@@ -616,7 +616,7 @@ class CATEPlot(Panel):
         left.set_xlabel(theme.tr("Estimated CATE", "估计CATE"))
         left.set_ylabel(theme.tr("Frequency", "频数"))
         left.set_title(theme.tr("Distribution", "CATE分布"), loc="left",
-                       fontsize=9.2, color=t["ink_soft"], pad=8)
+                       fontsize=10.6, color=t["ink_soft"], pad=8)
 
         theme.style_axes(right, grid="y", spines=("top", "right"))
         if self._covariate is not None:
@@ -642,7 +642,7 @@ class CATEPlot(Panel):
                            elinewidth=1.0, capsize=2.0, zorder=3)
             right.set_xlabel(self._covariate_name)
             right.set_title(theme.tr("CATE by covariate", "CATE随协变量变化"),
-                            loc="left", fontsize=9.2, color=t["ink_soft"], pad=8)
+                            loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
         else:
             sorted_cate = np.sort(cate)
             share = np.arange(1, sorted_cate.size + 1) / sorted_cate.size
@@ -652,7 +652,7 @@ class CATEPlot(Panel):
             right.set_xlabel(theme.tr("Estimated CATE", "估计CATE"))
             right.set_ylabel(theme.tr("Cumulative share", "累计占比"))
             right.set_title(theme.tr("Sorted CATE", "CATE排序曲线"), loc="left",
-                            fontsize=9.2, color=t["ink_soft"], pad=8)
+                            fontsize=10.6, color=t["ink_soft"], pad=8)
         right.axhline(0.0, color=t["zero"], lw=1.0, zorder=1)
         right.axhline(mean_cate, color=t["accent"], lw=1.2, ls=(0, (3, 2)), zorder=2)
         positive = float(np.mean(cate > 0.0)) if cate.size else 0.0
@@ -663,7 +663,7 @@ class CATEPlot(Panel):
         )
         theme.figure_title(
             fig, theme.tr(self.title, "条件平均处理效应"),
-            subtitle, fontsize=10.4,
+            subtitle, fontsize=12.5,
         )
 
 
@@ -720,13 +720,13 @@ class SyntheticControlPlot(Panel):
         top.legend(loc="upper left", frameon=False, ncol=2)
         top.set_title(theme.tr("Observed and counterfactual trajectory",
                                "观测轨迹与反事实轨迹"),
-                      loc="left", fontsize=9.2, color=t["ink_soft"], pad=8)
+                      loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
         bottom.axhline(0.0, color=t["zero"], lw=1.0, zorder=1)
         bottom.plot(x, self._gap, color=t["accent"], lw=1.8, zorder=3)
         bottom.fill_between(x, 0.0, self._gap, color=t["accent"], alpha=0.13, lw=0)
         bottom.set_ylabel(theme.tr("Gap", "差距"))
         bottom.set_title(theme.tr("Treated minus synthetic", "处理单位减合成控制"),
-                         loc="left", fontsize=9.2, color=t["ink_soft"], pad=8)
+                         loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
         if numeric:
             bottom.set_xlabel(theme.tr("Time", "时间"))
         else:
@@ -750,7 +750,7 @@ class SyntheticControlPlot(Panel):
                                   "RMSPE {a:.3f} → {b:.3f}", a=pre_rmspe, b=post_rmspe))
         theme.figure_title(
             fig, theme.tr(self.title, "合成控制"),
-            " · ".join(parts), fontsize=10.4,
+            " · ".join(parts), fontsize=12.5,
         )
 
 

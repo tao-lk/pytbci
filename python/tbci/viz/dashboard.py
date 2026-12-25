@@ -139,33 +139,31 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 .plate {
-  max-width: 1320px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 26px 30px 34px;
+  padding: 30px 40px 38px;
   background: var(--surface);
   min-height: 100vh;
 }
 .running-head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 18px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid var(--ink);
+  text-align: center;
+  padding-bottom: 14px;
+  border-bottom: 1.5px solid var(--ink);
 }
 .running-head h1 {
   margin: 0;
-  font-size: 18px;
-  line-height: 1.3;
-  font-weight: 650;
-  letter-spacing: -.012em;
+  font-size: 30px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  text-align: center;
 }
 .running-meta {
-  flex: 0 0 auto;
+  margin-top: 7px;
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 10.5px;
+  font-size: 12px;
   color: var(--muted);
-  white-space: nowrap;
+  text-align: center;
 }
 .toc {
   position: sticky;
@@ -175,11 +173,12 @@ body {
   border-bottom: 1px solid var(--border);
 }
 .toc-inner {
-  max-width: 1320px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 6px 30px;
+  padding: 8px 40px;
   display: flex;
-  gap: 14px;
+  justify-content: center;
+  gap: 18px;
   overflow-x: auto;
   scrollbar-width: none;
 }
@@ -188,7 +187,7 @@ body {
   flex: 0 0 auto;
   padding: 2px 0;
   text-decoration: none;
-  font-size: 10.8px;
+  font-size: 12.5px;
   color: var(--muted);
   border-bottom: 1px solid transparent;
 }
@@ -196,14 +195,14 @@ body {
 .figure-grid {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
-  gap: 16px 20px;
-  margin-top: 16px;
+  gap: 22px 26px;
+  margin-top: 22px;
 }
 .fig {
   margin: 0;
-  padding-top: 8px;
+  padding-top: 13px;
   border-top: 1px solid var(--border);
-  scroll-margin-top: 34px;
+  scroll-margin-top: 44px;
   min-width: 0;
 }
 .fig.span-12 { grid-column: span 12; }
@@ -213,27 +212,30 @@ body {
 .fig-head {
   display: flex;
   align-items: baseline;
-  gap: 7px;
-  margin-bottom: 2px;
+  justify-content: center;
+  gap: 8px;
+  margin-bottom: 4px;
 }
 .fig-no {
   font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 10px;
+  font-size: 12.5px;
   color: var(--muted);
   white-space: nowrap;
 }
 .fig h2 {
   margin: 0;
-  font-size: 12.5px;
+  font-size: 17px;
   line-height: 1.3;
-  font-weight: 650;
+  font-weight: 700;
   letter-spacing: -.005em;
 }
 .fig-note {
-  margin: 0 0 5px 0;
-  font-size: 10.4px;
-  line-height: 1.42;
+  margin: 0 auto 10px auto;
+  max-width: 78ch;
+  font-size: 12.8px;
+  line-height: 1.5;
   color: var(--muted);
+  text-align: center;
 }
 .fig img {
   display: block;
@@ -242,27 +244,27 @@ body {
   cursor: zoom-in;
 }
 .chart {
-  margin-top: 2px;
+  margin-top: 4px;
 }
 .chart-note {
   margin: 2px 0 0;
-  font-size: 10.2px;
+  font-size: 12px;
   color: var(--muted);
 }
 .skipped {
-  margin-top: 12px;
-  font-size: 10.5px;
+  margin-top: 14px;
+  font-size: 12px;
   color: var(--muted);
 }
-.skipped ul { margin: 4px 0 0; padding-left: 18px; }
+.skipped ul { margin: 4px 0 0; padding-left: 20px; }
 .footer {
   display: flex;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 20px;
-  padding-top: 8px;
+  margin-top: 24px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: 9.8px;
+  font-size: 11.5px;
   color: var(--subtle);
 }
 .lightbox {

@@ -156,11 +156,11 @@ class TermBarchart(Panel):
         ax.set_xlim(0, span * 1.22)
         ax.set_ylim(-0.65, len(words) - 0.35)
         ax.set_yticks(y)
-        ax.set_yticklabels(words, fontsize=9.2, color=t["ink_soft"])
+        ax.set_yticklabels(words, fontsize=10.6, color=t["ink_soft"])
         for i, val in enumerate(vals):
             ax.text(
                 val + span * 0.025, i, _fmt_weight(val), va="center", ha="left",
-                fontsize=7.8, color=t["muted"], zorder=5,
+                fontsize=9.8, color=t["muted"], zorder=5,
             )
         ax.set_xlabel(theme.tr("P(w | topic)", "P(词 | 主题)") if self.mode == "prob" else self.mode)
         ax.xaxis.grid(True, color=t["grid"], lw=0.75, zorder=0)
@@ -169,7 +169,7 @@ class TermBarchart(Panel):
             ax.legend(
                 handles, labels, loc="lower right", frameon=True,
                 facecolor=t["surface"], edgecolor=t["border"], framealpha=0.92,
-                borderpad=0.6, handlelength=1.0, fontsize=7.6,
+                borderpad=0.6, handlelength=1.0, fontsize=9.8,
             )
         if theme.is_default_topic_label(self.topic, self._label):
             title = theme.tr("Topic {t}", "主题 {t}", t=self.topic)
@@ -319,7 +319,7 @@ class TopicSimilarity(Panel):
                     value = float(sim[i, j])
                     ax.text(
                         j, i, f"{value:.2f}", ha="center", va="center",
-                        fontsize=7.2 if k <= 8 else 6.3,
+                        fontsize=9.2 if k <= 8 else 6.3,
                         color=theme.readable_ink(to_hex(cmap(value))),
                         fontweight=600 if i == j else 400,
                     )
@@ -329,8 +329,8 @@ class TopicSimilarity(Panel):
         ax.set_xticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
         ax.set_yticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
         ax.tick_params(length=0, pad=6)
-        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
-        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
+        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=10.6, color=t["muted"])
+        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=10.6, color=t["muted"])
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
         )

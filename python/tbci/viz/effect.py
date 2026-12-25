@@ -167,7 +167,7 @@ class EffectPlot(Panel):
                     anchor = float(row["ci_high"])
             ax.text(
                 anchor + span * 0.035, i, f"{coef:+.3f}", va="center", ha="left",
-                fontsize=7.6, color=t["muted"],
+                fontsize=9.8, color=t["muted"],
             )
         def _row_label(topic, label):
             tid = int(topic)
@@ -178,7 +178,7 @@ class EffectPlot(Panel):
         ax.set_yticks(y)
         ax.set_yticklabels(
             [_row_label(row["topic"], row["label"]) for _, row in df.iterrows()],
-            fontsize=8.8, color=t["ink_soft"],
+            fontsize=10.6, color=t["ink_soft"],
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_ylim(-0.6, k - 0.4)
