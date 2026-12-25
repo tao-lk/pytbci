@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import warnings
+
 import numpy as np
 import pytest
 
 import tbci
 import tbci.viz as viz
+from tbci.viz import theme
 
 
 MODEL_NAMES = [
@@ -61,6 +64,73 @@ def stm(docs):
     model = tbci.STM(num_topics=2, seed=1)
     model.fit(docs, prevalence=X, iters=8)
     return model
+
+
+def test_palette_registry_switch_and_categorical_order():
+    original = viz.get_palette()
+    assert viz.available_palettes() == ["dawn", "autumn", "ggstyle", "ocean"]
+    try:
+        for name in viz.available_palettes():
+            assert viz.set_palette(name) == name
+            assert viz.get_palette() == name
+        viz.set_palette("ocean")
+        # Saturated teal comes first; the pale mint tint is a later topic color.
+        assert theme.topic_colors(3)[0] == "#53999d"
+        assert theme.topic_colors(3)[2] == "#bfdfd2"
+        with pytest.raises(ValueError):
+            viz.set_palette("not-a-palette")
+    finally:
+        viz.set_palette(original)
+
+
+def test_existing_panel_honours_runtime_palette(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    panel = viz.TermBarchart(lda, topic=0, n=4)
+    original = viz.get_palette()
+    try:
+        for name in viz.available_palettes():
+            viz.set_palette(name)
+            fig = panel.to_png(None)
+            assert fig is not None
+            plt.close(fig)
+    finally:
+        viz.set_palette(original)
+
+
+def test_document_inspector_renders_cjk_tokens_without_missing_glyphs(lda, docs):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    cjk_docs = [[f"词{token}" for token in doc] for doc in docs]
+    panel = viz.DocumentInspector(lda, cjk_docs, doc=0)
+    frame = panel.to_frame()
+    assert list(frame.columns) == [
+        "pos", "word", "in_vocab", "dominant_topic", "p_topic",
+    ]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        fig = panel.to_png(None)
+        plt.close(fig)
+    assert not [w for w in caught if "Glyph" in str(w.message)]
+
+
+def test_predicted_prevalence_and_permutation_panels_render(lda, docs):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    grp = np.array([float(i % 2) for i in range(len(docs))])
+    results = tbci.shared.predicted_prevalence(
+        lda, X=grp.reshape(-1, 1), feature_names=["grp"],
+        contrast={"grp": [0.0, 1.0]}, nsims=2, n_sim=30, seed=0,
+    )
+    prevalence_panel = viz.predicted_prevalence_plot(lda, results=results)
+    assert not prevalence_panel.to_frame().empty
+    fig = prevalence_panel.to_png(None)
+    plt.close(fig)
+
+    perm = tbci.shared.permutation_test(
+        lda, docs, grp.astype(int), n_perm=2, topn=4, seed=0, iters=5,
+    )
+    perm_panel = viz.PermutationTestPlot(perm, covariate_name="grp")
+    assert not perm_panel.to_frame().empty
+    fig = perm_panel.to_png(None)
+    plt.close(fig)
 
 
 @pytest.mark.parametrize("name", MODEL_NAMES)
@@ -177,3 +247,13 @@ def test_dashboard_assembles_for_lda_and_stm(lda, stm):
         for name in ("similarity", "terms", "health", "correlation"):
             assert name in dash.panels
         assert dash.panels["similarity"].to_frame().shape == (2, 2)
+
+
+def test_dashboard_html_contains_palette_panel_and_lightbox(lda, tmp_path):
+    path = tmp_path / "dashboard.html"
+    viz.Dashboard(lda).to_html(str(path))
+    text = path.read_text(encoding="utf-8")
+    for label in ("晨海朝曦", "秋润流金", "秋日编辑器", "海洋清"):
+        assert label in text
+    assert "id='lightbox'" in text
+    assert "querySelectorAll('.figure img')" in text

@@ -1,65 +1,53 @@
-"""The backend-neutral panel contract.
+"""Backend-neutral panel contract and shared figure lifecycle.
 
 Every panel computes its numbers once and exposes three renderers:
 
-- ``.to_frame()`` -- a pandas DataFrame of the numbers behind the picture. Always
-  available; this is the reviewer-armor and reproducibility guarantee.
-- ``.to_png(path=None)`` -- a matplotlib figure (PNG/PDF/SVG by extension). The
-  publication renderer; available for every panel.
-- ``.to_html(path=None)`` -- an interactive (Plotly) build. Available only for the
-  panels where interaction genuinely helps; the rest raise a clear message.
+- ``.to_frame()`` returns the numbers behind the picture as a DataFrame.
+- ``.to_png(path=None)`` returns a matplotlib figure and saves PNG/PDF/SVG.
+- ``.to_html(path=None)`` returns a Plotly build where interaction earns its keep.
+
+Visual tokens live in :mod:`tbci.viz.theme`. Panels read them at draw time, so a
+palette switch applies to already-constructed panels on their next render.
 """
 
 from __future__ import annotations
 
-# Shared color idiom across panels, so a reader flipping between figures reads the
-# same encoding everywhere: SEQ for magnitudes anchored at 0 (similarity, prevalence,
-# P(w|t,g)), DIV for signed quantities centered at 0 (correlations, effects).
-SEQ_CMAP = "viridis"
-DIV_CMAP = "RdBu_r"
-
-_CJK_FONTS = [
-    "Microsoft YaHei", "SimHei", "PingFang SC", "Heiti SC",
-    "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
-    "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Arial Unicode MS",
-]
+from . import theme
 
 
 def _configure_fonts(plt):
-    """Prefer an installed CJK font so Chinese topic labels render as characters."""
-    from matplotlib import font_manager
-
-    installed = {font.name for font in font_manager.fontManager.ttflist}
-    chosen = [name for name in _CJK_FONTS if name in installed]
-    if chosen:
-        existing = list(plt.rcParams.get("font.sans-serif", []))
-        merged = chosen + [name for name in existing if name not in chosen]
-        if "DejaVu Sans" not in merged:
-            merged.append("DejaVu Sans")
-        plt.rcParams["font.sans-serif"] = merged
-        plt.rcParams["font.family"] = "sans-serif"
-    plt.rcParams["axes.unicode_minus"] = False
+    """Legacy entry point kept for callers that configured fonts themselves."""
+    theme.apply_matplotlib(plt)
 
 
 def _require(module: str, extra: str):
-    """Import an optional backend (sub)module or raise a clear install hint."""
+    """Import an optional backend or raise an actionable install hint."""
     import importlib
 
     try:
         return importlib.import_module(module)
-    except ImportError as exc:  # pragma: no cover - exercised via the message
+    except ImportError as exc:  # pragma: no cover - message path
         top = module.split(".")[0]
         raise ImportError(
             f"this needs {top}; install it with `pip install pytbci[{extra}]`"
         ) from exc
 
 
-class Panel:
-    """A computed view with matplotlib / Plotly / DataFrame renderers."""
+def __getattr__(name):
+    """Resolve the legacy ``SEQ_CMAP`` / ``DIV_CMAP`` names lazily."""
+    if name == "SEQ_CMAP":
+        return theme.seq_cmap().name
+    if name == "DIV_CMAP":
+        return theme.div_cmap().name
+    raise AttributeError(name)
 
-    #: Short human title, used as the default figure/axes title.
+
+class Panel:
+    """A computed view with matplotlib, Plotly and DataFrame renderers."""
+
+    #: Short human title, used as the default figure or axes title.
     title: str = ""
-    #: Whether ``to_html`` produces a genuine interactive (Plotly) build.
+    #: Whether ``to_html`` produces a genuine interactive Plotly build.
     interactive: bool = False
 
     # --- subclasses implement these -----------------------------------------
@@ -68,22 +56,24 @@ class Panel:
         raise NotImplementedError
 
     def _draw(self, fig, **kwargs):
-        """Draw the panel into the given matplotlib ``Figure`` or ``SubFigure``.
-        Must create its own axes inside ``fig`` (so the panel composes into a
-        dashboard's subfigure and stays vector). Does not call ``tight_layout``."""
+        """Draw into a matplotlib Figure or SubFigure.
+
+        Must create its own axes inside ``fig`` and must not call tight_layout.
+        """
         raise NotImplementedError
 
     def _figsize(self):
-        """The standalone figure size (width, height) in inches."""
+        """Standalone figure size in inches."""
         return (6.0, 4.5)
 
     def _figure(self, *, figsize=None, **kwargs):
-        """Build a standalone ``Figure`` around ``_draw``."""
+        """Build a standalone Figure around ``_draw``."""
         plt = _require("matplotlib.pyplot", "viz")
-        _configure_fonts(plt)
-        fig = plt.figure(figsize=figsize or self._figsize())
+        theme.apply_matplotlib(plt)
+        fig = plt.figure(
+            figsize=figsize or self._figsize(), layout="constrained",
+        )
         self._draw(fig, **kwargs)
-        fig.tight_layout()
         return fig
 
     def _interactive(self, **kwargs):
@@ -91,23 +81,23 @@ class Panel:
             f"{type(self).__name__} has no interactive build; use to_png() or to_frame()"
         )
 
-    # --- the public renderers -----------------------------------------------
+    # --- public renderers ---------------------------------------------------
     def to_png(self, path: str | None = None, *, dpi: int = 150, **kwargs):
-        """Render to matplotlib. Returns the ``Figure``; also saves to ``path``
-        (``.png`` / ``.pdf`` / ``.svg`` by extension) when given. Vector formats
-        (``.pdf`` / ``.svg``) stay vector with selectable text."""
+        """Render to matplotlib and optionally save by extension."""
         fig = self._figure(**kwargs)
         if path is not None:
-            fig.savefig(path, dpi=dpi, bbox_inches="tight")
+            fig.savefig(
+                path, dpi=dpi, bbox_inches="tight",
+                facecolor=fig.get_facecolor(),
+            )
         return fig
 
-    # An explicit alias, since publication output is the headline.
     def to_pdf(self, path: str, *, dpi: int = 300, **kwargs):
+        """Vector PDF with selectable text."""
         return self.to_png(path, dpi=dpi, **kwargs)
 
     def to_html(self, path: str | None = None, **kwargs):
-        """Render the interactive (Plotly) build. Returns the figure; saves to
-        ``path`` when given. Raises for panels that are static-only."""
+        """Render the interactive build and optionally save it."""
         fig = self._interactive(**kwargs)
         if path is not None:
             fig.write_html(path)

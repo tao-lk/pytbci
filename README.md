@@ -429,6 +429,30 @@ print(frame[["topic", "flag"]])
 
 可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图与 `Dashboard` 组合报告。
 
+### 四套配色与统一样式
+
+`tbci.viz` 把颜色、字体、网格、标题层级和留白集中在 `tbci.viz.theme`，所有 matplotlib 面板、Plotly 交互图与 Dashboard 静态/HTML 渲染共用同一套设计令牌，不需要在每个面板里重复写颜色。
+
+| 名称 | 中文名 | 原始色值 |
+| --- | --- | --- |
+| `dawn` | 晨海朝曦 | `#05357d` `#166cae` `#3eaad0` `#9ccee7` `#f4f9ff` `#f6d353` `#ffaa2c` `#f78b15` |
+| `autumn` | 秋润流金 | `#05357d` `#166cae` `#3eaad0` `#9ccee7` `#6fbdb9` `#346c9a` |
+| `ggstyle` | 秋日编辑器 | `#c72d47` `#ee8a49` `#d7ebce` `#f8efb5` `#6fbdb9` `#346c9a` |
+| `ocean` | 海洋清 | `#bfdfd2` `#53999d` `#f6b3a0` `#f1837b` `#eb687b` `#f2a7b7` |
+
+```python
+import tbci.viz as viz
+
+print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean']
+print(viz.get_palette())          # 'dawn'
+viz.set_palette("ocean")          # 后续渲染立即切换
+viz.term_barchart(model, topic=0).to_png("topic0.png")
+```
+
+默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。
+
+视觉规范统一为左侧标题加副标题的层级、无顶右框线的浅网格、深色正文与弱化辅助文字、色条标签外置与合理留白；主题图例与数值标签会避让数据点与参考线，多子图标题与图级标题保持不重叠。`Dashboard.to_html` 输出自包含报告，包含首屏概览、KPI 卡片、配色色板、粘性导航、交互词项总览、等高卡片网格、图集点击放大预览与打印样式；`Dashboard.to_png` 复用同一套主题和标题层级。
+
 ### K寻优与交叉验证
 
 ```python

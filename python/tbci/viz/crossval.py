@@ -1,30 +1,19 @@
-"""Panel: cross-validation results for :func:`tbci.validation.cross_validate`.
-
-The panel has two shapes selected by ``result.kind``:
-
-- topic path: per-fold perplexity, coherence, and exclusivity, with each fold a
-  point and the macro mean and standard deviation overlaid;
-- supervised path: out-of-fold calibration against the 45-degree line beside the
-  per-fold RMSE and R-squared spread.
-"""
+"""Cross-validation diagnostics for topic and supervised paths."""
 
 from __future__ import annotations
 
+from . import theme
 from .base import Panel
 
-_C_POINT = "#4C72B0"
-_C_MEAN = "#C44E52"
-_C_REF = "0.5"
-
 _TOPIC_METRICS = [
-    ("perplexity", "held-out perplexity", "lower better"),
-    ("coherence", "coherence", "higher better"),
-    ("exclusivity", "exclusivity", "higher better"),
+    ("perplexity", "Held-out perplexity", "lower is better"),
+    ("coherence", "Coherence", "higher is better"),
+    ("exclusivity", "Exclusivity", "higher is better"),
 ]
 
 
 class CrossValidationPlot(Panel):
-    """Per-fold cross-validation diagnostics, produced by :func:`tbci.viz.plot_cv`."""
+    """Per-fold cross-validation diagnostics produced by :func:`tbci.viz.plot_cv`."""
 
     title = "Cross-validation"
 
@@ -52,17 +41,20 @@ class CrossValidationPlot(Panel):
 
     def _figsize(self):
         if self._kind == "supervised":
-            return (9.0, 4.0)
+            return (9.6, 4.35)
         count = max(1, len(self._topic_metric_values()))
-        height = 4.0 + (3.0 if self._has_covariate() else 0.0)
-        return (3.6 * count, height)
+        height = 4.1 + (3.0 if self._has_covariate() else 0.0)
+        return (3.55 * count, height)
 
     def _figure(self, *, figsize=None, **kwargs):
         if self._kind != "supervised" and self._has_covariate():
             from .base import _require
 
             plt = _require("matplotlib.pyplot", "viz")
-            fig = plt.figure(figsize=figsize or self._figsize(), layout="constrained")
+            theme.apply_matplotlib(plt)
+            fig = plt.figure(
+                figsize=figsize or self._figsize(), layout="constrained",
+            )
             self._draw(fig, **kwargs)
             return fig
         return super()._figure(figsize=figsize, **kwargs)
@@ -76,10 +68,18 @@ class CrossValidationPlot(Panel):
             self._draw_covariate(bottom)
         else:
             self._draw_topic(fig)
-        fig.suptitle(
-            "%s: %d folds, strategy=%s"
-            % (self.title, len(self._result.per_fold), self._result.folds.strategy),
-            fontsize=9, y=1.02,
+        strategy = self._result.folds.strategy
+        folds = len(self._result.per_fold)
+        if self._kind == "supervised":
+            detail = "dots are out-of-fold predictions and folds; accent lines are fits or means"
+        elif self._has_covariate():
+            detail = "dots are folds; bands show mean ± 1 SD; lower row checks covariate stability"
+        else:
+            detail = "dots are folds; line and band show mean ± 1 SD"
+        theme.figure_title(
+            fig, self.title,
+            f"{folds} folds · strategy={strategy} · {detail}",
+            fontsize=10.7,
         )
 
     def _draw_topic(self, fig):
@@ -88,40 +88,62 @@ class CrossValidationPlot(Panel):
         metrics = self._topic_metric_values()
         if not metrics:
             ax = fig.subplots(1, 1)
-            ax.text(0.5, 0.5, "no per-fold metrics to plot", ha="center", va="center")
+            t = theme.tokens()
+            ax.text(0.5, 0.5, "No per-fold metrics to plot", ha="center",
+                    va="center", fontsize=9.5, color=t["muted"])
             ax.set_axis_off()
             return
         axes = fig.subplots(1, len(metrics), squeeze=False)[0]
         agg = self._result.aggregate
+        t = theme.tokens()
         for ax, (key, label, hint, values) in zip(axes, metrics):
+            theme.style_axes(ax, grid="y", spines=("top", "right"))
             values = np.asarray(values, dtype=float)
-            x = np.linspace(-0.18, 0.18, values.size) if values.size > 1 else np.zeros(1)
+            if values.size > 1:
+                x = np.linspace(-0.16, 0.16, values.size)
+            else:
+                x = np.zeros(1)
+            point_colors = [
+                theme.topic_color(i, n=max(values.size, 1))
+                for i in range(values.size)
+            ]
             ax.scatter(
-                x, values, s=42, color=_C_POINT, alpha=0.85, zorder=3,
-                edgecolor="white", linewidth=0.6, label="fold",
+                x, values, s=48, c=point_colors, alpha=0.92, zorder=4,
+                edgecolor=t["surface"], linewidth=0.9, label="Fold",
             )
             summary = agg.get(key)
             mean = float(summary["mean"]) if summary else float(values.mean())
             std = float(summary["std"]) if summary else float(values.std())
-            ax.axhline(mean, color=_C_MEAN, lw=1.8, zorder=2, label="mean %.4g" % mean)
-            ax.axhspan(mean - std, mean + std, color=_C_MEAN, alpha=0.12, zorder=1)
+            ax.axhspan(
+                mean - std, mean + std, color=t["accent"], alpha=0.11,
+                zorder=1, lw=0,
+            )
+            ax.axhline(mean, color=t["accent"], lw=1.8, zorder=2)
+            ax.text(
+                0.43, mean, f"mean {mean:.4g}", transform=ax.get_yaxis_transform(),
+                ha="right", va="bottom", fontsize=7.2, color=t["accent"],
+                zorder=5,
+            )
             ax.set_xlim(-0.5, 0.5)
             ax.set_xticks([])
-            ax.set_title("%s\n%s" % (label, hint), fontsize=8)
-            ax.set_ylabel(label, fontsize=8)
-            ax.tick_params(labelsize=7)
-            ax.legend(fontsize=7, loc="best")
+            ax.set_title(
+                f"{label} · {hint}", loc="left", fontsize=8.8,
+                color=t["ink_soft"], pad=8,
+            )
+            ax.set_ylabel(label, fontsize=8.6, color=t["muted"])
+            ax.margins(y=0.2)
 
     def _draw_covariate(self, fig):
         import numpy as np
 
+        t = theme.tokens()
         stability = self._result.covariate_stability
         if stability.get("effects_near_zero"):
             ax = fig.subplots(1, 1)
             ax.text(
                 0.5, 0.5,
-                "covariate-effect stability undefined:\nlearned effects are ~0",
-                ha="center", va="center", fontsize=9, color=_C_MEAN,
+                "Covariate-effect stability is undefined\nlearned effects are near zero",
+                ha="center", va="center", fontsize=9.5, color=t["accent"],
             )
             ax.set_axis_off()
             return
@@ -131,63 +153,91 @@ class CrossValidationPlot(Panel):
         corr = [per_feature[name]["magnitude_correlation"] for name in names]
         axes = fig.subplots(1, 2, squeeze=False)[0]
         y = np.arange(len(names))
+        for i in range(len(names)):
+            if i % 2 == 0:
+                axes[0].axhspan(i - 0.4, i + 0.4, color=t["surface_alt"], zorder=0, lw=0)
+                axes[1].axhspan(i - 0.4, i + 0.4, color=t["surface_alt"], zorder=0, lw=0)
+
         ax = axes[0]
-        ax.barh(y, np.nan_to_num(sign, nan=0.0), color=_C_POINT, alpha=0.85,
-                edgecolor="white")
-        ax.axvline(0.5, color=_C_REF, ls="--", lw=1.0, label="chance (0.5)")
-        ax.set_xlim(0, 1)
+        theme.style_axes(ax, grid="x", spines=("top", "right", "left"))
+        sign_values = np.nan_to_num(np.asarray(sign, dtype=float), nan=0.0)
+        ax.barh(y, sign_values, height=0.58, color=t["primary"], alpha=0.9, zorder=2)
+        ax.axvline(0.5, color=t["zero"], ls=(0, (3, 3)), lw=1.0, zorder=1)
+        ax.text(0.5, -0.72, "chance 0.5", ha="center", va="bottom",
+                fontsize=7.1, color=t["muted"])
+        for yi, value in zip(y, sign):
+            label = "n/a" if not np.isfinite(value) else f"{value:.2f}"
+            ax.text(
+                (sign_values[yi] if np.isfinite(value) else 0.0) + 0.025,
+                yi, label, va="center", ha="left", fontsize=7.4, color=t["muted"],
+            )
+        ax.set_xlim(0, 1.16)
         ax.set_yticks(y)
-        ax.set_yticklabels(names, fontsize=7)
+        ax.set_yticklabels(names, fontsize=8.2, color=t["ink_soft"])
         ax.invert_yaxis()
-        ax.set_xlabel("sign-agreement", fontsize=8)
-        ax.set_title("Covariate-effect sign-agreement", fontsize=8)
-        ax.tick_params(labelsize=7)
-        ax.legend(fontsize=6, loc="lower right")
+        ax.tick_params(axis="y", length=0, pad=8)
+        ax.set_xlabel("Sign agreement", fontsize=8.3, color=t["muted"])
+        ax.set_title("Covariate-effect sign agreement", loc="left", fontsize=8.8,
+                     color=t["ink_soft"], pad=8)
+
         ax = axes[1]
-        values = np.nan_to_num(corr, nan=0.0)
-        colors = [_C_MEAN if value < 0 else "#55A868" for value in values]
-        ax.barh(y, values, color=colors, alpha=0.85, edgecolor="white")
-        ax.axvline(0.0, color=_C_REF, lw=1.0)
+        theme.style_axes(ax, grid="x", spines=("top", "right", "left"))
+        corr_values = np.nan_to_num(np.asarray(corr, dtype=float), nan=0.0)
+        colors = [
+            t["primary"] if value >= 0 else t["accent"] for value in corr_values
+        ]
+        ax.barh(y, corr_values, height=0.58, color=colors, alpha=0.9, zorder=2)
+        ax.axvline(0.0, color=t["zero"], lw=1.0, zorder=1)
         for yi, value in zip(y, corr):
             if not np.isfinite(value):
-                ax.text(0.02, yi, "n/a (no variance)", fontsize=6, va="center",
-                        color=_C_REF)
-        ax.set_xlim(-1, 1)
+                ax.text(0.025, yi, "n/a · no variance", va="center", ha="left",
+                        fontsize=7.2, color=t["muted"])
+            else:
+                offset = 0.04 if value >= 0 else -0.04
+                ax.text(
+                    value + offset, yi, f"{value:.2f}", va="center",
+                    ha="left" if value >= 0 else "right",
+                    fontsize=7.4, color=t["muted"],
+                )
+        ax.set_xlim(-1.12, 1.12)
         ax.set_yticks(y)
-        ax.set_yticklabels(names, fontsize=7)
+        ax.set_yticklabels([])
         ax.invert_yaxis()
-        ax.set_xlabel("magnitude correlation (Pearson r)", fontsize=8)
-        ax.set_title("Covariate-effect magnitude correlation", fontsize=8)
-        ax.tick_params(labelsize=7)
+        ax.tick_params(axis="y", length=0)
+        ax.set_xlabel("Magnitude correlation · Pearson r", fontsize=8.3, color=t["muted"])
+        ax.set_title("Covariate-effect magnitude correlation", loc="left",
+                     fontsize=8.8, color=t["ink_soft"], pad=8)
         sub = (
-            "covariate-effect stability, NOT predictive coverage: %d fold pairs, "
-            "feature-macro %.2f / %.2f"
-            % (stability["n_pairs"], stability["sign_agreement"],
-               stability["magnitude_correlation"])
+            "Covariate-effect stability, not predictive coverage · "
+            f"{stability['n_pairs']} fold pairs · feature macro sign "
+            f"{stability['sign_agreement']:.2f} and magnitude "
+            f"{stability['magnitude_correlation']:.2f}"
         )
-        fig.supxlabel(sub, fontsize=7.5)
+        fig.supxlabel(sub, fontsize=7.7, color=t["muted"])
 
     def _draw_supervised(self, fig):
         import numpy as np
 
+        t = theme.tokens()
         axes = fig.subplots(1, 2, squeeze=False)[0]
         ax = axes[0]
+        theme.style_axes(ax, grid="both", spines=("top", "right"))
         table = self._result.calibration_table
         if table is not None and len(table):
             pred = np.asarray(table["mean_pred"], dtype=float)
             obs = np.asarray(table["mean_obs"], dtype=float)
             n = np.asarray(table["n"], dtype=float)
-            sizes = 30 + 220 * (n / n.max()) if n.max() > 0 else 60
+            sizes = 34 + 235 * (n / n.max()) if n.max() > 0 else 65
             lo = float(min(pred.min(), obs.min()))
             hi = float(max(pred.max(), obs.max()))
-            pad = 0.05 * (hi - lo + 1e-9)
+            pad = 0.06 * (hi - lo + 1e-9)
             ax.plot(
-                [lo - pad, hi + pad], [lo - pad, hi + pad], ls="--",
-                color=_C_REF, lw=1.2, label="perfect (y = x)", zorder=1,
+                [lo - pad, hi + pad], [lo - pad, hi + pad], ls=(0, (3, 3)),
+                color=t["zero"], lw=1.1, label="Perfect · y = x", zorder=1,
             )
             ax.scatter(
-                pred, obs, s=sizes, color=_C_POINT, alpha=0.85, zorder=3,
-                edgecolor="white", linewidth=0.6, label="bin, size = n",
+                pred, obs, s=sizes, color=t["primary"], alpha=0.86, zorder=3,
+                edgecolor=t["surface"], linewidth=0.9, label="Bin · size = n",
             )
             summary = self._result.aggregate
             slope = summary.get("calibration_slope")
@@ -195,18 +245,33 @@ class CrossValidationPlot(Panel):
             if slope is not None and np.isfinite(slope):
                 xs = np.array([lo - pad, hi + pad])
                 ax.plot(
-                    xs, intercept + slope * xs, color=_C_MEAN, lw=1.6, zorder=2,
-                    label="fit, slope %.2f" % slope,
+                    xs, intercept + slope * xs, color=t["accent"], lw=1.9, zorder=2,
+                    label=f"Fit · slope {slope:.2f}",
                 )
-            ax.set_xlabel("predicted (out-of-fold)", fontsize=8)
-            ax.set_ylabel("observed", fontsize=8)
-            ax.set_title("OOF calibration", fontsize=8)
-            ax.tick_params(labelsize=7)
-            ax.legend(fontsize=7, loc="best")
+                ax.text(
+                    0.035, 0.955,
+                    f"slope {slope:.2f} · intercept {intercept:.2f}",
+                    transform=ax.transAxes, ha="left", va="top", fontsize=7.6,
+                    color=t["ink_soft"], zorder=5,
+                    bbox=dict(
+                        boxstyle="round,pad=0.32", facecolor=t["surface"],
+                        edgecolor=t["border"], linewidth=0.7, alpha=0.95,
+                    ),
+                )
+            ax.set_xlabel("Predicted · out-of-fold", fontsize=8.4, color=t["muted"])
+            ax.set_ylabel("Observed", fontsize=8.4, color=t["muted"])
+            ax.set_title("Out-of-fold calibration", loc="left", fontsize=8.8,
+                         color=t["ink_soft"], pad=8)
+            ax.legend(
+                loc="lower right", frameon=True, facecolor=t["surface"],
+                edgecolor=t["border"], framealpha=0.94, fontsize=7.1,
+                borderpad=0.55, handlelength=1.0,
+            )
+            ax.set_aspect("equal", adjustable="box")
         else:
             ax.text(
-                0.5, 0.5, "no calibration table\n(constant or too few predictions)",
-                ha="center", va="center", fontsize=8,
+                0.5, 0.5, "No calibration table\nconstant or too few predictions",
+                ha="center", va="center", fontsize=8.4, color=t["muted"],
             )
             ax.set_axis_off()
         self._draw_fold_spread(axes[1])
@@ -214,7 +279,12 @@ class CrossValidationPlot(Panel):
     def _draw_fold_spread(self, ax):
         import numpy as np
 
-        specs = [("rmse", "RMSE", _C_POINT), ("r2", "R2", "#55A868")]
+        t = theme.tokens()
+        theme.style_axes(ax, grid="y", spines=("top", "right"))
+        specs = [
+            ("rmse", "RMSE", theme.topic_color(0, n=2)),
+            ("r2", "R²", theme.topic_color(1, n=2)),
+        ]
         available = []
         for key, label, color in specs:
             values = [
@@ -224,28 +294,31 @@ class CrossValidationPlot(Panel):
             if values:
                 available.append((label, color, np.asarray(values, dtype=float)))
         if not available:
-            ax.text(0.5, 0.5, "no per-fold error metrics", ha="center", va="center",
-                    fontsize=8)
+            ax.text(0.5, 0.5, "No per-fold error metrics", ha="center",
+                    va="center", fontsize=8.4, color=t["muted"])
             ax.set_axis_off()
             return
         for index, (label, color, values) in enumerate(available):
-            x = index + (
-                np.linspace(-0.14, 0.14, values.size) if values.size > 1 else np.zeros(1)
-            )
+            if values.size > 1:
+                x = index + np.linspace(-0.13, 0.13, values.size)
+            else:
+                x = np.array([float(index)])
             ax.scatter(
-                x, values, s=42, color=color, alpha=0.85, zorder=3,
-                edgecolor="white", linewidth=0.6,
+                x, values, s=46, color=color, alpha=0.9, zorder=3,
+                edgecolor=t["surface"], linewidth=0.9,
             )
             mean = float(values.mean())
-            ax.hlines(mean, index - 0.25, index + 0.25, color=_C_MEAN, lw=1.8, zorder=2)
+            ax.hlines(mean, index - 0.25, index + 0.25, color=t["accent"],
+                      lw=1.8, zorder=2)
             ax.annotate(
-                "%.3g" % mean, (index, mean), textcoords="offset points",
-                xytext=(0, 9), fontsize=7, ha="center", va="bottom",
-                color=_C_MEAN,
+                f"{mean:.3g}", (index, mean), textcoords="offset points",
+                xytext=(0, 8), fontsize=7.2, ha="center", va="bottom",
+                color=t["accent"],
             )
         ax.set_xticks(range(len(available)))
-        ax.set_xticklabels([label for label, _, _ in available], fontsize=8)
-        ax.set_xlim(-0.5, len(available) - 0.5)
-        ax.set_ylabel("per-fold value", fontsize=8)
-        ax.set_title("Per-fold error spread", fontsize=8)
-        ax.tick_params(labelsize=7)
+        ax.set_xticklabels([label for label, _, _ in available], fontsize=8.6, color=t["ink_soft"])
+        ax.set_xlim(-0.55, len(available) - 0.45)
+        ax.set_ylabel("Per-fold value", fontsize=8.4, color=t["muted"])
+        ax.set_title("Per-fold error spread", loc="left", fontsize=8.8,
+                     color=t["ink_soft"], pad=8)
+        ax.margins(y=0.2)

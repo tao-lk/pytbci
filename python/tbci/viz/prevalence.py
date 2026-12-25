@@ -1,165 +1,182 @@
-"""Panel: predicted topic prevalence at covariate values, with simulation CIs.
-
-Mirrors the R ``stm`` ``plot.estimateEffect`` output:
-
-- **forest** (``at`` / ``contrast`` mode) — one row per topic, point + interval.
-- **curve** (``continuous`` mode) — one line + shaded band per topic.
-
-Uncertainty is labeled for what it is: a logistic-normal posterior gives genuine
-Bayesian CIs; the Dirichlet-conditional approximation is stated as such; and for
-models with no theta posterior only point estimates are drawn.
-"""
+"""Predicted topic prevalence at covariate values, with simulation intervals."""
 
 from __future__ import annotations
 
+from . import theme
 from .base import Panel
 from .capability import capabilities
 
 _POSTERIOR_LABEL = {
-    "logistic_normal": "logistic-normal posterior (method of composition)",
-    "dirichlet": "Dirichlet-conditional, within-document (method of composition)",
-    "none": "no posterior — point estimate only",
+    "logistic_normal": "logistic-normal posterior · method of composition",
+    "dirichlet": "Dirichlet-conditional · within-document · method of composition",
+    "none": "no posterior · point estimates only",
 }
 
 
 class PrevalencePlot(Panel):
-    """Predicted topic prevalence at covariate values, with simulation-based CIs.
-
-    Produced by :func:`tbci.viz.predicted_prevalence_plot`. Wraps the result
-    of :func:`tbci.predicted_prevalence` and renders it as either a forest
-    plot (``at`` / ``contrast`` mode) or a curve-and-band plot (``continuous``
-    mode).
-    """
+    """Predicted prevalence at covariate values as forest or curve panels."""
 
     title = "Predicted topic prevalence"
 
     def __init__(self, model, *, results, ci_level=0.95):
-        """
-        Parameters
-        ----------
-        model : fitted tbci model
-            Used only to read the capability descriptor for labeling.
-        results : list[PredictedPrevalence]
-            The output of :func:`tbci.predicted_prevalence`.
-        ci_level : float
-            The CI level used when computing ``results`` (for axis labeling).
-        """
         self.cap = capabilities(model)
         self.ci_level = ci_level
         self._results = results
         self._mode = results[0].mode if results else "at"
         self.uncertainty = self.cap.theta_posterior
+        self._use_interval = self.uncertainty != "none"
 
     def to_frame(self):
-        """Return a tidy DataFrame with all topics concatenated."""
         import pandas as pd
 
-        frames = [r.to_frame() for r in self._results]
+        frames = [result.to_frame() for result in self._results]
         return pd.concat(frames, ignore_index=True) if frames else pd.DataFrame()
 
     def _figsize(self):
         k = len(self._results)
         if self._mode in ("at", "contrast"):
-            return (6.5, max(2.5, 0.5 * k + 1.5))
-        # continuous: one subplot per topic
+            return (7.2, max(3.0, 0.48 * k + 1.65))
         ncols = min(k, 3)
         nrows = (k + ncols - 1) // ncols
-        return (4.5 * ncols, 3.5 * nrows)
+        return (4.35 * ncols, 3.15 * nrows + 0.6)
 
     def _draw(self, fig, *, sort=True):
-        import numpy as np
-
         if self._mode in ("at", "contrast"):
             self._draw_forest(fig, sort=sort)
         else:
             self._draw_curves(fig)
 
     def _draw_forest(self, fig, *, sort=True):
-        """Forest / point-interval plot: one row per topic."""
-        import numpy as np
-
+        t = theme.tokens()
         k = len(self._results)
-        ax = fig.subplots()
-        color = "#4C72B0"
-        y = np.arange(k)
-
         ordered = (
             sorted(self._results, key=lambda r: float(r.estimate[0]))
-            if sort else self._results
+            if sort else list(self._results)
         )
-        for i, r in enumerate(ordered):
-            est = float(r.estimate[0])
-            lo = float(r.ci_low[0])
-            hi = float(r.ci_high[0])
-            has_ci = self.uncertainty != "none"
-            if has_ci:
-                ax.plot([lo, hi], [i, i], color=color, lw=2.2, alpha=0.85,
-                        solid_capstyle="round", zorder=2)
-                ax.plot(est, i, "o", color=color, ms=6, zorder=3)
+        ax = fig.subplots()
+        theme.style_axes(ax, grid="x", spines=("top", "right", "left"))
+        y = list(range(k))
+        for i in range(k):
+            if i % 2 == 0:
+                ax.axhspan(i - 0.44, i + 0.44, color=t["surface_alt"], zorder=0, lw=0)
+        color = t["primary"]
+        extent = [0.0]
+        for i, result in enumerate(ordered):
+            estimate = float(result.estimate[0])
+            extent.append(estimate)
+            if self._use_interval:
+                lo, hi = float(result.ci_low[0]), float(result.ci_high[0])
+                extent.extend([lo, hi])
+                ax.plot(
+                    [lo, hi], [i, i], color=color, lw=2.3, alpha=0.82,
+                    solid_capstyle="round", zorder=2,
+                )
+                ax.plot(
+                    estimate, i, "o", color=color, ms=6.2,
+                    mec=t["surface"], mew=1.0, zorder=3,
+                )
             else:
-                ax.plot(est, i, "o", mfc="white", mec=color, ms=6, zorder=3)
-
-        ax.axvline(0.0, color="0.4", lw=1.0, zorder=1)
-        ax.set_yticks(y)
-        labels_sorted = [
-            r.topic_name for r in (
-                sorted(self._results, key=lambda r: float(r.estimate[0]))
-                if sort else self._results
+                ax.plot(
+                    estimate, i, "o", mfc=t["surface"], mec=color, mew=1.8,
+                    ms=6.2, zorder=3,
+                )
+        xmin, xmax = float(min(extent)), float(max(extent))
+        span = max(xmax - xmin, 1e-9)
+        ax.set_xlim(xmin - span * 0.08, xmax + span * 0.24)
+        ax.axvline(0.0, color=t["zero"], lw=1.0, zorder=1)
+        for i, result in enumerate(ordered):
+            estimate = float(result.estimate[0])
+            anchor = estimate
+            if self._use_interval:
+                anchor = max(float(result.ci_high[0]), estimate)
+            ax.text(
+                anchor + span * 0.035, i, f"{estimate:.3f}",
+                va="center", ha="left", fontsize=7.6, color=t["muted"],
             )
-        ]
+        def _topic_text(topic, name):
+            tid = int(topic)
+            if theme.is_default_topic_label(tid, name):
+                return str(tid)
+            return f"{tid} · {name}"
+
+        ax.set_yticks(y)
         ax.set_yticklabels(
-            [f"{r.topic}: {r.topic_name}" for r in (
-                sorted(self._results, key=lambda r: float(r.estimate[0]))
-                if sort else self._results
-            )],
-            fontsize=8,
+            [_topic_text(result.topic, result.topic_name) for result in ordered],
+            fontsize=8.7, color=t["ink_soft"],
         )
-        pct = int(round(self.ci_level * 100))
-        unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
+        ax.tick_params(axis="y", length=0, pad=8)
+        ax.set_ylim(-0.6, k - 0.4)
         mode_label = "difference" if self._mode == "contrast" else "predicted prevalence"
         ax.set_xlabel(mode_label)
-        ax.set_title(
-            f"{self.title}\n{pct}% CI — {unc}" if self.uncertainty != "none"
-            else f"{self.title}\n(no posterior — point estimates only)",
-            fontsize=9,
-        )
+        pct = int(round(self.ci_level * 100))
+        unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
+        if self._use_interval:
+            subtitle = f"{pct}% CI · {unc}"
+        else:
+            subtitle = f"Point estimates only · {unc}"
+        theme.left_title(ax, self.title, subtitle)
 
     def _draw_curves(self, fig):
-        """Curve + shaded band: one subplot per topic."""
         import numpy as np
 
+        t = theme.tokens()
         k = len(self._results)
         ncols = min(k, 3)
         nrows = (k + ncols - 1) // ncols
-        axes = fig.subplots(nrows, ncols, squeeze=False)
-        color = "#4C72B0"
+        axes = fig.subplots(
+            nrows, ncols, squeeze=False,
+            gridspec_kw={"hspace": 0.42, "wspace": 0.26},
+        )
         cov = self._results[0].covariate or "covariate"
-
-        for idx, r in enumerate(self._results):
+        for idx, result in enumerate(self._results):
             row, col = divmod(idx, ncols)
             ax = axes[row][col]
-            # Extract x values from grid (list of dicts)
-            if r.grid and isinstance(r.grid[0], dict):
-                xs = np.array([g.get(cov, i) for i, g in enumerate(r.grid)],
-                              dtype=float)
+            theme.style_axes(ax, grid="y", spines=("top", "right"))
+            if result.grid and isinstance(result.grid[0], dict):
+                xs = np.asarray(
+                    [item.get(cov, i) for i, item in enumerate(result.grid)],
+                    dtype=float,
+                )
             else:
-                xs = np.arange(len(r.estimate))
-
-            ax.fill_between(xs, r.ci_low, r.ci_high, alpha=0.25, color=color)
-            ax.plot(xs, r.estimate, color=color, lw=2.0)
-            ax.set_title(f"{r.topic}: {r.topic_name}", fontsize=8)
-            ax.set_xlabel(cov, fontsize=8)
-            ax.set_ylabel("prevalence", fontsize=8)
-            ax.tick_params(labelsize=7)
-
-        # Hide unused axes.
+                xs = np.arange(len(result.estimate), dtype=float)
+            color = theme.topic_color(idx, n=k)
+            estimate = np.asarray(result.estimate, dtype=float)
+            if self._use_interval:
+                low = np.asarray(result.ci_low, dtype=float)
+                high = np.asarray(result.ci_high, dtype=float)
+                ax.fill_between(
+                    xs, low, high, color=color, alpha=0.16, lw=0, zorder=1,
+                )
+            ax.plot(
+                xs, estimate, color=color, lw=1.9, zorder=3,
+                marker="o" if len(xs) <= 24 else None, ms=3.2,
+            )
+            if len(xs):
+                ax.annotate(
+                    f"{estimate[-1]:.3f}", (xs[-1], estimate[-1]),
+                    textcoords="offset points", xytext=(0, 8),
+                    ha="center", va="bottom", fontsize=7.0, color=t["muted"],
+                )
+            if theme.is_default_topic_label(result.topic, result.topic_name):
+                ax_title = f"{result.topic}"
+            else:
+                ax_title = f"{result.topic} · {result.topic_name}"
+            ax.set_title(
+                ax_title, loc="left",
+                fontsize=8.8, color=t["ink_soft"], pad=7,
+            )
+            if row == nrows - 1:
+                ax.set_xlabel(cov, fontsize=8.4, color=t["muted"])
+            if col == 0:
+                ax.set_ylabel("Prevalence", fontsize=8.4, color=t["muted"])
+            ax.margins(y=0.16)
         for idx in range(k, nrows * ncols):
             row, col = divmod(idx, ncols)
             axes[row][col].set_visible(False)
-
         pct = int(round(self.ci_level * 100))
         unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
-        fig.suptitle(
-            f"{self.title} — {cov}\n{pct}% CI — {unc}",
-            fontsize=9,
-        )
+        if self._use_interval:
+            tail = f"{pct}% CI · {unc}"
+        else:
+            tail = f"Point estimates only · {unc}"
+        theme.figure_title(fig, self.title, f"{cov} · {tail}", fontsize=10.6)

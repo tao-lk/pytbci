@@ -68,7 +68,7 @@ python examples\run_template_demo.py --lang en --topic-rows 96 --json-out exampl
 python examples\run_template_demo.py --lang zh --topic-rows 72 --max-vocab 400 --quick
 ```
 
-默认把图件写入 `examples/output/figures/`，文件名以 `zh_` 或 `en_` 开头；无需绘图时追加 `--no-viz`，需要单独目录时传 `--viz-dir`。中英文各生成15项可视化检查：主题词条形图、主题相似度、主题健康度、一致性前沿、分组流行率热力图、时间演化、主题相关、CLR-PCA文档地图与交互HTML、Dashboard交互HTML、带留出困惑度的K寻优曲线与CSV、LDA交叉验证图、SupervisedLDA交叉验证图、STM效应森林图、STM内容协变量视图与TopicsOverTime时间演化。中文图件自动启用系统已安装的中文字体。
+默认把图件写入 `examples/output/figures/`，文件名以 `zh_` 或 `en_` 开头；无需绘图时追加 `--no-viz`，需要单独目录时传 `--viz-dir`，切换配色传 `--palette dawn|autumn|ggstyle|ocean`。中英文各生成19项可视化检查：主题词条形图、主题相似度、主题健康度、一致性前沿、分组流行率热力图、时间演化、主题相关、CLR-PCA文档地图与交互HTML、文档检查器、置换检验图、Dashboard交互HTML、带留出困惑度的K寻优曲线与CSV、LDA交叉验证图、SupervisedLDA交叉验证图、STM效应森林图、STM内容协变量视图、STM预测流行率对比图、STM预测流行率连续曲线与TopicsOverTime时间演化。中文图件自动启用系统已安装的中文字体。
 
 重新生成模板数据需要指定中文真实语料目录；英文默认读取本目录`poliblog.csv`：
 

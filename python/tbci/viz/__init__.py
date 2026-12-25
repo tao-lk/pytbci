@@ -17,6 +17,7 @@ there is no posterior to draw it from.
 from __future__ import annotations
 
 from .base import Panel
+from .theme import available_palettes, get_palette, set_palette
 from .capability import Capabilities, capabilities
 from .quality import CoherenceFrontier, SearchK
 from .effect import EffectPlot
@@ -133,6 +134,9 @@ def plot_cv(result) -> CrossValidationPlot:
 
 __all__ = [
     "Panel",
+    "available_palettes",
+    "get_palette",
+    "set_palette",
     "Capabilities",
     "capabilities",
     "CoherenceFrontier",

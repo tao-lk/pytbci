@@ -1,67 +1,58 @@
-"""Topic correlation -- the compositionally-aware layer.
+"""Compositionally aware topic correlation.
 
-Raw across-document correlation of theta is *compositionally biased*: the
-sum-to-one constraint forces a spurious negative correlation (about -1/(K-1) even
-under independence), so ``tbci.topic_correlation`` (and pyLDAvis-style topic
-graphs built on it) over-reads anti-correlation. This panel offers the compositionally-aware
-alternatives:
-
-- ``method="clr"`` (default): correlate the centered-log-ratio transform of theta,
-  which removes the closure constraint.
-- ``method="partial"``: partial correlation from the clr precision matrix -- direct
-  association with every other topic held fixed.
-- ``method="eta"``: for CTM/STM, the model's fitted logistic-normal prior
-  covariance Sigma over eta (``topic_covariance``, in transformed eta-space relative
-  to the reference category), converted to a correlation. This is the model's own
-  topic covariance, not an empirical re-estimate of theta or of the posterior means.
-- ``method="raw"``: the biased theta correlation, available but labeled as such.
-
-The map is a diverging heatmap centered at zero (the design's requirement), seriated
-by hierarchical clustering. Refused for hard/degenerate-theta cluster models.
+Raw across-document correlation of theta is compositionally biased: the closure
+constraint forces a spurious negative correlation even under independence. This
+panel offers clr-transformed correlation, clr partial correlation, the model's
+logistic-normal eta-space correlation, and the biased raw correlation as a
+labeled reference. The diverging map is centered at zero and seriated by
+hierarchical clustering.
 """
 
 from __future__ import annotations
 
 import numpy as np
 
-from .base import DIV_CMAP, Panel
+from . import theme
+from .base import Panel
 from .capability import capabilities
 from .terms import _seriate
 
 _METHOD_LABEL = {
-    "clr": "clr-transformed correlation (closure-corrected)",
-    "partial": "clr partial correlation (others held fixed)",
-    "eta": "logistic-normal η-space correlation (model)",
-    "raw": "raw θ correlation (compositionally biased)",
+    "clr": "clr-transformed correlation · closure-corrected",
+    "partial": "clr partial correlation · other topics held fixed",
+    "eta": "logistic-normal eta-space correlation · model-implied",
+    "raw": "raw theta correlation · compositionally biased",
 }
 
 
 def _clr(theta):
-    """Centered-log-ratio of a (D, K) composition; clips zeros first."""
-    t = np.clip(np.asarray(theta, dtype=np.float64), 1e-12, None)
-    logt = np.log(t)
+    """Centered-log-ratio of a D x K composition, clipping zeros first."""
+    values = np.clip(np.asarray(theta, dtype=np.float64), 1e-12, None)
+    logt = np.log(values)
     return logt - logt.mean(axis=1, keepdims=True)
 
 
 def _partial_from_corr(cor):
     """Partial-correlation matrix from a correlation matrix via its precision."""
     prec = np.linalg.pinv(cor)
-    d = np.sqrt(np.clip(np.diag(prec), 1e-12, None))
-    p = -prec / np.outer(d, d)
-    np.fill_diagonal(p, 1.0)
-    return p
+    scale = np.sqrt(np.clip(np.diag(prec), 1e-12, None))
+    partial = -prec / np.outer(scale, scale)
+    np.fill_diagonal(partial, 1.0)
+    return partial
 
 
 class TopicCorrelation(Panel):
-    """A compositionally-aware topic-correlation heatmap (clr / partial / η-space / raw)."""
+    """A compositionally aware topic-correlation heatmap."""
 
     title = "Topic correlation"
 
     def __init__(self, model, *, method="clr", seriate=True):
+        from ..shared.inspect import topic_labels
+
         self.cap = capabilities(model)
         if not self.cap.soft_theta:
             raise ValueError(
-                f"{self.cap.name} has degenerate (hard cluster) theta; topic "
+                f"{self.cap.name} has degenerate hard-cluster theta; topic "
                 "correlation is not meaningful. Use the topic-similarity heatmap."
             )
         if method not in _METHOD_LABEL:
@@ -73,17 +64,16 @@ class TopicCorrelation(Panel):
 
         if method == "eta":
             try:
-                cov = np.asarray(model.topic_covariance, dtype=np.float64)  # (K-1, K-1) Σ
+                cov = np.asarray(model.topic_covariance, dtype=np.float64)
             except (AttributeError, RuntimeError):
                 raise ValueError(
-                    f"{self.cap.name} exposes no topic_covariance; method='eta' is for "
-                    "CTM/STM. Use method='clr' for a closure-corrected estimate."
+                    f"{self.cap.name} exposes no topic_covariance; method='eta' is "
+                    "for CTM and STM. Use method='clr' for a closure-corrected estimate."
                 ) from None
-            # Σ -> correlation: the model's own logistic-normal topic covariance.
-            d = np.sqrt(np.clip(np.diag(cov), 1e-12, None))
-            self._cor = np.nan_to_num(cov / np.outer(d, d))
+            scale = np.sqrt(np.clip(np.diag(cov), 1e-12, None))
+            self._cor = np.nan_to_num(cov / np.outer(scale, scale))
             np.fill_diagonal(self._cor, 1.0)
-            self._topics = list(range(cov.shape[0]))         # reference category dropped
+            self._topics = list(range(cov.shape[0]))
             self.reference = k - 1
         elif method == "raw":
             self._cor = np.nan_to_num(np.corrcoef(theta.T))
@@ -93,10 +83,11 @@ class TopicCorrelation(Panel):
             self._cor = _partial_from_corr(cor) if method == "partial" else cor
             self.reference = None
 
-        from ..shared.inspect import topic_labels
         labels = topic_labels(model)
-        self._labels = [labels[t] if t < len(labels) else f"topic_{t}" for t in self._topics]
-        # Seriate on distance = 1 - correlation (clipped to a valid metric range).
+        self._labels = [
+            labels[topic] if topic < len(labels) else f"topic_{topic}"
+            for topic in self._topics
+        ]
         if seriate and len(self._topics) >= 3:
             dist = np.clip(1.0 - self._cor, 0.0, 2.0)
             np.fill_diagonal(dist, 0.0)
@@ -110,34 +101,64 @@ class TopicCorrelation(Panel):
 
         order = self._order
         names = [f"{self._topics[i]}: {self._labels[i]}" for i in order]
-        return pd.DataFrame(self._cor[np.ix_(order, order)], index=names, columns=names)
+        return pd.DataFrame(
+            self._cor[np.ix_(order, order)], index=names, columns=names,
+        )
 
     def _figsize(self):
-        return (max(4.0, 0.4 * len(self._order) + 1.5),) * 2
+        m = len(self._order)
+        side = max(5.0, 0.44 * m + 2.5 if m <= 9 else 0.34 * m + 2.9)
+        return (side, side)
 
     def _draw(self, fig):
-        import matplotlib as mpl
+        from matplotlib.colors import to_hex
 
+        t = theme.tokens()
         order = self._order
         m = len(order)
         cor = self._cor[np.ix_(order, order)]
         vmax = max(float(np.abs(cor - np.eye(m)).max()), 1e-3)
-        # The diagonal is self-correlation (always 1); it carries no information and,
-        # left in, saturates the diverging scale and visually dominates the panel.
-        # Mask it to a neutral background so the off-diagonal structure reads.
         disp = cor.copy()
         np.fill_diagonal(disp, np.nan)
-        cmap = mpl.colormaps[DIV_CMAP].copy()
-        cmap.set_bad("#f0f0f0")
+        cmap = theme.div_cmap().copy()
+        cmap.set_bad(t["neutral_soft"])
         ax = fig.subplots()
-        im = ax.imshow(disp, cmap=cmap, vmin=-vmax, vmax=vmax)  # diverging, 0-centered
+        im = ax.imshow(
+            disp, cmap=cmap, vmin=-vmax, vmax=vmax,
+            interpolation="nearest", aspect="equal",
+        )
+        ax.set_xticks(np.arange(-0.5, m, 1), minor=True)
+        ax.set_yticks(np.arange(-0.5, m, 1), minor=True)
+        ax.grid(which="minor", color=t["surface"], linewidth=1.6)
+        ax.tick_params(which="minor", length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        if m <= 10:
+            for i in range(m):
+                for j in range(m):
+                    if i == j:
+                        continue
+                    value = float(cor[i, j])
+                    color = to_hex(cmap((value + vmax) / (2 * vmax)))
+                    ax.text(
+                        j, i, f"{value:.2f}", ha="center", va="center",
+                        fontsize=7.3 if m <= 8 else 6.4,
+                        color=theme.readable_ink(color),
+                    )
+        tick = [str(self._topics[i]) for i in order]
+        font = 8.3 if m <= 8 else 7.2
         ax.set_xticks(range(m))
         ax.set_yticks(range(m))
-        tick = [str(self._topics[i]) for i in order]
-        ax.set_xticklabels(tick, fontsize=7, rotation=90)
-        ax.set_yticklabels(tick, fontsize=7)
+        ax.set_xticklabels(tick, fontsize=font, color=t["muted"])
+        ax.set_yticklabels(tick, fontsize=font, color=t["muted"])
+        ax.tick_params(length=0, pad=6)
+        ax.set_xlabel("topic", fontsize=8.6, color=t["muted"])
+        ax.set_ylabel("topic", fontsize=8.6, color=t["muted"])
+        cbar = fig.colorbar(
+            im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
+        )
+        theme.style_colorbar(cbar, "correlation")
         note = _METHOD_LABEL[self.method]
         if self.reference is not None:
-            note += f"; topic {self.reference} is the reference"
-        ax.set_title(f"{self.title}\n{note}", fontsize=9)
-        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="correlation")
+            note += f" · topic {self.reference} is the reference"
+        theme.left_title(ax, self.title, note)

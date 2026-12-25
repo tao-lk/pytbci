@@ -709,6 +709,7 @@ def _holdout_split(docs):
 def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
     """Render native topic, K-selection, and cross-validation panels."""
     import tbci.viz as viz
+    from tbci.shared import permutation_test, predicted_prevalence
 
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
@@ -798,6 +799,25 @@ def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
                     out_path / (prefix + "lda_document_map.html"),
                 ),
             ],
+        })
+        record("lda_document_inspector", lambda: {
+            "artifacts": [_save_png(
+                viz.document_inspector(lda, topic_data.docs, doc=0),
+                out_path / (prefix + "lda_document_inspector.png"),
+            )],
+        })
+        record("lda_permutation_test", lambda: {
+            "artifacts": [_save_png(
+                viz.permutation_test_plot(
+                    permutation_test(
+                        lda, topic_data.docs, topic_data.y_binary,
+                        n_perm=6 if quick else 12, topn=8, seed=3,
+                        iters=25 if quick else 40,
+                    ),
+                    covariate_name="y_binary",
+                ),
+                out_path / (prefix + "lda_permutation_test.png"),
+            )],
         })
         record("lda_dashboard_html", lambda: {
             "artifacts": [_save_dashboard_html(lda, topic_data, out_path / (prefix + "lda_dashboard.html"))],
@@ -905,6 +925,34 @@ def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
                 out_path / (prefix + "stm_content_covariate_topic0.png"),
             )],
         })
+        record("stm_predicted_prevalence_contrast", lambda: {
+            "artifacts": [_save_png(
+                viz.predicted_prevalence_plot(
+                    stm,
+                    results=predicted_prevalence(
+                        stm, X=topic_data.prev,
+                        feature_names=["x1", "x2", "treatment"],
+                        contrast={"treatment": [0.0, 1.0]},
+                        nsims=4 if quick else 8, n_sim=200, seed=0,
+                    ),
+                ),
+                out_path / (prefix + "stm_predicted_prevalence_contrast.png"),
+            )],
+        })
+        record("stm_predicted_prevalence_curve", lambda: {
+            "artifacts": [_save_png(
+                viz.predicted_prevalence_plot(
+                    stm,
+                    results=predicted_prevalence(
+                        stm, X=topic_data.prev,
+                        feature_names=["x1", "x2", "treatment"],
+                        continuous="x1", npoints=12,
+                        nsims=3 if quick else 6, n_sim=200, seed=0,
+                    ),
+                ),
+                out_path / (prefix + "stm_predicted_prevalence_curve.png"),
+            )],
+        })
 
     if tot is not None:
         record("tot_topics_over_time", lambda: {
@@ -951,6 +999,8 @@ def main(argv=None):
     parser.add_argument("--viz-dir", default=str(ROOT / "examples" / "output" / "figures"))
     parser.add_argument("--no-viz", action="store_true",
                         help="skip the visualization stage")
+    parser.add_argument("--palette", default=None,
+                        help="viz palette: dawn, autumn, ggstyle, or ocean")
     args = parser.parse_args(argv)
 
     data_path = Path(args.data_dir) / ("%s_template.csv" % args.lang)
@@ -966,6 +1016,16 @@ def main(argv=None):
     causal_checks = run_causal_layer(topic_data, fitted, args.lang)
     empirical_checks = run_empirical_suite(rows, args.lang)
     external_topic = run_external_topic_demo(topic_data)
+    if not args.no_viz:
+        from tbci.viz import available_palettes, set_palette
+        if args.palette:
+            known = available_palettes()
+            if args.palette not in known:
+                raise SystemExit(
+                    "--palette must be one of %s, got %r"
+                    % (", ".join(known), args.palette)
+                )
+            set_palette(args.palette)
     viz_checks = [] if args.no_viz else run_visualizations(
         topic_data, fitted, args.lang, args.viz_dir, quick=args.quick,
     )

@@ -1,47 +1,44 @@
-"""Panel 3: the disciplined pyLDAvis replacement.
+"""Term barchart and topic-similarity views.
 
-A **term barchart** (top words with named weighting modes, gated by the model's
-capability descriptor) and a **seriated topic-similarity heatmap** (K x K, ordered
-by hierarchical clustering) -- all pairwise relationships at full fidelity, with no
-spurious 2-D metric plane. The interactive build pairs the two: the seriated heatmap
-for the overview and a dropdown to pick a topic and read its top words.
+A term barchart shows one topic's leading words under a named weighting mode and
+gates each mode on the model's capability descriptor. The similarity heatmap
+keeps every pairwise topic relation at full fidelity, seriated by hierarchical
+clustering. The interactive build pairs both views behind a topic dropdown.
 """
 
 from __future__ import annotations
 
-import numpy as np
+from . import theme
+from .base import Panel, _require
 
-from .base import SEQ_CMAP, Panel, _require
-from .capability import capabilities
 
-_DARK = "#4C72B0"
-_LIGHT = "#C7D3E8"
+def _fig_text(value, limit):
+    text = str(value)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 def _topic_word(model):
     from ..shared.coherence import _as_topic_word
+
     phi = _as_topic_word(model)
     if phi.ndim == 3:
-        # A content-covariate model (SAGE) exposes a (K, G, V) per-group array; the
-        # group-agnostic panels use the group-averaged marginal. (The per-group
-        # wording lives in the dedicated content_covariate panel.)
+        # SAGE exposes a K x G x V array; the group-agnostic panels use the
+        # group-averaged marginal and the wording panel reads the full array.
         marg = getattr(model, "topic_word_marginal", None)
-        phi = np.asarray(marg, dtype=np.float64) if marg is not None else phi.mean(axis=1)
+        phi = phi.mean(axis=1) if marg is None else marg
     return phi
 
 
 def _scored_words(model, topic, mode, n, cap):
-    """Return ``[(word, weight), ...]`` for one topic under a weighting `mode`."""
-    from ..shared.inspect import frex, relevance, label_topics
+    import numpy as np
+
+    from ..shared.inspect import frex, label_topics, relevance
 
     if mode not in cap.word_modes:
         raise ValueError(
-            f"mode={mode!r} is not valid for {cap.name} (its topic_word is "
-            f"{cap.word_weight_label}); available modes: {cap.word_modes}"
+            f"mode={mode!r} is not valid for {cap.name}; "
+            f"available modes: {cap.word_modes}"
         )
-    # Use the 2-D (marginal) topic-word everywhere, so a content model's 3-D
-    # topic_word (SAGE) does not reach frex/relevance/label_topics, which assume
-    # (K, V). _topic_word collapses to the group-averaged marginal.
     phi = _topic_word(model)
     vocab = list(model.vocabulary)
     if mode == "prob":
@@ -62,38 +59,48 @@ def _scored_words(model, topic, mode, n, cap):
 
 
 class TermBarchart(Panel):
-    """Top words of one topic, weighted by a named mode, with the corpus-frequency
-    overlay. Optional inclusion-probability error bars (a bootstrap, so off by
-    default)."""
+    """Leading words of one topic under a named weighting mode."""
 
-    title = "Top words"
+    title = "Leading words"
 
     def __init__(self, model, *, topic, mode="prob", n=10, texts=None,
                  error_bars=False, n_boot=100, seed=0):
-        self.cap = capabilities(model)
+        import numpy as np
+
+        from ..shared.inspect import topic_labels
+
+        self.cap = capabilities_for(model)
         self.topic = int(topic)
         self.mode = mode
         self.n = n
         self._words = _scored_words(model, self.topic, mode, n, self.cap)
-        # Corpus-frequency overlay: the prevalence-weighted marginal
-        # p(w) = sum_t p(t) p(w|t). Only meaningful in "prob" mode -- frex / lift /
-        # relevance live on a different (non-probability) scale, so an overlay of
-        # p(w) ~ 0.02 against frex in [0, 1] would be a meaningless sliver.
+        self._labels = topic_labels(model)
+        self._label = (
+            self._labels[self.topic]
+            if self.topic < len(self._labels) else f"topic_{self.topic}"
+        )
+        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        self._n_topics = int(theta.shape[1])
+        self._prevalence = float(theta.mean(axis=0)[self.topic])
+
         self._overlay = None
         if mode == "prob":
             phi = _topic_word(model)
             vocab = {w: i for i, w in enumerate(model.vocabulary)}
-            theta = np.asarray(model.doc_topic, dtype=np.float64)
             pw = theta.mean(axis=0) @ phi
-            self._overlay = [float(pw[vocab[w]]) if w in vocab else 0.0 for w, _ in self._words]
+            self._overlay = [
+                float(pw[vocab[w]]) if w in vocab else 0.0 for w, _ in self._words
+            ]
         self._inclusion = None
         if error_bars:
             from ..shared.effects import standard_errors
 
-            tw = standard_errors(model, texts, of="top_words", method="bootstrap",
-                                 n_boot=n_boot, topn=n, seed=seed)
-            inc = {w: (p, lo, hi) for (w, p, lo, hi) in tw[self.topic].words}
-            self._inclusion = [inc.get(w) for w, _ in self._words]
+            tw = standard_errors(
+                model, texts, of="top_words", method="bootstrap",
+                n_boot=n_boot, topn=n, seed=seed,
+            )
+            cells = {w: (p, lo, hi) for (w, p, lo, hi) in tw[self.topic].words}
+            self._inclusion = [cells.get(w) for w, _ in self._words]
 
     def to_frame(self):
         import pandas as pd
@@ -110,42 +117,116 @@ class TermBarchart(Panel):
         return pd.DataFrame(rows)
 
     def _figsize(self):
-        return (5.5, max(2.2, 0.34 * len(self._words) + 1.0))
+        return (6.6, max(2.9, 0.37 * len(self._words) + 1.55))
 
     def _draw(self, fig):
+        import numpy as np
+
+        t = theme.tokens()
         words = [w for w, _ in self._words][::-1]
-        vals = [v for _, v in self._words][::-1]
+        vals = np.asarray([v for _, v in self._words][::-1], dtype=float)
         y = np.arange(len(words))
         ax = fig.subplots()
-        ax.barh(y, vals, color=_DARK, height=0.7, label="in topic", zorder=2)
+        theme.style_axes(ax, grid="x", spines=("top", "right", "left", "bottom"))
+        color = theme.topic_color(self.topic, n=_topic_count(self))
         if self._overlay is not None:
-            ax.barh(y, self._overlay[::-1], color=_LIGHT, height=0.7,
-                    label="corpus overall", zorder=1)
-            ax.legend(fontsize=7, loc="lower right")
+            overlay = np.asarray(self._overlay[::-1], dtype=float)
+            ax.barh(
+                y, overlay, height=0.66, color=t["primary_soft"],
+                edgecolor="none", zorder=1, label="Corpus frequency",
+            )
+        ax.barh(
+            y, vals, height=0.5, color=color, edgecolor="none", zorder=2,
+            label="Topic weight",
+        )
+        if self._inclusion is not None:
+            inc = [cell for cell in self._inclusion[::-1] if cell is not None]
+            if inc:
+                errs = np.asarray(
+                    [[max(0.0, p - lo) for p, lo, hi in inc],
+                     [max(0.0, hi - p) for p, lo, hi in inc]], dtype=float,
+                )
+                ax.errorbar(
+                    vals, y, xerr=errs, fmt="none", ecolor=t["ink_soft"],
+                    elinewidth=0.9, capsize=2.2, zorder=4,
+                )
+        span = float(max(vals.max(initial=0.0), 1e-12))
+        if self._overlay is not None:
+            span = max(span, float(max(self._overlay)))
+        ax.set_xlim(0, span * 1.22)
+        ax.set_ylim(-0.65, len(words) - 0.35)
         ax.set_yticks(y)
-        ax.set_yticklabels(words, fontsize=8)
-        label = self.cap.word_weight_label if self.mode == "prob" else self.mode
-        ax.set_xlabel(label)
-        ax.set_title(f"Topic {self.topic} — {self.mode}", fontsize=10)
+        ax.set_yticklabels(words, fontsize=9.2, color=t["ink_soft"])
+        for i, val in enumerate(vals):
+            ax.text(
+                val + span * 0.025, i, _fmt_weight(val), va="center", ha="left",
+                fontsize=7.8, color=t["muted"], zorder=5,
+            )
+        ax.set_xlabel(self.cap.word_weight_label if self.mode == "prob" else self.mode)
+        ax.xaxis.grid(True, color=t["grid"], lw=0.75, zorder=0)
+        if self._overlay is not None or self._inclusion is not None:
+            handles, labels = ax.get_legend_handles_labels()
+            ax.legend(
+                handles, labels, loc="lower right", frameon=True,
+                facecolor=t["surface"], edgecolor=t["border"], framealpha=0.92,
+                borderpad=0.6, handlelength=1.0, fontsize=7.6,
+            )
+        if theme.is_default_topic_label(self.topic, self._label):
+            title = f"Topic {self.topic}"
+        else:
+            title = f"Topic {self.topic} · {_fig_text(self._label, 46)}"
+        subtitle = (
+            f"{self.cap.name} · {self.mode} weights · prevalence "
+            f"{self._prevalence:.1%} · top {len(words)}"
+        )
+        if self.mode == "prob":
+            subtitle += " · pale bars = corpus frequency"
+        theme.left_title(ax, title, subtitle)
+
+
+def _topic_count(panel):
+    value = getattr(panel, "_n_topics", None)
+    if value is not None:
+        return int(value)
+    return None
+
+
+def _fmt_weight(value):
+    magnitude = abs(float(value))
+    if magnitude >= 100:
+        return f"{value:.0f}"
+    if magnitude >= 1:
+        return f"{value:.2f}"
+    if magnitude >= 0.001:
+        return f"{value:.3f}"
+    return f"{value:.1e}"
+
+
+def capabilities_for(model):
+    from .capability import capabilities
+
+    return capabilities(model)
 
 
 def _topic_distance(model, cap):
-    """K x K topic distance: sqrt-Jensen-Shannon for probability topic_word,
-    cosine distance for c-TF-IDF (which is not a distribution)."""
+    """K x K distance: sqrt-Jensen-Shannon for simplex phi, cosine otherwise."""
+    import numpy as np
+
     phi = _topic_word(model).astype(np.float64)
     k = phi.shape[0]
     if cap.prob_simplex_words:
         p = phi / np.clip(phi.sum(axis=1, keepdims=True), 1e-12, None)
-        # Vectorized over the inner pair: JS(p,q) = H(m) - (H(p)+H(q))/2, one numpy
-        # pass per row (O(K) Python iterations, not O(K^2) with a per-element KL).
-        ent = lambda a: -(a * np.log(np.clip(a, 1e-12, None))).sum(axis=-1)
-        h = ent(p)  # (K,) per-topic entropy
+
+        def ent(a):
+            return -(a * np.log(np.clip(a, 1e-12, None))).sum(axis=-1)
+
+        h = ent(p)
         d = np.zeros((k, k))
         for i in range(k):
-            m = 0.5 * (p[i] + p)            # (K, V)
-            js = ent(m) - 0.5 * (h[i] + h)  # (K,)
+            m = 0.5 * (p[i] + p)
+            js = ent(m) - 0.5 * (h[i] + h)
             d[i] = np.sqrt(np.clip(js, 0.0, None))
-        d = 0.5 * (d + d.T)                 # symmetrize away float drift
+        d = 0.5 * (d + d.T)
         np.fill_diagonal(d, 0.0)
         return d, "sqrt Jensen-Shannon"
     norm = phi / np.clip(np.linalg.norm(phi, axis=1, keepdims=True), 1e-12, None)
@@ -155,8 +236,7 @@ def _topic_distance(model, cap):
 
 
 def _seriate(dist):
-    """Hierarchical-clustering leaf order for a distance matrix (identity if scipy
-    is unavailable or K is tiny)."""
+    """Hierarchical-clustering leaf order; identity when scipy is absent."""
     k = dist.shape[0]
     if k < 3:
         return list(range(k)), None
@@ -172,61 +252,96 @@ def _seriate(dist):
 
 
 class TopicSimilarity(Panel):
-    """A seriated K x K topic-similarity heatmap -- every pairwise relationship at
-    full fidelity, ordered by hierarchical clustering, no spurious metric plane."""
+    """Seriated K x K topic-similarity heatmap at full pairwise fidelity."""
 
     title = "Topic similarity"
 
     def __init__(self, model):
         from ..shared.inspect import topic_labels
 
-        self.cap = capabilities(model)
+        self.cap = capabilities_for(model)
         self._dist, self.metric = _topic_distance(model, self.cap)
         self._order, self._linkage = _seriate(self._dist)
         self._labels = topic_labels(model)
 
     def to_frame(self):
+        import numpy as np
         import pandas as pd
 
         order = self._order
         sim = 1.0 - self._dist
-        labels = [f'{t}: {self._labels[t] if t < len(self._labels) else t}' for t in order]
-        return pd.DataFrame(sim[np.ix_(order, order)], index=labels, columns=labels)
+        labels = [
+            f"{t}: {self._labels[t] if t < len(self._labels) else t}"
+            for t in order
+        ]
+        return pd.DataFrame(
+            sim[np.ix_(order, order)], index=labels, columns=labels,
+        )
 
     def _figsize(self):
-        return (max(4.0, 0.4 * len(self._order) + 1.5),) * 2
+        k = len(self._order)
+        side = max(5.0, 0.44 * k + 2.5 if k <= 9 else 0.34 * k + 2.9)
+        return (side, side)
 
     def _draw(self, fig):
+        import numpy as np
+        from matplotlib.colors import to_hex
+
+        t = theme.tokens()
         order = self._order
         k = len(order)
         sim = (1.0 - self._dist)[np.ix_(order, order)]
+        cmap = theme.seq_cmap()
         ax = fig.subplots()
-        # Anchor the scale at 0 so color encodes the absolute similarity level: an
-        # all-0.9 block must read as uniformly high, not get contrast-stretched.
-        im = ax.imshow(sim, cmap=SEQ_CMAP, vmin=0.0, vmax=1.0)
+        ax.set_facecolor(t["surface_alt"])
+        im = ax.imshow(
+            sim, cmap=cmap, vmin=0.0, vmax=1.0,
+            interpolation="nearest", aspect="equal",
+        )
+        # White hairlines between cells make the matrix read as a grid of tiles
+        # instead of a smooth image, which matters once K grows past a handful.
+        ax.set_xticks(np.arange(-0.5, k, 1), minor=True)
+        ax.set_yticks(np.arange(-0.5, k, 1), minor=True)
+        ax.grid(which="minor", color=t["surface"], linewidth=1.6)
+        ax.tick_params(which="minor", length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
+        annotate = k <= 10
+        if annotate:
+            for i in range(k):
+                for j in range(k):
+                    value = float(sim[i, j])
+                    ax.text(
+                        j, i, f"{value:.2f}", ha="center", va="center",
+                        fontsize=7.2 if k <= 8 else 6.3,
+                        color=theme.readable_ink(to_hex(cmap(value))),
+                        fontweight=600 if i == j else 400,
+                    )
+        tick_font = 8.2 if k <= 8 else 7.2
         ax.set_xticks(range(k))
         ax.set_yticks(range(k))
-        ax.set_xticklabels([str(t) for t in order], fontsize=7, rotation=90)
-        ax.set_yticklabels([str(t) for t in order], fontsize=7)
-        ax.set_title(f"{self.title} (1 − {self.metric}, seriated)", fontsize=10)
-        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label=f"1 − {self.metric}")
+        ax.set_xticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
+        ax.set_yticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
+        ax.tick_params(length=0, pad=6)
+        ax.set_xlabel("topic", fontsize=8.6, color=t["muted"])
+        ax.set_ylabel("topic", fontsize=8.6, color=t["muted"])
+        cbar = fig.colorbar(
+            im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
+        )
+        theme.style_colorbar(cbar, "similarity")
+        theme.left_title(
+            ax, "Topic similarity",
+            f"1 − {self.metric} · seriated by hierarchical clustering · anchored at 0",
+        )
 
 
 class _InteractiveFigure:
-    """Thin wrapper around a Plotly ``Figure`` that gives it the panel-style
-    ``.to_html(path)`` writer. A raw Plotly ``Figure.to_html`` takes ``config`` as
-    its first positional argument and returns a string, so the documented
-    ``.to_html("page.html")`` call would silently write nothing; here it writes the
-    file. Every other attribute (``.show()``, ``.write_html()``, ``.write_image()``,
-    ``.data``, ``.layout``, ...) delegates to the underlying figure, available as
-    ``.figure``."""
+    """Thin wrapper around a Plotly Figure with a path-writing ``to_html``."""
 
     def __init__(self, figure):
         self.figure = figure
 
     def to_html(self, path=None, **kwargs):
-        """Write a self-contained interactive HTML page to ``path`` (matching the
-        panel renderers); with ``path=None`` return the HTML as a string."""
         if path is None:
             return self.figure.to_html(**kwargs)
         self.figure.write_html(path, **kwargs)
@@ -237,52 +352,82 @@ class _InteractiveFigure:
 
 
 def term_topic_browser(model, *, n=10, mode="prob"):
-    """An interactive (Plotly) term browser + topic-similarity heatmap: the seriated
-    K x K heatmap for the overview, and a dropdown to pick a topic and read its top
-    words. Returns an interactive view whose ``.to_html("page.html")`` writes a
-    self-contained page (the wrapped Plotly figure is at ``.figure``). Needs
-    ``tbci[viz]``."""
+    """Interactive topic overview: seriated heatmap plus a term browser."""
     go = _require("plotly.graph_objects", "viz")
     from plotly.subplots import make_subplots
+    import numpy as np
 
-    cap = capabilities(model)
+    t = theme.tokens()
+    cap = capabilities_for(model)
     sim_panel = TopicSimilarity(model)
     order = sim_panel._order
     sim = (1.0 - sim_panel._dist)[np.ix_(order, order)]
-    tick = [str(t) for t in order]
-
-    topics = list(range(_topic_word(model).shape[0]))
+    tick = [str(x) for x in order]
+    phi = _topic_word(model)
+    topics = list(range(phi.shape[0]))
     weight_label = cap.word_weight_label if mode == "prob" else mode
 
     fig = make_subplots(
-        rows=1, cols=2, column_widths=[0.55, 0.45], horizontal_spacing=0.12,
-        subplot_titles=("Topic similarity (seriated)", f"Top words ({mode})"),
+        rows=1, cols=2, column_widths=[0.5, 0.5], horizontal_spacing=0.14,
+        subplot_titles=("Seriated topic similarity", f"Leading words · {mode}"),
     )
     fig.add_trace(
-        go.Heatmap(z=sim, x=tick, y=tick, colorscale="Viridis", colorbar=dict(title="sim", x=0.46)),
+        go.Heatmap(
+            z=sim, x=tick, y=tick, colorscale=theme.plotly_scale("seq"),
+            zmin=0.0, zmax=1.0, xgap=2, ygap=2,
+            colorbar=dict(
+                title=dict(text="similarity", font=dict(size=11, color=t["muted"])),
+                thickness=10, len=0.62, x=0.455, y=0.42,
+                outlinewidth=0, tickfont=dict(size=10, color=t["muted"]),
+            ),
+            hovertemplate="topic %{x} vs topic %{y}<br>similarity %{z:.3f}<extra></extra>",
+        ),
         row=1, col=1,
     )
-    # One horizontal bar trace per topic; the dropdown toggles which is visible.
-    for t in topics:
-        words = _scored_words(model, t, mode, n, cap)
+    for topic in topics:
+        words = _scored_words(model, topic, mode, n, cap)
         ws = [w for w, _ in words][::-1]
         vs = [v for _, v in words][::-1]
         fig.add_trace(
-            go.Bar(x=vs, y=ws, orientation="h", marker_color=_DARK,
-                   visible=(t == topics[0]), name=f"topic {t}", showlegend=False),
+            go.Bar(
+                x=vs, y=ws, orientation="h",
+                marker=dict(color=theme.topic_color(topic, n=len(topics)), line=dict(width=0)),
+                visible=(topic == topics[0]), name=f"topic {topic}", showlegend=False,
+                hovertemplate="%{y}<br>" + weight_label + " %{x:.4g}<extra></extra>",
+            ),
             row=1, col=2,
         )
-    buttons = []
-    for i, t in enumerate(topics):
-        vis = [True] + [j == i for j in range(len(topics))]  # heatmap + the chosen bar
-        buttons.append(dict(label=f"topic {t}", method="update", args=[{"visible": vis}]))
-    fig.update_layout(
-        title=f"{cap.name}: topics and their words",
-        updatemenus=[dict(buttons=buttons, x=1.0, xanchor="right", y=1.16, yanchor="top",
-                          showactive=True)],
-        height=420, width=820, bargap=0.25,
+    steps = []
+    for i, topic in enumerate(topics):
+        visible = [True] + [j == i for j in range(len(topics))]
+        steps.append(dict(
+            label=f"Topic {topic}", method="update", args=[{"visible": visible}],
+        ))
+    theme.plotly_layout(
+        fig,
+        title=f"{cap.name} · topics and their words",
+        subtitle="Select a topic to inspect its leading words; the matrix stays ordered",
+        height=540, width=1080, showlegend=False,
+        margin=dict(l=76, r=44, t=132, b=68),
     )
-    fig.update_xaxes(title_text="topic", row=1, col=1)
-    fig.update_yaxes(title_text="topic", autorange="reversed", row=1, col=1)
-    fig.update_xaxes(title_text=weight_label, row=1, col=2)
+    fig.update_layout(
+        updatemenus=[dict(
+            buttons=steps, x=0.985, xanchor="right", y=1.115, yanchor="top",
+            showactive=True, bgcolor=t["surface"], bordercolor=t["border"],
+            borderwidth=1, font=dict(size=11, color=t["ink_soft"]),
+            active=0, direction="down",
+        )],
+        bargap=0.3,
+    )
+    fig.update_annotations(font=dict(size=12, color=t["ink_soft"]), y=0.91)
+    axis = dict(showgrid=False, showline=False, ticks="", automargin=True,
+                tickfont=dict(size=11, color=t["muted"]),
+                title_font=dict(size=11.5, color=t["muted"]))
+    fig.update_xaxes(title_text="topic", autorange="reversed", row=1, col=1, **axis)
+    fig.update_yaxes(title_text="topic", autorange="reversed", row=1, col=1, **axis)
+    fig.update_xaxes(
+        title_text=weight_label, showgrid=True, gridcolor=t["grid"],
+        zeroline=False, showline=False, row=1, col=2
+    )
+    fig.update_yaxes(row=1, col=2, **axis)
     return _InteractiveFigure(fig)

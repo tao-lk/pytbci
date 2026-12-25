@@ -1,34 +1,25 @@
-"""The content-covariate view -- how a topic is *worded* across groups.
-
-For an STM/SAGE content model, the topic-word distribution is covariate-conditional:
-the same topic is phrased differently by, say, party or decade. The design's
-guardrail is to surface that per-group distribution rather than silently collapse it
-to a reference snapshot. This panel takes one topic and shows, for the union of each
-group's top words, ``p(w | topic, group)`` as a words x groups heatmap -- so a word
-emphasized in one group and not another reads off a single row.
-
-It is refused for a model with no content covariate (a plain STM fit on prevalence
-only, or any non-content model).
-"""
+"""Content-covariate wording view across groups."""
 
 from __future__ import annotations
 
 import numpy as np
 
-from .base import SEQ_CMAP, Panel
+from . import theme
+from .base import Panel
 from .capability import capabilities
 
 
+def _short(text, limit=24):
+    value = str(text)
+    return value if len(value) <= limit else value[: limit - 1] + "…"
+
+
 def _per_group_topic_word(model, cap):
-    """The (K, G, V) per-group topic-word array and the group names, or a clear
-    refusal for a model that carries no content covariate."""
     if not cap.content_covariate:
         raise ValueError(
             f"{cap.name} has no content covariate; the per-group wording view needs "
-            "an STM or SAGE content model (fit with content=)."
+            "an STM or SAGE content model fit with content=."
         )
-    # STM exposes topic_word_by_group (and raises if fit without content); SAGE's
-    # own topic_word is already the 3-D per-group array.
     if hasattr(model, "topic_word_by_group"):
         try:
             arr = np.asarray(model.topic_word_by_group, dtype=np.float64)
@@ -47,7 +38,7 @@ def _per_group_topic_word(model, cap):
 
 
 class ContentCovariate(Panel):
-    """One topic's wording across content-covariate groups, p(w | topic, group)."""
+    """One topic's wording across content-covariate groups."""
 
     title = "Topic wording by group"
 
@@ -58,37 +49,37 @@ class ContentCovariate(Panel):
         arr, self.groups = _per_group_topic_word(model, self.cap)
         self.topic = int(topic)
         if not 0 <= self.topic < arr.shape[0]:
-            raise ValueError(f"topic {self.topic} out of range (num_topics={arr.shape[0]})")
+            raise ValueError(
+                f"topic {self.topic} out of range; num_topics={arr.shape[0]}"
+            )
         self.n = int(n)
-        phi = arr[self.topic]                       # (G, V)
+        phi = arr[self.topic]
         vocab = list(model.vocabulary)
 
-        # Union of each group's top-n words, ordered by mean prob across groups so
-        # the most prominent words sit at the top and per-group emphasis reads down.
         seen, ids = set(), []
-        for g in range(phi.shape[0]):
-            for i in np.argsort(phi[g])[::-1][: self.n]:
-                if int(i) not in seen:
-                    seen.add(int(i))
-                    ids.append(int(i))
+        for group_index in range(phi.shape[0]):
+            for index in np.argsort(phi[group_index])[::-1][: self.n]:
+                if int(index) not in seen:
+                    seen.add(int(index))
+                    ids.append(int(index))
         mean = phi.mean(axis=0)
-        ids.sort(key=lambda i: -mean[i])
+        ids.sort(key=lambda index: -mean[index])
         self._ids = ids
-        self._words = [vocab[i] for i in ids]
-        self._mat = phi[:, ids].T                   # (W, G)
+        self._words = [vocab[index] for index in ids]
+        self._mat = phi[:, ids].T
         labels = topic_labels(model)
-        self.label = labels[self.topic] if self.topic < len(labels) else f"topic_{self.topic}"
+        self.label = (
+            labels[self.topic] if self.topic < len(labels)
+            else f"topic_{self.topic}"
+        )
 
     def to_frame(self):
-        """Long form: group, word, prob, and whether the word is in that group's
-        own top-n."""
         import pandas as pd
 
-        # which (word, group) pairs are in that group's top-n, for the flag
         topn_by_group = {}
-        for gi in range(self._mat.shape[1]):
-            order = np.argsort(self._mat[:, gi])[::-1][: self.n]
-            topn_by_group[gi] = set(int(i) for i in order)
+        for group_index in range(self._mat.shape[1]):
+            order = np.argsort(self._mat[:, group_index])[::-1][: self.n]
+            topn_by_group[group_index] = {int(i) for i in order}
         rows = []
         for wi, word in enumerate(self._words):
             for gi, group in enumerate(self.groups):
@@ -100,28 +91,76 @@ class ContentCovariate(Panel):
         return pd.DataFrame(rows)
 
     def matrix(self):
-        """The words x groups probability matrix as a wide DataFrame."""
         import pandas as pd
 
-        return pd.DataFrame(self._mat, index=self._words, columns=[str(g) for g in self.groups])
+        return pd.DataFrame(
+            self._mat, index=self._words, columns=[str(group) for group in self.groups],
+        )
 
     def _figsize(self):
         w, g = self._mat.shape
-        return (max(4.5, 1.1 * g + 2.5), max(2.5, 0.32 * w + 1.2))
+        return (max(5.4, 1.1 * g + 2.5), max(3.2, 0.34 * w + 1.7))
 
     def _draw(self, fig):
+        from matplotlib.colors import to_hex
+
+        t = theme.tokens()
         w, g = self._mat.shape
         ax = fig.subplots()
-        im = ax.imshow(self._mat, cmap=SEQ_CMAP, aspect="auto", vmin=0.0)
+        ax.set_facecolor(t["surface_alt"])
+        cmap = theme.seq_cmap()
+        vmax = max(float(self._mat.max(initial=0.0)), 1e-9)
+        im = ax.imshow(
+            self._mat, cmap=cmap, aspect="auto", vmin=0.0, vmax=vmax,
+            interpolation="nearest",
+        )
+        ax.set_xticks(np.arange(-0.5, g, 1), minor=True)
+        ax.set_yticks(np.arange(-0.5, w, 1), minor=True)
+        ax.grid(which="minor", color=t["surface"], linewidth=1.6)
+        ax.tick_params(which="minor", length=0)
+        for spine in ax.spines.values():
+            spine.set_visible(False)
         ax.set_xticks(range(g))
-        ax.set_xticklabels([str(x) for x in self.groups], fontsize=8, rotation=30, ha="right")
         ax.set_yticks(range(w))
-        ax.set_yticklabels(self._words, fontsize=7)
-        ax.set_title(f"Topic {self.topic}: {self.label} — wording by group", fontsize=9)
-        fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04, label="P(word | topic, group)")
+        rotation = 0 if g <= 4 else 28
+        ha = "center" if g <= 4 else "right"
+        ax.set_xticklabels(
+            [_short(group, 22) for group in self.groups], fontsize=8.2,
+            rotation=rotation, ha=ha, color=t["ink_soft"],
+        )
+        ax.set_yticklabels(self._words, fontsize=8.2, color=t["ink_soft"])
+        ax.tick_params(length=0, pad=6)
+        topn = {}
+        for gi in range(g):
+            order = np.argsort(self._mat[:, gi])[::-1][: self.n]
+            topn[gi] = {int(i) for i in order}
+        cell_count = w * g
+        if cell_count <= 140:
+            font = 7.0 if cell_count <= 80 else 6.1
+            for wi in range(w):
+                for gi in range(g):
+                    value = float(self._mat[wi, gi])
+                    ax.text(
+                        gi, wi, f"{value:.3f}", ha="center", va="center",
+                        fontsize=font, color=theme.readable_ink(
+                            to_hex(cmap(value / vmax))
+                        ),
+                        fontweight=600 if wi in topn[gi] else 400,
+                    )
+        ax.set_xlabel("Content group", fontsize=8.6, color=t["muted"], labelpad=8)
+        cbar = fig.colorbar(
+            im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=30,
+        )
+        theme.style_colorbar(cbar, "P(word | topic, group)")
+        subtitle = (
+            "P(word | topic, group) · bold marks each group's leading words"
+            f" · top {self.n} union"
+        )
+        if theme.is_default_topic_label(self.topic, self.label):
+            heading = f"Topic {self.topic}"
+        else:
+            heading = f"Topic {self.topic} · {_short(self.label, 42)}"
+        theme.left_title(ax, heading, subtitle)
 
     def contrast(self, model, group_a, group_b, *, n=10):
-        """Convenience wrapper over the model's ``word_contrast`` for this topic:
-        words that most distinguish how the topic is worded in ``group_a`` vs
-        ``group_b``."""
         return model.word_contrast(self.topic, group_a, group_b, n=n)

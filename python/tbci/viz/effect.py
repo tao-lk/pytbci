@@ -1,40 +1,33 @@
-"""Panel 2: the covariate effect plot -- *the* results figure for STM papers.
-
-A per-topic forest plot of one covariate's effect on topic prevalence, with the
-method-of-composition confidence intervals, and the guardrails the design
-calls for:
-
-- CIs are drawn only where a theta posterior exists. For an embedding / cluster
-  model (``theta_posterior == "none"``) the panel draws point estimates and says
-  so; pass ``method="bootstrap"`` to get intervals there.
-- A topic the bootstrap flagged ``reliable == False`` is rendered as a ghosted
-  point estimate, not a band (its SE is ``NaN``).
-- The uncertainty is labeled for what it is: a Gibbs model's Dirichlet-conditional
-  (within-document) uncertainty is not a logistic-normal posterior.
-"""
+"""Covariate effect forest plot for prevalence models."""
 
 from __future__ import annotations
 
+from . import theme
 from .base import Panel
 from .capability import capabilities
 
 _POSTERIOR_LABEL = {
-    "logistic_normal": "logistic-normal posterior (method of composition)",
-    "dirichlet": "Dirichlet-conditional, within-document (method of composition)",
-    "none": "bootstrap (refit) intervals",
+    "posterior": "model posterior · method of composition",
+    "logistic_normal": "logistic-normal posterior · method of composition",
+    "dirichlet": "Dirichlet-conditional · within-document · method of composition",
+    "none": "bootstrap · refit intervals",
 }
 
 
+def _short(text, limit=44):
+    value = str(text)
+    return value if len(value) <= limit else value[: limit - 1] + "…"
+
+
 class EffectPlot(Panel):
-    """One covariate's effect on each topic's prevalence, with CIs."""
+    """One covariate's effect on each topic's prevalence, with honest intervals."""
 
     title = "Covariate effect on topic prevalence"
 
     def __init__(self, model, corpus=None, *, formula=None, data=None, X=None,
                  feature=None, feature_names=None, method="composition",
                  nsims=50, n_boot=200, ci=0.95, seed=0):
-        from ..shared.effects import estimate_effect
-        from ..shared.effects import standard_errors
+        from ..shared.effects import estimate_effect, standard_errors
         from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
@@ -43,7 +36,6 @@ class EffectPlot(Panel):
 
         no_posterior = method == "composition" and self.cap.theta_posterior == "none"
         if no_posterior:
-            # No theta posterior to compose: point estimates only, say so.
             effects = estimate_effect(
                 model.doc_topic, X=X, formula=formula, data=data,
                 feature_names=feature_names, ci=ci,
@@ -51,7 +43,7 @@ class EffectPlot(Panel):
             self.has_ci = False
             self.uncertainty = "none"
             self.note = (
-                f"{self.cap.name} has no theta posterior; showing point estimates. "
+                f"{self.cap.name} exposes no theta posterior; showing point estimates. "
                 "Pass method='bootstrap' for intervals."
             )
         else:
@@ -61,18 +53,19 @@ class EffectPlot(Panel):
                 n_boot=n_boot, ci=ci, seed=seed,
             )
             self.has_ci = True
-            self.uncertainty = "bootstrap" if method == "bootstrap" else self.cap.theta_posterior
+            self.uncertainty = (
+                "bootstrap" if method == "bootstrap" else self.cap.theta_posterior
+            )
 
-        self._effects = {e.topic: e for e in effects}
+        self._effects = {effect.topic: effect for effect in effects}
         self._fnames = effects[0].feature_names
         self._labels = topic_labels(model)
-        # default to the first non-intercept feature
         self.feature = feature if feature is not None else self._default_feature()
 
     def _default_feature(self):
-        for f in self._fnames:
-            if f.lower() not in ("intercept", "(intercept)", "const"):
-                return f
+        for name in self._fnames:
+            if name.lower() not in ("intercept", "(intercept)", "const"):
+                return name
         return self._fnames[0]
 
     def _feature_index(self):
@@ -89,57 +82,107 @@ class EffectPlot(Panel):
 
         j = self._feature_index()
         rows = []
-        for t in sorted(self._effects):
-            e = self._effects[t]
-            se = float(e.se[j])
-            reliable = not np.isnan(se)
+        for topic in sorted(self._effects):
+            effect = self._effects[topic]
+            se = float(effect.se[j])
             row = {
-                "topic": t,
-                "label": self._labels[t] if t < len(self._labels) else f"topic_{t}",
+                "topic": topic,
+                "label": (
+                    self._labels[topic] if topic < len(self._labels)
+                    else f"topic_{topic}"
+                ),
                 "feature": self.feature,
-                "coef": float(e.coef[j]),
+                "coef": float(effect.coef[j]),
                 "se": se,
-                "reliable": reliable,
+                "reliable": not np.isnan(se),
             }
             if self.has_ci:
-                row["ci_low"] = float(e.ci_low[j])
-                row["ci_high"] = float(e.ci_high[j])
+                row["ci_low"] = float(effect.ci_low[j])
+                row["ci_high"] = float(effect.ci_high[j])
             rows.append(row)
         return pd.DataFrame(rows)
 
     def _figsize(self):
-        return (6.5, max(2.5, 0.42 * len(self._effects) + 1.2))
+        return (7.1, max(3.0, 0.46 * len(self._effects) + 1.65))
 
     def _draw(self, fig, *, sort=True):
         import numpy as np
 
+        t = theme.tokens()
         df = self.to_frame()
         if sort:
-            df = df.sort_values("coef")
+            df = df.sort_values("coef").reset_index(drop=True)
         k = len(df)
         ax = fig.subplots()
+        theme.style_axes(ax, grid="x", spines=("top", "right", "left"))
         y = np.arange(k)
-        # A single neutral color: position relative to the zero line already encodes
-        # sign, so recoloring by sign would be redundant, colorblind-fragile, and
-        # (for political-text results) value-laden. Reliability is what we encode:
-        # a solid marker + band for reliable estimates, an open marker for ghosted.
-        color = "#4C72B0"
-        for i, (_, r) in enumerate(df.iterrows()):
-            draw_band = self.has_ci and r["reliable"]
+        for i in range(k):
+            if i % 2 == 0:
+                ax.axhspan(i - 0.44, i + 0.44, color=t["surface_alt"], zorder=0, lw=0)
+        color = t["primary"]
+        extent = [0.0]
+        for i, (_, row) in enumerate(df.iterrows()):
+            coef = float(row["coef"])
+            extent.append(coef)
+            draw_band = self.has_ci and row["reliable"]
             if draw_band:
-                ax.plot([r["ci_low"], r["ci_high"]], [i, i], color=color, lw=2.2, alpha=0.85,
-                        solid_capstyle="round", zorder=2)
-                ax.plot(r["coef"], i, "o", color=color, ms=6, zorder=3)
+                lo, hi = float(row["ci_low"]), float(row["ci_high"])
+                extent.extend([lo, hi])
+                ax.plot(
+                    [lo, hi], [i, i], color=color, lw=2.3, alpha=0.82,
+                    solid_capstyle="round", zorder=2,
+                )
+                ax.plot(
+                    coef, i, "o", color=color, ms=6.4, mec=t["surface"],
+                    mew=1.0, zorder=3,
+                )
             else:
-                # ghosted point estimate: open marker, no band
-                ax.plot(r["coef"], i, "o", mfc="white", mec=color, ms=6, zorder=3)
-        ax.axvline(0.0, color="0.4", lw=1.0, zorder=1)
+                ax.plot(
+                    coef, i, "o", mfc=t["surface"], mec=color, mew=1.8,
+                    ms=6.4, zorder=3,
+                )
+        xmin, xmax = float(min(extent)), float(max(extent))
+        span = max(xmax - xmin, 1e-9)
+        ax.set_xlim(xmin - span * 0.08, xmax + span * 0.22)
+        ax.axvline(0.0, color=t["zero"], lw=1.0, zorder=1)
+        for i, (_, row) in enumerate(df.iterrows()):
+            coef = float(row["coef"])
+            anchor = coef
+            if self.has_ci and row["reliable"]:
+                anchor = max(abs(float(row["ci_high"])), abs(coef))
+                if float(row["ci_high"]) < 0:
+                    anchor = float(row["ci_high"])
+                else:
+                    anchor = float(row["ci_high"])
+            ax.text(
+                anchor + span * 0.035, i, f"{coef:+.3f}", va="center", ha="left",
+                fontsize=7.6, color=t["muted"],
+            )
+        def _row_label(topic, label):
+            tid = int(topic)
+            if theme.is_default_topic_label(tid, label):
+                return str(tid)
+            return f"{tid} · {_short(label)}"
+
         ax.set_yticks(y)
-        ax.set_yticklabels([f'{int(r["topic"])}: {r["label"]}' for _, r in df.iterrows()],
-                           fontsize=8)
-        ax.set_xlabel(f"effect of {self.feature} on topic proportion")
+        ax.set_yticklabels(
+            [_row_label(row["topic"], row["label"]) for _, row in df.iterrows()],
+            fontsize=8.8, color=t["ink_soft"],
+        )
+        ax.tick_params(axis="y", length=0, pad=8)
+        ax.set_ylim(-0.6, k - 0.4)
+        ax.set_xlabel(f"Effect of {self.feature} on topic proportion")
         pct = int(round(self.ci_level * 100))
-        unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
-        title = f"{self.title}\n{pct}% CI — {unc}" if self.has_ci else \
-            f"{self.title}\npoint estimates ({self.note})"
-        ax.set_title(title, fontsize=9)
+        if self.has_ci:
+            unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
+            title = f"Effect of {self.feature} on topic prevalence"
+            subtitle = f"{pct}% CI · {unc}"
+            if not bool(df["reliable"].all()):
+                subtitle += " · hollow markers have unreliable intervals"
+        else:
+            title = f"Effect of {self.feature} on topic prevalence"
+            subtitle = (
+                f"Point estimates only · {self.cap.name} exposes no theta posterior"
+                " · pass method='bootstrap' for intervals"
+            )
+        theme.left_title(ax, title, subtitle)

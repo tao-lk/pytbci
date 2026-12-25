@@ -3,7 +3,7 @@
 Coordinates come from one of three paths:
 
 - direct 2-D document coordinates;
-- higher-dimensional document embeddings projected with PCA, UMAP, t-SNE, or a
+- higher-dimensional embeddings projected with PCA, UMAP, t-SNE, or a
   caller-supplied ``projection=`` callable;
 - the CLR transform of ``doc_topic`` projected by PCA when no embeddings are given.
 
@@ -15,26 +15,16 @@ from __future__ import annotations
 
 import numpy as np
 
-from .base import SEQ_CMAP, Panel, _require
+from . import theme
+from .base import Panel, _require
 from .capability import capabilities
 from .correlation import _clr
 
-_OKABE_ITO = ["#E69F00", "#56B4E9", "#009E73", "#F0E442",
-              "#0072B2", "#D55E00", "#CC79A7", "#000000"]
-_GRAY = "#CCCCCC"
-_HIGHLIGHT = "#0072B2"
 _MAX_CATEGORICAL = 8
 
 
 class DocumentMap(Panel):
-    """A 2-D map of the document cloud, colored by dominant topic.
-
-    ``doc_embeddings`` may be already 2-D or any higher-dimensional embedding
-    matrix. ``method`` selects the projection: ``"pca"`` (default), ``"umap"``,
-    ``"tsne"``, or ``"raw"`` for direct 2-D coordinates. A ``projection`` callable
-    overrides ``method`` so an external library can supply coordinates without
-    adding a runtime dependency.
-    """
+    """A 2-D map of the document cloud, colored by dominant topic."""
 
     title = "Document map"
     interactive = True
@@ -55,6 +45,7 @@ class DocumentMap(Panel):
 
         theta = np.asarray(model.doc_topic, dtype=np.float64)
         self._dominant = theta.argmax(axis=1)
+        self._n_topics = int(theta.shape[1])
 
         if doc_embeddings is not None:
             coords = np.asarray(doc_embeddings, dtype=np.float64)
@@ -102,7 +93,7 @@ class DocumentMap(Panel):
                         "projection= with an external reducer, or use method='pca'"
                     ) from exc
                 reducer = umap.UMAP(
-                    n_components=2, n_neighbors=int(n_neighbors), random_state=self.seed
+                    n_components=2, n_neighbors=int(n_neighbors), random_state=self.seed,
                 )
                 xy = np.asarray(reducer.fit_transform(coords), dtype=np.float64)
                 self._projection_label = "UMAP, non-metric"
@@ -137,7 +128,9 @@ class DocumentMap(Panel):
             u, s, _vt = np.linalg.svd(centered, full_matrices=False)
             xy = u[:, :2] * s[:2]
             total = float(np.sum(s ** 2))
-            self.var_explained = float(np.sum(s[:2] ** 2) / total) if total > 0 else None
+            self.var_explained = (
+                float(np.sum(s[:2] ** 2) / total) if total > 0 else None
+            )
             self.source = "topic proportions"
             self._projection_label = "CLR-PCA"
 
@@ -152,8 +145,8 @@ class DocumentMap(Panel):
             return np.arange(n)
         rng = np.random.default_rng(self.seed)
         idx = []
-        for g in np.unique(self._dominant):
-            gi = np.where(self._dominant == g)[0]
+        for group in np.unique(self._dominant):
+            gi = np.where(self._dominant == group)[0]
             take = min(len(gi), max(1, round(len(gi) * max_points / n)))
             idx.append(rng.choice(gi, size=take, replace=False))
         out = np.concatenate(idx)
@@ -172,76 +165,187 @@ class DocumentMap(Panel):
         })
 
     def _palette_topics(self):
-        topics = sorted(int(t) for t in np.unique(self._dom))
-        return topics, len(topics) <= _MAX_CATEGORICAL
+        topics = sorted(int(topic) for topic in np.unique(self._dom))
+        limit = min(_MAX_CATEGORICAL, len(theme.tokens()["sequence"]))
+        return topics, len(topics) <= limit
 
     def _figsize(self):
-        return (6.5, 5.5)
+        return (7.1, 5.5)
+
+    def _subtitle(self):
+        parts = [self.source, self._projection_label]
+        if self.var_explained is not None:
+            parts.append(f"{self.var_explained:.0%} of variance in 2 axes")
+        elif self._projection_label in ("UMAP, non-metric", "t-SNE, non-metric"):
+            parts.append("distances are not meaningful")
+        if self.sampled:
+            parts.append(f"showing {len(self._sample):,} of {self.n_total:,} documents")
+        parts.append("each point is one document")
+        return " · ".join(parts)
 
     def _caption(self):
-        tail = self._projection_label
-        if self.var_explained is not None:
-            tail += f", {self.var_explained:.0%} of variance in 2 axes"
-        elif self._projection_label in ("UMAP, non-metric", "t-SNE, non-metric"):
-            tail += "; distances are not meaningful"
-        if self.sampled:
-            tail += f"; showing {len(self._sample):,} of {self.n_total:,} (sampled)"
-        return f"{self.title} — {self.source}; {tail}"
+        return f"{self.title} · {self._subtitle()}"
 
     def _draw(self, fig):
+        t = theme.tokens()
         ax = fig.subplots()
+        theme.style_axes(ax, grid="both", spines=("top", "right", "left", "bottom"))
         xy, dom = self._xy, self._dom
         topics, categorical = self._palette_topics()
 
         if self.highlight_topic is not None:
             other = dom != self.highlight_topic
             hit = dom == self.highlight_topic
-            ax.scatter(xy[other, 0], xy[other, 1], s=8, c=_GRAY, alpha=0.35, linewidths=0)
-            ax.scatter(xy[hit, 0], xy[hit, 1], s=14, c=_HIGHLIGHT, alpha=0.85,
-                       linewidths=0, label=f"topic {self.highlight_topic}")
-            ax.legend(fontsize=7, loc="best", markerscale=1.5)
+            ax.scatter(
+                xy[other, 0], xy[other, 1], s=10, c=t["dead"], alpha=0.28,
+                linewidths=0, zorder=2, label="Other documents",
+            )
+            color = theme.topic_color(self.highlight_topic, n=self._n_topics)
+            ax.scatter(
+                xy[hit, 0], xy[hit, 1], s=18, c=color, alpha=0.86,
+                edgecolors=t["surface"], linewidths=0.35, zorder=3,
+                label=f"Topic {self.highlight_topic}",
+            )
+            if hit.any():
+                cx, cy = float(np.median(xy[hit, 0])), float(np.median(xy[hit, 1]))
+                ax.annotate(
+                    str(self.highlight_topic), (cx, cy), ha="center", va="center",
+                    fontsize=8.0, fontweight=700,
+                    color=theme.readable_ink(color),
+                    bbox=dict(
+                        boxstyle="round,pad=0.38", facecolor=t["surface"],
+                        edgecolor=color, linewidth=1.4,
+                    ),
+                    zorder=6,
+                )
+            ax.legend(
+                loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
+                fontsize=8.0, markerscale=1.6, handletextpad=0.4, labelspacing=0.8,
+            )
         elif categorical:
-            for i, t in enumerate(topics):
-                m = dom == t
-                ax.scatter(xy[m, 0], xy[m, 1], s=12, c=_OKABE_ITO[i % len(_OKABE_ITO)],
-                           alpha=0.75, linewidths=0, label=f"topic {t}")
-            ax.legend(fontsize=7, loc="best", ncol=2, markerscale=1.5)
+            for topic in topics:
+                mask = dom == topic
+                color = theme.topic_color(topic, n=self._n_topics)
+                ax.scatter(
+                    xy[mask, 0], xy[mask, 1], s=16, c=color, alpha=0.72,
+                    edgecolors=t["surface"], linewidths=0.25, zorder=2,
+                    label=f"Topic {topic}",
+                )
+                if mask.any():
+                    cx, cy = float(np.median(xy[mask, 0])), float(np.median(xy[mask, 1]))
+                    ax.annotate(
+                        str(topic), (cx, cy), ha="center", va="center",
+                        fontsize=7.6, fontweight=700, color=theme.readable_ink(color),
+                        bbox=dict(
+                            boxstyle="circle,pad=0.3", facecolor=color,
+                            edgecolor=t["surface"], linewidth=1.1,
+                        ),
+                        zorder=6,
+                    )
+            ax.legend(
+                loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
+                fontsize=7.8, markerscale=1.7, handletextpad=0.4, labelspacing=0.65,
+                title="Dominant topic", title_fontsize=8.2,
+            )
         else:
-            hb = ax.hexbin(xy[:, 0], xy[:, 1], gridsize=40, cmap=SEQ_CMAP, mincnt=1)
-            fig.colorbar(hb, ax=ax, fraction=0.046, pad=0.04, label="documents")
-            ax.text(0.99, 0.01, f"{len(topics)} topics — pass highlight_topic= to color one",
-                    transform=ax.transAxes, fontsize=6, ha="right", va="bottom", color="0.4")
+            hb = ax.hexbin(
+                xy[:, 0], xy[:, 1], gridsize=42, cmap=theme.seq_cmap(),
+                mincnt=1, linewidths=0, zorder=2,
+            )
+            cbar = fig.colorbar(hb, ax=ax, fraction=0.046, pad=0.035)
+            theme.style_colorbar(cbar, "Documents per cell")
+            ax.text(
+                0.985, 0.02,
+                f"{len(topics)} topics · pass highlight_topic= to isolate one",
+                transform=ax.transAxes, fontsize=7.4, ha="right", va="bottom",
+                color=t["muted"], zorder=5,
+                bbox=dict(
+                    boxstyle="round,pad=0.35", facecolor=t["surface"],
+                    edgecolor=t["border"], linewidth=0.7, alpha=0.92,
+                ),
+            )
 
-        ax.set_xticks([])
-        ax.set_yticks([])
-        ax.set_xlabel("dimension 1")
-        ax.set_ylabel("dimension 2")
-        ax.set_title(self._caption(), fontsize=9)
+        ax.tick_params(labelbottom=False, labelleft=False, length=0)
+        ax.set_xlabel("Dimension 1", fontsize=8.4, color=t["muted"])
+        ax.set_ylabel("Dimension 2", fontsize=8.4, color=t["muted"])
+        theme.left_title(ax, self.title, self._subtitle())
 
     def to_html(self, path=None, **kwargs):
         """An interactive Plotly scatter colored by dominant topic."""
-        px = _require("plotly.express", "viz")
-        import pandas as pd
-
+        go = _require("plotly.graph_objects", "viz")
+        t = theme.tokens()
         df = self.to_frame()
-        df = df.rename(columns={"dominant_topic": "topic"})
-        df["topic"] = df["topic"].astype(str)
+        xy, dom = self._xy, self._dom
         topics, categorical = self._palette_topics()
-        if self.highlight_topic is not None:
-            df["topic"] = np.where(
-                df["dominant_topic"] == self.highlight_topic
-                if "dominant_topic" in df.columns else df["topic"] == str(self.highlight_topic),
-                f"topic {self.highlight_topic}",
-                "other")
-        fig = px.scatter(
-            df, x="x", y="y", color="topic", render_mode="webgl",
-            hover_data={"doc": True, "x": False, "y": False},
-            color_discrete_sequence=_OKABE_ITO if categorical else None,
-            title=self._caption(),
+        fig = go.Figure()
+        base_hover = (
+            "document %{customdata[0]}<br>topic %{customdata[1]}"
+            "<br>dimension 1 %{x:.2f}<br>dimension 2 %{y:.2f}<extra></extra>"
         )
-        fig.update_traces(marker=dict(size=5, opacity=0.7))
-        fig.update_layout(xaxis_title="dimension 1", yaxis_title="dimension 2",
-                          legend_title="dominant topic")
+        if self.highlight_topic is not None:
+            other = dom != self.highlight_topic
+            hit = dom == self.highlight_topic
+            if other.any():
+                fig.add_trace(go.Scattergl(
+                    x=xy[other, 0], y=xy[other, 1], mode="markers",
+                    name="Other documents",
+                    customdata=np.column_stack([self._sample[other], dom[other]]),
+                    marker=dict(size=5, color=t["dead"], opacity=0.3),
+                    hovertemplate=base_hover,
+                ))
+            if hit.any():
+                color = theme.topic_color(self.highlight_topic, n=self._n_topics)
+                fig.add_trace(go.Scattergl(
+                    x=xy[hit, 0], y=xy[hit, 1], mode="markers",
+                    name=f"Topic {self.highlight_topic}",
+                    customdata=np.column_stack([self._sample[hit], dom[hit]]),
+                    marker=dict(size=7, color=color, opacity=0.88,
+                                line=dict(width=0.6, color=t["surface"])),
+                    hovertemplate=base_hover,
+                ))
+        elif categorical:
+            for topic in topics:
+                mask = dom == topic
+                color = theme.topic_color(topic, n=self._n_topics)
+                fig.add_trace(go.Scattergl(
+                    x=xy[mask, 0], y=xy[mask, 1], mode="markers",
+                    name=f"Topic {topic}",
+                    customdata=np.column_stack([self._sample[mask], dom[mask]]),
+                    marker=dict(size=6, color=color, opacity=0.76),
+                    hovertemplate=base_hover,
+                ))
+        else:
+            fig.add_trace(go.Scattergl(
+                x=xy[:, 0], y=xy[:, 1], mode="markers",
+                name="Documents",
+                customdata=np.column_stack([self._sample, dom]),
+                marker=dict(
+                    size=5.5, color=dom.astype(float), opacity=0.74,
+                    colorscale=theme.plotly_scale("seq"), showscale=True,
+                    colorbar=dict(
+                        title=dict(text="Dominant topic",
+                                   font=dict(size=11, color=t["muted"])),
+                        thickness=10, len=0.62, outlinewidth=0,
+                        tickfont=dict(size=10, color=t["muted"]),
+                    ),
+                ),
+                hovertemplate=base_hover,
+            ))
+        theme.plotly_layout(
+            fig, title=self.title, subtitle=self._subtitle(),
+            height=590, width=980,
+            showlegend=self.highlight_topic is not None or categorical,
+            margin=dict(l=76, r=44, t=112, b=64),
+        )
+        fig.update_xaxes(
+            title_text="Dimension 1", showticklabels=False, ticks="",
+            zeroline=False, showgrid=True, gridcolor=t["grid_soft"],
+        )
+        fig.update_yaxes(
+            title_text="Dimension 2", showticklabels=False, ticks="",
+            zeroline=False, showgrid=True, gridcolor=t["grid_soft"],
+        )
+        fig.update_traces(hoverlabel=dict(bgcolor=t["ink"], font=dict(color="#ffffff")))
         if path is not None:
             fig.write_html(path)
         return fig
