@@ -25,8 +25,8 @@ _POSTERIOR_LABEL = {
 class PrevalencePlot(Panel):
     """Predicted topic prevalence at covariate values, with simulation-based CIs.
 
-    Produced by :func:`topica.viz.predicted_prevalence_plot`. Wraps the result
-    of :func:`topica.predicted_prevalence` and renders it as either a forest
+    Produced by :func:`tbci.viz.predicted_prevalence_plot`. Wraps the result
+    of :func:`tbci.predicted_prevalence` and renders it as either a forest
     plot (``at`` / ``contrast`` mode) or a curve-and-band plot (``continuous``
     mode).
     """
@@ -37,10 +37,10 @@ class PrevalencePlot(Panel):
         """
         Parameters
         ----------
-        model : fitted topica model
+        model : fitted tbci model
             Used only to read the capability descriptor for labeling.
         results : list[PredictedPrevalence]
-            The output of :func:`topica.predicted_prevalence`.
+            The output of :func:`tbci.predicted_prevalence`.
         ci_level : float
             The CI level used when computing ``results`` (for axis labeling).
         """

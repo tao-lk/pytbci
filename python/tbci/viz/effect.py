@@ -33,9 +33,9 @@ class EffectPlot(Panel):
     def __init__(self, model, corpus=None, *, formula=None, data=None, X=None,
                  feature=None, feature_names=None, method="composition",
                  nsims=50, n_boot=200, ci=0.95, seed=0):
-        from ..stm import estimate_effect
-        from ..effects import standard_errors
-        from ..analysis import topic_labels
+        from ..shared.effects import estimate_effect
+        from ..shared.effects import standard_errors
+        from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
         self.ci_level = ci
@@ -50,13 +50,9 @@ class EffectPlot(Panel):
             )
             self.has_ci = False
             self.uncertainty = "none"
-            degenerate = "" if self.cap.soft_theta else (
-                " — and on near-degenerate (hard cluster) theta, so even the points "
-                "may mislead"
-            )
             self.note = (
-                f"{self.cap.name} has no theta posterior; showing point estimates"
-                f"{degenerate}. Pass method='bootstrap' for intervals."
+                f"{self.cap.name} has no theta posterior; showing point estimates. "
+                "Pass method='bootstrap' for intervals."
             )
         else:
             effects = standard_errors(

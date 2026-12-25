@@ -37,8 +37,8 @@ class DocumentInspector(Panel):
 
     def __init__(self, model, texts, *, doc, top_topics=6, n_neighbors=3,
                  max_tokens=400):
-        from ..analysis import topic_labels
-        from ..validation import find_thoughts
+        from ..shared.inspect import topic_labels
+        from ..shared.inspect import find_thoughts
 
         self.cap = capabilities(model)
         if not self.cap.soft_theta:

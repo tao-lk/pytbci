@@ -1,24 +1,4 @@
-"""The document map -- a 2-D projection of the document cloud (supplement figure).
-
-A *document* projection, not a topic one. It answers "do the documents separate the
-way the topics claim?" and is explicit about what a 2-D layout can and cannot say:
-
-- The projection runs in topica's own Rust core (``topica.project``): PCA by default
-  (deterministic, distance-faithful), or UMAP / t-SNE (neighbor-preserving but
-  non-metric and not reproducible). For PCA the title reports the fraction of
-  variance the two axes carry; for the others it carries the non-metric,
-  not-reproducible caveat.
-- Coordinates come from the document **embeddings** you pass (the array you fit an
-  embedding model on -- the models do not retain it), or, for a count/soft-θ model,
-  from the **clr-transformed θ** simplex. A hard/degenerate-θ cluster model with no
-  embeddings is refused.
-- Density is shown with alpha clouds / hexbin, never convex hulls (UMAP and t-SNE
-  preserve neither density nor size). Past a handful of topics the default is to gray
-  everything and color one ``highlight_topic``; small K gets a colorblind-safe
-  (Okabe-Ito) categorical palette. A ``-1`` outlier layer is drawn separately.
-- Large corpora are stratified-subsampled to ``max_points`` (by dominant topic,
-  including ``-1``) with a fixed seed and a "showing N of D" badge.
-"""
+"""The document map: a 2-D view of the document cloud colored by dominant topic."""
 
 from __future__ import annotations
 
@@ -28,71 +8,59 @@ from .base import SEQ_CMAP, Panel, _require
 from .capability import capabilities
 from .correlation import _clr
 
-# Okabe-Ito: a colorblind-safe qualitative palette (8 hues incl. black).
 _OKABE_ITO = ["#E69F00", "#56B4E9", "#009E73", "#F0E442",
               "#0072B2", "#D55E00", "#CC79A7", "#000000"]
 _GRAY = "#CCCCCC"
 _HIGHLIGHT = "#0072B2"
-_MAX_CATEGORICAL = 8  # beyond this no palette stays distinguishable / CVD-safe
+_MAX_CATEGORICAL = 8
 
 
 class DocumentMap(Panel):
-    """A 2-D projection of the document cloud, colored by dominant topic."""
+    """A 2-D map of the document cloud, colored by dominant topic."""
 
     title = "Document map"
     interactive = True
 
-    def __init__(self, model, doc_embeddings=None, *, method="pca",
-                 highlight_topic=None, max_points=20000, n_neighbors=15,
-                 perplexity=30.0, seed=0):
-        import topica
-
+    def __init__(self, model, doc_embeddings=None, *, highlight_topic=None,
+                 max_points=20000, seed=0):
         self.cap = capabilities(model)
-        self.method = method
         self.highlight_topic = None if highlight_topic is None else int(highlight_topic)
         self.seed = int(seed)
 
-        # Dominant topic and the outlier layer: cluster models carry hard labels
-        # (with a -1 noise bucket); everything else takes argmax of theta.
-        labels = getattr(model, "labels", None)
-        if labels is not None:
-            self._dominant = np.asarray(list(labels), dtype=np.int64)
-        else:
-            self._dominant = np.asarray(model.doc_topic, dtype=np.float64).argmax(axis=1)
+        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        self._dominant = theta.argmax(axis=1)
 
-        # Coordinate source, capability-routed.
         if doc_embeddings is not None:
             coords = np.asarray(doc_embeddings, dtype=np.float64)
+            if coords.ndim != 2 or coords.shape[1] != 2:
+                raise ValueError(
+                    "doc_embeddings must have shape (D, 2); got "
+                    f"{tuple(coords.shape)}"
+                )
             self.source = "document embeddings"
-        elif self.cap.soft_theta:
-            coords = _clr(np.asarray(model.doc_topic, dtype=np.float64))
-            self.source = "θ simplex (clr)"
+            self.var_explained = None
+            xy = coords
         else:
-            raise ValueError(
-                f"{self.cap.name} has degenerate (hard cluster) θ and does not retain "
-                "its document embeddings; pass doc_embeddings= (the array you fit on) "
-                "to map it in embedding space."
-            )
-        if coords.shape[0] != self._dominant.shape[0]:
+            if theta.ndim != 2:
+                raise ValueError("model.doc_topic must be a 2-D array")
+            if theta.shape[1] < 2:
+                raise ValueError("document map needs at least 2 topics for CLR-PCA")
+            clr = _clr(theta)
+            centered = clr - clr.mean(axis=0, keepdims=True)
+            u, s, _vt = np.linalg.svd(centered, full_matrices=False)
+            xy = u[:, :2] * s[:2]
+            total = float(np.sum(s ** 2))
+            self.var_explained = float(np.sum(s[:2] ** 2) / total) if total > 0 else None
+            self.source = "topic proportions (CLR-PCA)"
+
+        if xy.shape[0] != self._dominant.shape[0]:
             raise ValueError("doc_embeddings must have one row per document")
 
-        # Stratified subsample (by dominant topic, incl. -1) for large corpora.
-        self.n_total = coords.shape[0]
+        self.n_total = xy.shape[0]
         self._sample = self._subsample(self.n_total, max_points)
         self.sampled = len(self._sample) < self.n_total
-        coords = coords[self._sample]
+        self._xy = xy[self._sample]
         self._dom = self._dominant[self._sample]
-
-        # Project in the Rust core. PCA gets a variance-explained diagnostic.
-        self._xy = np.asarray(topica.project(
-            coords, 2, method=method, n_neighbors=n_neighbors,
-            perplexity=perplexity, seed=seed))
-        self.var_explained = None
-        if method == "pca":
-            centered = coords - coords.mean(axis=0, keepdims=True)
-            total = float(np.var(centered, axis=0).sum())
-            shown = float(np.var(self._xy, axis=0).sum())
-            self.var_explained = shown / total if total > 0 else None
 
     def _subsample(self, n, max_points):
         if n <= max_points:
@@ -115,26 +83,21 @@ class DocumentMap(Panel):
             "x": self._xy[:, 0],
             "y": self._xy[:, 1],
             "dominant_topic": self._dom,
-            "outlier": self._dom < 0,
             "sampled": self.sampled,
         })
 
     def _palette_topics(self):
-        """The non-outlier topics present, and whether they fit a categorical
-        palette (small K) or should fall back to a density view (large K)."""
-        topics = sorted(int(t) for t in np.unique(self._dom) if t >= 0)
+        topics = sorted(int(t) for t in np.unique(self._dom))
         return topics, len(topics) <= _MAX_CATEGORICAL
 
     def _figsize(self):
         return (6.5, 5.5)
 
     def _caption(self):
-        if self.method == "pca" and self.var_explained is not None:
-            tail = f"PCA, ≈{self.var_explained:.0%} of variance in 2 axes"
+        if self.var_explained is not None:
+            tail = f"CLR-PCA, {self.var_explained:.0%} of variance in 2 axes"
         else:
-            # UMAP/t-SNE: distances are not meaningful and neither fit is reproducible
-            # across runs (bhtsne is unseeded; umap-rs's negative sampling is too).
-            tail = f"{self.method.upper()} (non-metric: distances not meaningful; not reproducible)"
+            tail = "document embeddings"
         if self.sampled:
             tail += f"; showing {len(self._sample):,} of {self.n_total:,} (sampled)"
         return f"{self.title} — {self.source}; {tail}"
@@ -142,31 +105,23 @@ class DocumentMap(Panel):
     def _draw(self, fig):
         ax = fig.subplots()
         xy, dom = self._xy, self._dom
-        out = dom < 0
-        # Outlier layer first, always a quiet gray.
-        if out.any():
-            ax.scatter(xy[out, 0], xy[out, 1], s=8, c=_GRAY, alpha=0.4,
-                       linewidths=0, label="-1 (outlier)")
-        inl = ~out
         topics, categorical = self._palette_topics()
 
         if self.highlight_topic is not None:
-            # Gray everyone, color the one topic -- the readable default at any K.
-            other = inl & (dom != self.highlight_topic)
-            hit = inl & (dom == self.highlight_topic)
+            other = dom != self.highlight_topic
+            hit = dom == self.highlight_topic
             ax.scatter(xy[other, 0], xy[other, 1], s=8, c=_GRAY, alpha=0.35, linewidths=0)
             ax.scatter(xy[hit, 0], xy[hit, 1], s=14, c=_HIGHLIGHT, alpha=0.85,
                        linewidths=0, label=f"topic {self.highlight_topic}")
             ax.legend(fontsize=7, loc="best", markerscale=1.5)
         elif categorical:
             for i, t in enumerate(topics):
-                m = inl & (dom == t)
+                m = dom == t
                 ax.scatter(xy[m, 0], xy[m, 1], s=12, c=_OKABE_ITO[i % len(_OKABE_ITO)],
                            alpha=0.75, linewidths=0, label=f"topic {t}")
             ax.legend(fontsize=7, loc="best", ncol=2, markerscale=1.5)
         else:
-            # Too many topics for a categorical palette: a plain density hexbin.
-            hb = ax.hexbin(xy[inl, 0], xy[inl, 1], gridsize=40, cmap=SEQ_CMAP, mincnt=1)
+            hb = ax.hexbin(xy[:, 0], xy[:, 1], gridsize=40, cmap=SEQ_CMAP, mincnt=1)
             fig.colorbar(hb, ax=ax, fraction=0.046, pad=0.04, label="documents")
             ax.text(0.99, 0.01, f"{len(topics)} topics — pass highlight_topic= to color one",
                     transform=ax.transAxes, fontsize=6, ha="right", va="bottom", color="0.4")
@@ -178,19 +133,20 @@ class DocumentMap(Panel):
         ax.set_title(self._caption(), fontsize=9)
 
     def to_html(self, path=None, **kwargs):
-        """An interactive Plotly scatter (WebGL), colored by dominant topic, with
-        the outlier layer and per-point hover. Needs ``topica[viz]``."""
+        """An interactive Plotly scatter colored by dominant topic."""
         px = _require("plotly.express", "viz")
         import pandas as pd
 
         df = self.to_frame()
-        df["topic"] = np.where(df["outlier"], "-1 (outlier)", df["dominant_topic"].astype(str))
+        df = df.rename(columns={"dominant_topic": "topic"})
+        df["topic"] = df["topic"].astype(str)
         topics, categorical = self._palette_topics()
         if self.highlight_topic is not None:
             df["topic"] = np.where(
-                df["dominant_topic"] == self.highlight_topic,
+                df["dominant_topic"] == self.highlight_topic
+                if "dominant_topic" in df.columns else df["topic"] == str(self.highlight_topic),
                 f"topic {self.highlight_topic}",
-                np.where(df["outlier"], "-1 (outlier)", "other"))
+                "other")
         fig = px.scatter(
             df, x="x", y="y", color="topic", render_mode="webgl",
             hover_data={"doc": True, "x": False, "y": False},

@@ -1,4 +1,4 @@
-"""Panel: observed-vs-null plot for :func:`topica.permutation_test`.
+"""Panel: observed-vs-null plot for :func:`tbci.permutation_test`.
 
 Mirrors R ``stm``'s ``plot.STMpermute``: for each topic a density/histogram of
 the permutation null is drawn alongside a vertical line at the observed effect,
@@ -14,7 +14,7 @@ from .base import Panel
 class PermutationTestPlot(Panel):
     """Observed effect vs permutation null distribution, per topic.
 
-    Produced by :func:`topica.viz.permutation_test_plot`. Each subplot shows
+    Produced by :func:`tbci.viz.permutation_test_plot`. Each subplot shows
     the null histogram for one topic, with the observed effect as a vertical
     line and the two-sided p-value in the title.
     """
@@ -26,7 +26,7 @@ class PermutationTestPlot(Panel):
         Parameters
         ----------
         results : list[PermutationResult]
-            The output of :func:`topica.permutation_test`.
+            The output of :func:`tbci.permutation_test`.
         covariate_name : str, optional
             Label for the effect axis (e.g. the covariate name).
         """

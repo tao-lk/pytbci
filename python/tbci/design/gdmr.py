@@ -6,7 +6,7 @@ variables, plus a decay prior that progressively shrinks higher-order basis term
 The result is a smooth topic-distribution function (TDF) over the continuous
 metadata domain.
 
-We implement GDMR as a Python wrapper around the compiled ``topica.DMR`` engine.
+We implement GDMR as a Python wrapper around the compiled ``tbci.DMR`` engine.
 The Legendre basis is constructed in NumPy and passed to DMR as its feature
 matrix; the heterogeneous per-column Gaussian prior is realized via column scaling
 (the "scaling trick"), matching tomotopy's ``GDMRModel`` prior (``sigma0`` on the
@@ -38,7 +38,7 @@ from typing import Sequence
 
 import numpy as np
 
-from ._topica import DMR, Corpus
+from .._tbci import DMR, Corpus
 
 
 # ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ class GDMR:
     terms, producing a smooth topic-distribution function (TDF) over the
     continuous metadata domain.
 
-    We implement GDMR as a thin wrapper around the compiled ``topica.DMR``
+    We implement GDMR as a thin wrapper around the compiled ``tbci.DMR``
     engine.  The Legendre basis is realized in NumPy and passed to DMR as its
     feature matrix; the decay prior is realized via column scaling (the
     "scaling trick"), so no changes to the Rust core are required.
@@ -260,7 +260,7 @@ class GDMR:
         it sets the baseline topic concentration (smaller ``alpha`` -> sparser
         per-document topic mixtures) and centers the intercept prior at
         ``log(alpha)``, matching both reference implementations.  ``alpha = 1``
-        reproduces a zero-mean intercept prior (topica's pre-#426 behavior).
+        reproduces a zero-mean intercept prior (tbci's pre-#426 behavior).
     metadata_range:
         Per-dimension ``(lo, hi)`` bounds for the [-1, 1] mapping.  If None,
         we infer from the training data at fit time.
@@ -268,7 +268,7 @@ class GDMR:
         L-BFGS step cap per optimization round.
     sampler:
         Gibbs sampler variant: ``"sparse"`` (default), ``"warp"``, or
-        ``"cvb0"``.  See ``topica.DMR`` for details.
+        ``"cvb0"``.  See ``tbci.DMR`` for details.
     num_threads:
         Worker count for the inner ``DMR`` sparse Gibbs fit.  ``> 1`` enables
         MALLET-style approximate-parallel sampling (deterministic for a fixed
@@ -358,14 +358,14 @@ class GDMR:
 
         We construct the Legendre tensor-product basis from the continuous
         covariates, apply column scaling to realize the decay prior, then hand
-        off to the compiled ``topica.DMR`` engine for sampling and L-BFGS
+        off to the compiled ``tbci.DMR`` engine for sampling and L-BFGS
         optimization. After fitting we recover the true lambda coefficients
         (``feature_effects``) by undoing the column scaling.
 
         Parameters
         ----------
         data:
-            A ``topica.Corpus`` or a list of token lists.
+            A ``tbci.Corpus`` or a list of token lists.
         features:
             Array-like of shape ``(num_docs, D)`` of continuous covariate values
             where D equals ``len(degrees)``. Values outside ``metadata_range``
@@ -389,12 +389,12 @@ class GDMR:
         check_every:
             Sweeps between convergence checks.
         covariates:
-            Alias for ``features`` (topica's DMR vocabulary).
+            Alias for ``features`` (tbci's DMR vocabulary).
         metadata:
             Alias for ``features`` (tomotopy ``GDMRModel`` vocabulary).
         progress:
             Optional ``(iteration, total, info)`` fit-progress callback, forwarded
-            to the underlying DMR engine (see :func:`topica.progress`). ``True`` /
+            to the underlying DMR engine (see :func:`tbci.progress`). ``True`` /
             ``False`` force the default bar on or off; a ``KeyboardInterrupt``
             aborts the fit.
         """
@@ -853,7 +853,7 @@ class GDMR:
     def converged(self) -> bool:
         """True if fit early-stopped due to convergence.
 
-        :func:`topica.stop_reason` turns this flag into a plain-language summary of
+        :func:`tbci.stop_reason` turns this flag into a plain-language summary of
         why the fit stopped."""
         self._require_fitted()
         return self._dmr.converged
@@ -902,7 +902,7 @@ class GDMR:
         Parameters
         ----------
         data:
-            A ``topica.Corpus`` or list of token lists.
+            A ``tbci.Corpus`` or list of token lists.
         features:
             Optional continuous covariate array-like of shape ``(num_new_docs, D)``.
             If provided, the Legendre-basis DMR prior is used for each document;
@@ -919,7 +919,7 @@ class GDMR:
         seed:
             Optional RNG seed override.
         covariates:
-            Alias for ``features`` (topica's DMR vocabulary).
+            Alias for ``features`` (tbci's DMR vocabulary).
         metadata:
             Alias for ``features`` (tomotopy ``GDMRModel`` vocabulary).
 

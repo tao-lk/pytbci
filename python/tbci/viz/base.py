@@ -28,7 +28,7 @@ def _require(module: str, extra: str):
     except ImportError as exc:  # pragma: no cover - exercised via the message
         top = module.split(".")[0]
         raise ImportError(
-            f"this needs {top}; install it with `pip install topica[{extra}]`"
+            f"this needs {top}; install it with `pip install pytbci[{extra}]`"
         ) from exc
 
 

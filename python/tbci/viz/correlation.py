@@ -2,7 +2,7 @@
 
 Raw across-document correlation of theta is *compositionally biased*: the
 sum-to-one constraint forces a spurious negative correlation (about -1/(K-1) even
-under independence), so ``topica.topic_correlation`` (and pyLDAvis-style topic
+under independence), so ``tbci.topic_correlation`` (and pyLDAvis-style topic
 graphs built on it) over-reads anti-correlation. This panel offers the compositionally-aware
 alternatives:
 
@@ -93,7 +93,7 @@ class TopicCorrelation(Panel):
             self._cor = _partial_from_corr(cor) if method == "partial" else cor
             self.reference = None
 
-        from ..analysis import topic_labels
+        from ..shared.inspect import topic_labels
         labels = topic_labels(model)
         self._labels = [labels[t] if t < len(labels) else f"topic_{t}" for t in self._topics]
         # Seriate on distance = 1 - correlation (clipped to a valid metric range).

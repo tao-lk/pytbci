@@ -1,19 +1,19 @@
 """Bundled stopword lists.
 
 ``ENGLISH_STOPWORDS`` is a small frozenset of common English function words that
-rarely carry topical meaning. Pass it to :func:`topica.tokenize` (or the corpus
+rarely carry tbcil meaning. Pass it to :func:`tbci.tokenize` (or the corpus
 builders) so a first LDA fit is not dominated by ``the`` / ``and`` / ``of``::
 
-    docs = [topica.tokenize(t, stopwords=topica.data.ENGLISH_STOPWORDS) for t in texts]
+    docs = [tbci.tokenize(t, stopwords=tbci.data.ENGLISH_STOPWORDS) for t in texts]
 
 For other languages — or a more comprehensive English list — use
 :func:`stopwords`, which serves the `stopwords-iso
 <https://github.com/stopwords-iso/stopwords-iso>`_ lists (58 languages, MIT
 licensed; see ``_data/STOPWORDS_ISO_LICENSE.txt``)::
 
-    fr = topica.data.stopwords("fr")                 # or "french"
-    corpus = topica.from_dataframe(df, text_col="texte", stopwords=fr)
-    topica.data.stopword_languages()                 # the available ISO 639-1 codes
+    fr = tbci.data.stopwords("fr")                 # or "french"
+    corpus = tbci.from_dataframe(df, text_col="texte", stopwords=fr)
+    tbci.data.stopword_languages()                 # the available ISO 639-1 codes
 
 There are two English lists, of different sizes on purpose:
 ``ENGLISH_STOPWORDS`` (~115 words) is the short, curated, stable default;
@@ -61,10 +61,10 @@ def stopwords(language: str) -> frozenset:
     English name (``"french"``, ``"german"``, ``"chinese"``), case-insensitive.
     The lists come from `stopwords-iso
     <https://github.com/stopwords-iso/stopwords-iso>`_ (MIT licensed). Pass the
-    result to :func:`topica.tokenize` or the corpus builders::
+    result to :func:`tbci.tokenize` or the corpus builders::
 
-        corpus = topica.from_dataframe(df, text_col="texte",
-                                       stopwords=topica.data.stopwords("fr"))
+        corpus = tbci.from_dataframe(df, text_col="texte",
+                                       stopwords=tbci.data.stopwords("fr"))
 
     For English there are two bundled lists, and they differ in size on purpose:
     ``stopwords("en")`` is the stopwords-iso list (~1300 words, aggressive),
@@ -125,6 +125,6 @@ _SENTIMENT_BEARING = frozenset({
 #: which would collapse "not clean" into "clean"; pass this list instead when the
 #: outcome is valence::
 #:
-#:     corpus = topica.from_dataframe(df, text_col="review",
-#:                                    stopwords=topica.data.SENTIMENT_STOPWORDS)
+#:     corpus = tbci.from_dataframe(df, text_col="review",
+#:                                    stopwords=tbci.data.SENTIMENT_STOPWORDS)
 SENTIMENT_STOPWORDS = ENGLISH_STOPWORDS - _SENTIMENT_BEARING

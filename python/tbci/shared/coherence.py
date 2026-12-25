@@ -196,7 +196,7 @@ def _score_umass(topic, vocab, occ, co, eps):
             total += math.log((co[a, b] + 1.0) / occ[b])
             n += 1
     # UMass is the SUM of the pairwise log-ratios (Mimno et al. 2011), matching
-    # topica's Rust `umass_coherence` used by every model's `.coherence()`. (This
+    # tbci's Rust `umass_coherence` used by every model's `.coherence()`. (This
     # is the one place the two implementations must agree; do not average here.)
     return total if n else float("nan")
 
@@ -306,7 +306,7 @@ def _occurrences(texts, vocab, tops, window):
     when available and falling back to the pure-Python scan otherwise. A
     ``window`` of 0 requests document-level co-occurrence (UMass)."""
     try:
-        from ._topica import window_cooccurrence
+        from ._tbci import window_cooccurrence
     except ImportError:
         window_cooccurrence = None
 
@@ -345,14 +345,14 @@ def _as_reference(texts):
     if hasattr(texts, "topic_word") or hasattr(texts, "doc_topic"):
         raise TypeError(
             "texts looks like a fitted model, not a reference corpus. Pass the model "
-            "as the first argument (topics/model) and the corpus — a topica.Corpus, "
+            "as the first argument (topics/model) and the corpus — a tbci.Corpus, "
             "raw-string documents, or list[list[str]] — as texts."
         )
     try:
         texts = list(texts)
     except TypeError as e:
         raise TypeError(
-            "texts must be a topica.Corpus, raw-string documents, or a list of "
+            "texts must be a tbci.Corpus, raw-string documents, or a list of "
             f"tokenized documents (list[list[str]]); got {type(texts).__name__}"
         ) from e
     if texts and isinstance(texts[0], str):
@@ -401,7 +401,7 @@ def coherence(topics, texts, *, coherence_type="c_v", metric=None, n=10, topn=No
         character-by-character; see issue #648.)
     coherence_type : one of ``"u_mass"``, ``"c_uci"``, ``"c_npmi"``, ``"c_v"``
         (default ``"c_v"``). ``metric=`` is accepted as an alias (issue #732).
-    n : number of top words per topic to score (default 10). ``n`` is topica's
+    n : number of top words per topic to score (default 10). ``n`` is tbci's
         canonical top-words name, shared with ``model.coherence(n=...)`` and
         ``top_words(n)``; ``topn`` is accepted as an alias.
     window_size : sliding-window width for the windowed measures; ``None`` uses
@@ -431,7 +431,7 @@ def coherence(topics, texts, *, coherence_type="c_v", metric=None, n=10, topn=No
 
     ``u_mass`` is the **sum** of the pairwise log-ratios, the original Mimno et al.
     (2011) definition, matching the model method. gensim's ``u_mass`` reports the
-    *mean* of the same per-pair scores, so topica's values differ from gensim's by the
+    *mean* of the same per-pair scores, so tbci's values differ from gensim's by the
     pairwise-count factor ``n·(n-1)/2`` at a fixed ``n`` — but because that is a
     constant divisor, the two rank topics identically; only the absolute scale differs.
     """
@@ -600,7 +600,7 @@ def topic_diversity(topics, topn=25, *, rank="prob", w=0.5):
             raise ValueError(
                 'topic_diversity(rank="frex") needs a fitted model whose FREX ranking '
                 "is derived from its topic_word matrix, not a pre-extracted list of word "
-                "lists; for a raw (K, V) matrix call topica.inspect.frex(matrix, vocabulary) "
+                "lists; for a raw (K, V) matrix call tbci.inspect.frex(matrix, vocabulary) "
                 "and pass its word lists with rank=\"prob\""
             ) from e
         tops = [[wd for wd, _ in row] for row in rows]
@@ -653,7 +653,7 @@ def topic_semantic_diversity(topics, topn=25):
 # Embedding-space coherence + rank-biased-overlap diversity
 #
 # Two metrics that need neither a reference corpus (unlike the PMI measures
-# above) nor an LLM (unlike topica.llm.*): coherence measured as top-word
+# above) nor an LLM (unlike tbci.llm.*): coherence measured as top-word
 # proximity in a word-embedding space, and diversity measured as rank-weighted
 # overlap between topics' top-word rankings.
 # ---------------------------------------------------------------------------
@@ -704,7 +704,7 @@ def embedding_coherence(topics, word_embeddings, vocabulary=None, *,
     2019) or the mean cosine to the topic's word centroid (``method="centroid"``,
     OCTIS ``we_centroid``; Ding, Nallapati & Xiang 2018). **Higher = more
     coherent** for both methods. Unlike :func:`coherence` it needs no reference
-    corpus, and unlike :func:`topica.llm.coherence` it needs no LLM.
+    corpus, and unlike :func:`tbci.llm.coherence` it needs no LLM.
 
     Both variants reproduce OCTIS at full top-word coverage. OCTIS reports
     ``we_centroid`` as a cosine *distance* (lower = better); we report the cosine
@@ -717,10 +717,10 @@ def embedding_coherence(topics, word_embeddings, vocabulary=None, *,
     a list of word lists. `word_embeddings` is either a ``dict {word: vector}``
     (matched by word, robust to any `topics` form) or a ``(V, E)`` matrix
     aligned to `vocabulary`; vectors need not be unit length. No embedder of
-    your own? :func:`~topica.embeddings.llm_embed` builds one::
+    your own? :func:`~tbci.embeddings.llm_embed` builds one::
 
-        emb = topica.embeddings.llm_embed(model.vocabulary)          # (V, E) matrix
-        topica.evaluate.embedding_coherence(model, emb, model.vocabulary)
+        emb = tbci.embeddings.llm_embed(model.vocabulary)          # (V, E) matrix
+        tbci.evaluate.embedding_coherence(model, emb, model.vocabulary)
 
     Words with no embedding — including any whose vector is NaN/inf or all-zero —
     are dropped from a topic; a topic left with fewer than two embedded words
@@ -904,8 +904,8 @@ def exclusivity(model_or_phi, *, n=10, w=0.7, rank="prob"):
     words instead (issue #844). Both use the identical FREX scores, so they are on the
     same scale (a sum over ``n`` words, roughly ``[0, n]``) and directly comparable.
 
-    The scores come from the single stm-faithful implementation in topica's Rust
-    core (``topica-core``'s ``inspect``), shared with faSTM and the Stata plugin.
+    The scores come from the single stm-faithful implementation in tbci's Rust
+    core (``tbci-core``'s ``inspect``), shared with faSTM and the Stata plugin.
 
     `model_or_phi` is a fitted model (uses its ``topic_word``) or a ``(K, V)`` array.
     """
@@ -922,7 +922,7 @@ def exclusivity(model_or_phi, *, n=10, w=0.7, rank="prob"):
         # per-word FREX scores the prob path uses, we pass `1 - w` here so the
         # exclusivity weight lines up (their frequency/exclusivity ranks already
         # match: log is monotone, so beta/colsum and logbeta-lse rank the same).
-        from ._topica import inspect_frex_scores
+        from ._tbci import inspect_frex_scores
 
         scores = np.asarray(
             inspect_frex_scores(phi.tolist(), [], 1.0 - float(w)), dtype=np.float64
@@ -932,7 +932,7 @@ def exclusivity(model_or_phi, *, n=10, w=0.7, rank="prob"):
             [np.sort(scores[t])[::-1][:n].sum() for t in range(scores.shape[0])],
             dtype=np.float64,
         )
-    from ._topica import inspect_exclusivity
+    from ._tbci import inspect_exclusivity
 
     return np.asarray(
         inspect_exclusivity(phi.tolist(), int(n), float(w)), dtype=np.float64
@@ -944,16 +944,16 @@ def semantic_coherence(model_or_phi, texts, vocabulary=None, *, n=10):
 
     The UMass document-co-occurrence coherence over each topic's top-``n`` words,
     with stm's 0.01 smoothing (higher = better). This is stm's exact semantic
-    coherence, from topica's Rust core (``topica-core``'s ``inspect``), shared with
+    coherence, from tbci's Rust core (``tbci-core``'s ``inspect``), shared with
     faSTM and the Stata plugin. For the broader, gensim-aligned coherence measures
     (``c_v``, ``c_npmi``, ``u_mass``) use :func:`coherence` instead.
 
     `model_or_phi` is a fitted model (uses its ``topic_word`` / ``vocabulary``) or a
     ``(K, V)`` array (then pass ``vocabulary``). ``texts`` is the reference corpus:
-    a :class:`topica.Corpus`, raw-string documents, or a list of token lists (raw
+    a :class:`tbci.Corpus`, raw-string documents, or a list of token lists (raw
     strings are tokenized, not scored character-by-character; see issue #648).
     """
-    from ._topica import inspect_semantic_coherence
+    from ._tbci import inspect_semantic_coherence
 
     phi = _as_topic_word(model_or_phi)
     # Fall back to the corpus's own vocabulary when the model/array carries none.
@@ -1187,977 +1187,3 @@ LLM_EVAL_PROMPTS: dict[str, str] = {
     "align_irrelevant": ALIGN_IRRELEVANT_PROMPT, "align_missing": ALIGN_MISSING_PROMPT,
     "judge": JUDGE_PROMPT, "summary": SUMMARY_PROMPT, "refine": REFINE_PROMPT,
 }
-
-
-def _resolve_llm_call(backend):
-    """Turn `backend` into a callable ``str -> str``. Accepts a callable (used as-is)
-    or a model-name string (routed through :func:`topica.llm_backend`)."""
-    if callable(backend):
-        return backend
-    if isinstance(backend, str):
-        from .labeling import llm_backend
-
-        return llm_backend(backend)
-    raise TypeError(
-        "backend must be a callable (str -> str) or a model-name string; pass e.g. "
-        'backend=topica.llm.backend("openrouter/meta-llama/llama-3.3-70b-instruct") '
-        'or backend="<your model>".'
-    )
-
-
-def _dataset_clause(dataset_description):
-    if not dataset_description:
-        return ""
-    return f"The topics are from the following corpus: {dataset_description.strip()} "
-
-
-def _parse_rating(reply, lo, hi):
-    """The first integer in `reply` within ``[lo, hi]``, else None."""
-    for tok in re.findall(r"-?\d+", str(reply)):
-        v = int(tok)
-        if lo <= v <= hi:
-            return v
-    return None
-
-
-def _match_intruder(reply, words):
-    """Match the model's reply to one of `words` (case-insensitive, whole-word
-    first, then substring). Returns the matched word or None."""
-    r = str(reply).strip().lower()
-    lowered = {w.lower(): w for w in words}
-    if r in lowered:
-        return lowered[r]
-    # whole-word hit anywhere in the reply
-    toks = set(re.findall(r"[a-z0-9']+", r))
-    for w in words:
-        if w.lower() in toks:
-            return w
-    # last resort: substring
-    for w in words:
-        if w.lower() in r:
-            return w
-    return None
-
-
-def llm_coherence(model, *, backend, n_words=10, scale=(1, 3), dataset_description=None,
-                  seed=0, n_samples=1, shuffle=True, prompts=None):
-    """LLM-rated topic coherence (Stammbach et al. 2023): the headline LLM metric.
-
-    For each topic, the top ``n_words`` words are shuffled and an LLM rates how
-    related they are on a ``scale`` (default 1-3). Returns a per-topic numpy array
-    of mean ratings (higher = more coherent). This is the metric that **beats
-    NPMI / c_v at tracking human judgment** in the paper; it sits beside
-    :func:`coherence`, :func:`topic_diversity`, and :func:`topic_semantic_diversity`,
-    but is ``llm-bounded`` -- it calls an external model and is not bit-deterministic.
-
-    Parameters
-    ----------
-    model : fitted model or list of word lists
-        Anything :func:`_extract_topics` accepts.
-    backend : callable ``str -> str`` or model-name str
-        The LLM. Pass ``topica.llm.backend(name, temperature=0)`` or a model name.
-    n_words, scale : the number of top words shown and the rating range.
-    dataset_description : optional str
-        A one-line corpus description added to the prompt (small reported gains).
-    seed : int
-        Seeds the per-topic word shuffles (reproducible task; the *LLM* is not).
-    n_samples : int
-        Calls the LLM this many times per topic and averages (tames non-determinism;
-        the paper uses temperature=1 to mimic annotator variation).
-    prompts : optional dict
-        Override the editable templates (key ``"rating"``); defaults to
-        :data:`LLM_EVAL_PROMPTS`.
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["rating"]
-    lo, hi = int(scale[0]), int(scale[1])
-    ds = _dataset_clause(dataset_description)
-    topics = _extract_topics(model, n_words)
-    out = []
-    for t, words in enumerate(topics):
-        scores = []
-        for s in range(max(1, n_samples)):
-            w = list(words)
-            if shuffle:
-                np.random.RandomState(seed + t * 1000 + s).shuffle(w)
-            prompt = tmpl.format(dataset=ds, words=", ".join(w))
-            val = _parse_rating(backend(prompt), lo, hi)
-            if val is not None:
-                scores.append(val)
-        out.append(float(np.mean(scores)) if scores else float("nan"))
-    return np.array(out, dtype=float)
-
-
-def llm_intrusion(model, vocabulary=None, *, backend, n_words=5, dataset_description=None,
-                  seed=0, n_samples=1, prompts=None):
-    """LLM word-intrusion accuracy (Stammbach et al. 2023).
-
-    Builds the intrusion task with :func:`word_intrusion` (top ``n_words`` words plus
-    one intruder, shuffled), asks the LLM to pick the intruder, and scores it against
-    the answer key. Returns ``{"accuracy": float, "per_topic": [...]}`` where each
-    per-topic dict has ``topic``, ``intruder``, ``picked``, and ``correct``.
-
-    The paper finds an LLM matches human accuracy on this *task* (~72%), but rating
-    (:func:`llm_coherence`) tracks human topic *rankings* better -- lead with
-    ``llm_coherence`` and report this alongside. ``llm-bounded``; see
-    :func:`llm_coherence` for the shared ``backend`` / ``n_samples`` semantics.
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["intrusion"]
-    ds = _dataset_clause(dataset_description)
-    items = word_intrusion(model, vocabulary, n_words=n_words, seed=seed)
-    per_topic, correct = [], []
-    for item in items:
-        votes = []
-        for _ in range(max(1, n_samples)):
-            prompt = tmpl.format(dataset=ds, words=", ".join(item["words"]))
-            picked = _match_intruder(backend(prompt), item["words"])
-            if picked is not None:
-                votes.append(picked)
-        chosen = Counter(votes).most_common(1)
-        picked = chosen[0][0] if chosen else None
-        hit = picked == item["intruder"]
-        per_topic.append({
-            "topic": item["topic"], "intruder": item["intruder"],
-            "picked": picked, "correct": bool(hit),
-        })
-        correct.append(hit)
-    return {"accuracy": float(np.mean(correct)) if correct else float("nan"),
-            "per_topic": per_topic}
-
-
-def _normalize_label(text):
-    """Collapse an LLM label reply to a comparison key (lowercase, trimmed, no
-    surrounding quotes/punctuation)."""
-    s = str(text).strip().strip("\"'.").lower()
-    s = re.sub(r"\s+", " ", s)
-    return s
-
-
-def _doc_texts(docs):
-    """Normalize `docs` to a list of display strings (Corpus, raw strings, or token
-    lists), matching the doc order the model was fit on."""
-    if hasattr(docs, "documents"):
-        return [" ".join(d) for d in docs.documents()]
-    return [d if isinstance(d, str) else " ".join(str(t) for t in d) for d in docs]
-
-
-def llm_select_k(models, docs, *, backend, n_docs=10, granularity="broad",
-                 example_labels=None, research_question=None, criterion="knee",
-                 tol=0.03, seed=0, n_samples=1, max_chars=1500, prompts=None):
-    """Choose the number of topics by LLM document-label purity (Stammbach et al.
-    2023). For each candidate fitted `model`, take each topic's top ``n_docs``
-    documents, have an LLM assign each a theme label, and score the topic by **label
-    purity** — the fraction of its documents sharing the majority label. The model's
-    score is the mean per-topic purity.
-
-    This is the paper's *working* number-of-topics signal: doc-label purity tracks
-    ground-truth cluster quality (ARI), whereas rating the top *words* across K does
-    not (their negative result). Complements :func:`search_k` (coherence /
-    exclusivity / perplexity) with a human-aligned, ``llm-bounded`` criterion.
-
-    .. note::
-       Purity **rises then plateaus** as ``K`` grows — over-splitting one theme into
-       two topics yields two same-labelled, still-pure topics — so the raw maximum
-       tends to over-split (the mirror of coherence's bias toward small ``K``; cf.
-       :func:`search_k`'s frontier). The default ``criterion="knee"`` therefore
-       returns the **smallest** ``K`` whose purity is within ``tol`` of the best
-       (the plateau onset), not the bare ``argmax``. Always read the full ``scores``
-       curve; ``criterion="max"`` restores the literal highest-purity pick.
-
-    Parameters
-    ----------
-    models : sequence of fitted models
-        Candidates, typically the same corpus fit at different ``num_topics``.
-    docs : Corpus | list of str | list of token lists
-        The documents, in the order the models were fit on (their ``doc_topic`` rows).
-    backend : callable ``str -> str`` or model-name str
-        The LLM (see :func:`llm_coherence`).
-    n_docs : int
-        Top documents per topic to label.
-    granularity : {"broad", "narrow"}
-        Whether to ask for a broad or a narrow theme label.
-    example_labels : optional sequence of str
-        Example label vocabulary shown to the model (steers granularity/format).
-    research_question : optional str
-        A one-line framing ("label by the policy area discussed", ...).
-    criterion : {"knee", "max"}
-        How ``best`` is chosen from the purity curve. ``"knee"`` (default) returns
-        the smallest ``K`` within ``tol`` of the best purity (the plateau onset);
-        ``"max"`` returns the highest-purity model (which tends to over-split).
-    tol : float
-        Purity tolerance for the knee (default 0.03).
-    n_samples : int
-        Majority-vote the label over this many calls per document.
-    max_chars : int
-        Truncate each document to this many characters in the prompt.
-
-    Returns
-    -------
-    dict with ``best`` (the chosen model's ``num_topics``), ``best_index``, and
-    ``scores`` (a list of ``{"num_topics", "purity", "per_topic_purity"}`` per model).
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["label"]
-    texts = _doc_texts(docs)
-    gran = "broad" if granularity not in ("broad", "narrow") else granularity
-    ex = ""
-    if example_labels:
-        ex = " Example labels: " + ", ".join(str(x) for x in example_labels) + "."
-    rq = f"{research_question.strip()} " if research_question else ""
-
-    def label_doc(text, salt):
-        votes = []
-        for s in range(max(1, n_samples)):
-            prompt = tmpl.format(dataset="", research=rq, granularity=gran,
-                                 examples=ex, document=str(text)[:max_chars])
-            reply = _normalize_label(backend(prompt))
-            if reply:
-                votes.append(reply)
-        c = Counter(votes).most_common(1)
-        return c[0][0] if c else None
-
-    scores = []
-    for mi, model in enumerate(models):
-        theta = np.asarray(model.doc_topic)  # (D, K)
-        K = theta.shape[1]
-        per_topic = []
-        salt = 0
-        for t in range(K):
-            top = np.argsort(theta[:, t])[::-1][:n_docs]
-            labels = [label_doc(texts[d], salt + i) for i, d in enumerate(top)]
-            labels = [x for x in labels if x is not None]
-            salt += len(top)
-            if not labels:
-                per_topic.append(float("nan"))
-                continue
-            majority = Counter(labels).most_common(1)[0][1]
-            per_topic.append(majority / len(labels))
-        finite = [p for p in per_topic if not math.isnan(p)]
-        purity = float(np.mean(finite)) if finite else float("nan")
-        scores.append({
-            "num_topics": int(K), "purity": purity, "per_topic_purity": per_topic,
-        })
-
-    valid = [(i, s["purity"]) for i, s in enumerate(scores) if not math.isnan(s["purity"])]
-    if not valid:
-        best_index = None
-    elif criterion == "max":
-        best_index = max(valid, key=lambda x: x[1])[0]
-    else:
-        # Knee: the smallest-K model within `tol` of the best purity (the plateau
-        # onset), preferring parsimony over the over-splitting raw maximum.
-        best_purity = max(p for _, p in valid)
-        within = [i for i, p in valid if p >= best_purity - tol]
-        best_index = min(within, key=lambda i: scores[i]["num_topics"])
-    return {
-        "best": scores[best_index]["num_topics"] if best_index is not None else None,
-        "best_index": best_index,
-        "scores": scores,
-    }
-
-
-# ---------------------------------------------------------------------------
-# Tan & D'Souza (2025) metrics: outlier, repetitiveness, diversity, alignment,
-# and gold-free adversarial self-checks. All llm-bounded; exposed under topica.llm.
-# ---------------------------------------------------------------------------
-
-def _parse_word_list(reply, allowed=None):
-    """Parse a comma-separated word list from an LLM reply, dropping ``none``/empty
-    and bracket noise. If `allowed` (a set of lowercased words) is given, keep only
-    those. Returns a list of lowercased words."""
-    s = str(reply).strip().strip("[](){}").strip()
-    if not s or s.lower() in ("none", "[]", "n/a", "no outliers", "none."):
-        return []
-    parts = re.split(r"[,\n;]+", s)
-    out = []
-    for p in parts:
-        w = re.sub(r"[^a-z0-9'\- ]+", "", p.strip().lower()).strip()
-        if not w or w == "none":
-            continue
-        if allowed is None or w in allowed:
-            out.append(w)
-        elif allowed is not None:
-            # a multi-word reply phrase: keep any allowed token it contains
-            for tok in w.split():
-                if tok in allowed:
-                    out.append(tok)
-    return out
-
-
-def _parse_pairs(reply):
-    """Parse ``(a, b)`` style pairs from an LLM reply. Returns a list of
-    lowercased ``(a, b)`` tuples (order-normalized)."""
-    out = []
-    for a, b in re.findall(r"\(\s*([\w'\-]+)\s*,\s*([\w'\-]+)\s*\)", str(reply).lower()):
-        pair = tuple(sorted((a.strip(), b.strip())))
-        if pair[0] and pair[1] and pair[0] != pair[1]:
-            out.append(pair)
-    return out
-
-
-def llm_outlier(model, *, backend, n_words=10, n_samples=5, threshold=3,
-                dataset_description=None, seed=0, prompts=None):
-    """Unsupervised semantic-outlier detection (Tan & D'Souza 2025, ``C_outlier``).
-
-    For each topic, asks the LLM to list the words that do not fit the topic, over
-    ``n_samples`` runs, and keeps a word flagged in at least ``threshold`` runs (the
-    paper's 3-of-5 vote). Returns a per-topic list of dicts with ``topic``,
-    ``outliers`` (the flagged words), and ``count``. Unlike :func:`llm_intrusion`
-    there is no planted answer — this surfaces *which* words make a topic incoherent.
-    ``llm-bounded``; see :func:`llm_coherence` for ``backend``/``n_samples`` semantics.
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["outlier"]
-    ds = _dataset_clause(dataset_description)
-    out = []
-    for t, words in enumerate(_extract_topics(model, n_words)):
-        allowed = {w.lower() for w in words}
-        votes = Counter()
-        for _ in range(max(1, n_samples)):
-            flagged = _parse_word_list(backend(tmpl.format(dataset=ds, words=", ".join(words))), allowed)
-            votes.update(set(flagged))
-        outliers = [w for w, c in votes.items() if c >= threshold]
-        out.append({"topic": t, "outliers": outliers, "count": len(outliers)})
-    return out
-
-
-def llm_refine(model, *, backend, n=10, m=2, protect=1, n_samples=1,
-               dataset_description=None, seed=0, prompts=None):
-    """LLM top-word refinement (Zheng et al. 2025, App. A.2 / F.1): a *suggested*
-    cleanup of each topic's top words, for review.
-
-    For each topic it shows the LLM the top ``n + m`` words, asks it to flag up to
-    ``m`` that are oddly specific or clearly out of place, drops those, and keeps the
-    top ``n`` of what remains. Where :func:`llm_outlier` *detects* incoherent words,
-    ``refine`` returns the pruned list plus the words it ``dropped`` per topic. The
-    paper applies it uniformly to every model (``n=10``, ``m=2``) so coherence is not
-    biased toward any one family. ``llm-bounded``; see :func:`llm_coherence` for
-    ``backend`` / ``n_samples`` semantics.
-
-    **Treat the output as a suggestion to review, not an automatic cleaner.** On peaky
-    or small topics the LLM can flag a *defining* term as "out of place" and weaken the
-    topic, so inspect ``dropped`` per topic (show the raw top words beside it) rather
-    than applying it blind. ``protect`` (default 1) refuses to drop the top-``protect``
-    most-probable words, which prevents the worst case (deleting a topic's anchor word);
-    raise it to protect more, or set 0 to disable.
-
-    Cost: ``num_topics * n_samples`` LLM calls (one prompt per topic per sample).
-
-    With ``n_samples > 1`` a word is dropped only if flagged in at least half the runs
-    (``ceil(n_samples / 2)``; tames the LLM's per-call variation). Fewer than ``m``
-    flagged keeps more of the original top words (truncated to ``n``); more than ``m``
-    flagged drops only the ``m`` highest-ranked of them, so exactly ``n`` words come
-    back when the topic has at least ``n + m``. Only the top ``n + m`` words are shown
-    to the LLM, so an intruder ranked below that window is never screened (this matches
-    the paper's protocol).
-
-    Returns
-    -------
-    list[dict]
-        One dict per topic: ``topic``, ``words`` (the cleaned top-``n`` list), and
-        ``dropped`` (the removed words, in rank order; may be fewer than ``m``).
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["refine"]
-    ds = _dataset_clause(dataset_description)
-    thresh = (max(1, n_samples) + 1) // 2  # majority of the samples
-    out = []
-    for t, words in enumerate(_extract_topics(model, n + m)):
-        allowed = {w.lower() for w in words}
-        # Never drop the top-`protect` words: the most-probable word(s) are usually the
-        # topic's anchor, and the LLM sometimes flags the single dominant term as "out
-        # of place" and guts the topic (e.g. dropping "gun" from a gun-control topic).
-        protected = {w.lower() for w in words[:max(0, protect)]}
-        votes = Counter()
-        for _ in range(max(1, n_samples)):
-            reply = backend(tmpl.format(dataset=ds, words=", ".join(words), m=m))
-            votes.update(set(_parse_word_list(reply, allowed)))
-        # flagged words in the topic's own rank order, capped to at most m dropped.
-        flagged = [w for w in words
-                   if votes[w.lower()] >= thresh and w.lower() not in protected]
-        dropped = flagged[:m]
-        dropped_lower = {w.lower() for w in dropped}
-        kept = [w for w in words if w.lower() not in dropped_lower][:n]
-        out.append({"topic": t, "words": kept, "dropped": dropped})
-    return out
-
-
-def llm_repetitiveness(model, *, backend, n_words=10, n_samples=1,
-                       dataset_description=None, seed=0, prompts=None):
-    """LLM repetitiveness (Tan & D'Souza 2025): is apparent coherence just redundancy?
-
-    Returns a per-topic list of dicts with ``rate`` (``R_rate``: 1 = highly
-    repetitive, 3 = diverse/distinctive; averaged over ``n_samples``),
-    ``duplicate_pairs`` (``R_duplicate``: word pairs the LLM judges the *same*
-    concept), and ``duplicate_count``. A robust coherent topic has a *high* rate and
-    a *low* duplicate count. Complements :func:`topic_semantic_diversity` on the LLM
-    side. ``llm-bounded``.
-    """
-    backend = _resolve_llm_call(backend)
-    P = prompts or LLM_EVAL_PROMPTS
-    ds = _dataset_clause(dataset_description)
-    out = []
-    for t, words in enumerate(_extract_topics(model, n_words)):
-        ws = ", ".join(words)
-        rates = []
-        for _ in range(max(1, n_samples)):
-            v = _parse_rating(backend(P["repetitive_rate"].format(dataset=ds, words=ws)), 1, 3)
-            if v is not None:
-                rates.append(v)
-        allowed = {w.lower() for w in words}
-        pair_votes = Counter()
-        for _ in range(max(1, n_samples)):
-            for pr in _parse_pairs(backend(P["duplicate"].format(dataset=ds, words=ws))):
-                if pr[0] in allowed and pr[1] in allowed:
-                    pair_votes[pr] += 1
-        pairs = [p for p, c in pair_votes.items() if c >= (max(1, n_samples) + 1) // 2]
-        out.append({"topic": t, "rate": float(np.mean(rates)) if rates else float("nan"),
-                    "duplicate_pairs": pairs, "duplicate_count": len(pairs)})
-    return out
-
-
-def llm_diversity(model, *, backend, n_words=10, n_samples=1, max_pairs=None,
-                  dataset_description=None, seed=0, prompts=None):
-    """Cross-topic LLM diversity (Tan & D'Souza 2025, ``D_rate``).
-
-    Rates the thematic distinctiveness of every pair of topics 1-3 (1 = overlapping,
-    3 = distinctive) and averages. Returns ``{"mean": float, "pairwise": [...]}`` with
-    one ``{"topics": (i, j), "rate": r}`` per scored pair. O(K²) calls; pass
-    ``max_pairs`` to score a deterministic random subset. The LLM analog of
-    :func:`topic_diversity` / :func:`topic_semantic_diversity`. ``llm-bounded``.
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["diversity"]
-    ds = _dataset_clause(dataset_description)
-    topics = _extract_topics(model, n_words)
-    pairs = list(combinations(range(len(topics)), 2))
-    if max_pairs is not None and len(pairs) > max_pairs:
-        rng = np.random.RandomState(seed)
-        pairs = [pairs[i] for i in sorted(rng.choice(len(pairs), max_pairs, replace=False))]
-    rows = []
-    for i, j in pairs:
-        scores = []
-        for _ in range(max(1, n_samples)):
-            v = _parse_rating(backend(tmpl.format(
-                dataset=ds, words_a=", ".join(topics[i]), words_b=", ".join(topics[j]))), 1, 3)
-            if v is not None:
-                scores.append(v)
-        if scores:
-            rows.append({"topics": (i, j), "rate": float(np.mean(scores))})
-    mean = float(np.mean([r["rate"] for r in rows])) if rows else float("nan")
-    return {"mean": mean, "pairwise": rows}
-
-
-def llm_adversarial(model, *, backend, intruder="shakespeare", n_words=10,
-                    n_samples=5, threshold=3, dataset_description=None, seed=0, prompts=None):
-    """Gold-free adversarial self-check (Tan & D'Souza 2025, ``AdvT_outlier``).
-
-    Plants a known-unrelated word (default ``"shakespeare"``) into each topic's top
-    words and measures how often the LLM's :func:`llm_outlier` detection flags it.
-    This validates the metric *and* the model's capability **without human-gold data**,
-    on any corpus — a low detection rate means the model is too weak for these tasks.
-    Returns ``{"detection_rate": float, "intruder": str, "per_topic": [...]}``.
-    """
-    backend = _resolve_llm_call(backend)
-    tmpl = (prompts or LLM_EVAL_PROMPTS)["outlier"]
-    ds = _dataset_clause(dataset_description)
-    intr = intruder.lower()
-    per_topic, hits = [], []
-    for t, words in enumerate(_extract_topics(model, n_words)):
-        rng = np.random.RandomState(seed + t)
-        planted = list(words) + [intruder]
-        rng.shuffle(planted)
-        allowed = {w.lower() for w in planted}
-        votes = Counter()
-        for _ in range(max(1, n_samples)):
-            votes.update(set(_parse_word_list(backend(tmpl.format(dataset=ds, words=", ".join(planted))), allowed)))
-        caught = votes[intr] >= threshold
-        per_topic.append({"topic": t, "caught": bool(caught), "flagged": votes[intr]})
-        hits.append(caught)
-    return {"detection_rate": float(np.mean(hits)) if hits else float("nan"),
-            "intruder": intruder, "per_topic": per_topic}
-
-
-def llm_alignment(model, docs, *, backend, n_words=10, n_docs=5,
-                  dataset_description=None, seed=0, prompts=None, max_chars=1500):
-    """Topic-document alignment (Tan & D'Souza 2025, ``A_ir-topic`` / ``A_missing-theme``).
-
-    For each topic, takes its top ``n_docs`` documents and asks the LLM, per document,
-    (1) how many topic words are *irrelevant* to it (overrepresentation) and (2) how
-    many document themes are *missing* from the topic words (underrepresentation),
-    averaging over the documents. Returns a per-topic list of dicts with ``topic``,
-    ``irrelevant`` (mean count) and ``missing`` (mean count); lower is better on both.
-    Needs the documents and O(K·n_docs) calls. ``llm-bounded``.
-    """
-    backend = _resolve_llm_call(backend)
-    P = prompts or LLM_EVAL_PROMPTS
-    ds = _dataset_clause(dataset_description)
-    texts = _doc_texts(docs)
-    theta = np.asarray(model.doc_topic)
-    topics = _extract_topics(model, n_words)
-    out = []
-    for t, words in enumerate(topics):
-        ws = ", ".join(words)
-        allowed = {w.lower() for w in words}
-        top = np.argsort(theta[:, t])[::-1][:n_docs]
-        irr, mis = [], []
-        for d in top:
-            doc = str(texts[d])[:max_chars]
-            irr.append(len(_parse_word_list(backend(P["align_irrelevant"].format(dataset=ds, document=doc, words=ws)), allowed)))
-            mis.append(len(_parse_word_list(backend(P["align_missing"].format(dataset=ds, document=doc, words=ws)))))
-        out.append({"topic": t,
-                    "irrelevant": float(np.mean(irr)) if irr else float("nan"),
-                    "missing": float(np.mean(mis)) if mis else float("nan")})
-    return out
-
-
-# ---------------------------------------------------------------------------
-# Topic judge: pairwise document-topic evaluation -> Bradley-Terry -> Elo
-# (Zheng et al. 2025, "Model Directions, Not Words", App. G)
-# ---------------------------------------------------------------------------
-
-
-def _top_topics_for_doc(theta_row, q, p):
-    """A document's top topics: the top ``q`` by weight, or the fewest topics whose
-    cumulative weight reaches fraction ``p`` of the row, whichever is *fewer*
-    (Zheng et al. 2025, §5.1). Always at least one topic."""
-    order = np.argsort(theta_row)[::-1]
-    if order.size == 0:
-        return []
-    csum = np.cumsum(theta_row[order])
-    total = csum[-1]
-    n_p = int(np.searchsorted(csum, p * total) + 1) if total > 0 else order.size
-    n = min(int(q), n_p) if q else n_p
-    n = max(1, min(n, order.size))
-    return [int(i) for i in order[:n]]
-
-
-def _render_topic_set(model, topic_ids, representation, backend, ds, n_words,
-                      summary_tmpl, cache):
-    """Render a model's topics for one document as text: a word list per topic, or a
-    one-sentence LLM summary per topic (cached per ``(model, topic)`` so a topic is
-    summarized once no matter how many comparisons reuse it)."""
-    from .analysis import _top_words
-
-    lines = []
-    for t in topic_ids:
-        words = _top_words(model, int(t), n_words)
-        if representation == "summary":
-            key = (id(model), int(t))
-            if key not in cache:
-                reply = backend(summary_tmpl.format(dataset=ds, words=", ".join(words)))
-                cache[key] = " ".join(str(reply).strip().split()) or ", ".join(words)
-            lines.append(f"- {cache[key]}")
-        else:
-            lines.append(f"- {', '.join(words)}")
-    return "\n".join(lines)
-
-
-def _parse_judge_choice(reply):
-    """Parse an ``A`` / ``B`` / ``tie`` verdict from the judge's reply. Returns
-    ``"a"``, ``"b"``, ``"tie"``, or ``None`` when nothing is recognisable (treated as
-    a tie by the caller). The prompt asks for the verdict on the first line, so that
-    is read first; a mention of "tie" then beats a bare stray ``a``/``b`` (e.g. the
-    English article "a" in "it is a tie") so a verbose tie is not misread as an
-    A-win."""
-    r = str(reply).strip().lower()
-    first = re.sub(r"[^a-z]", " ", r.split("\n", 1)[0]).split()
-    if first and first[0] in ("a", "b", "tie"):
-        return first[0]
-    if re.search(r"\btie\b", r):
-        return "tie"
-    m = re.search(r"\b([ab])\b", r)
-    return m.group(1) if m else None
-
-
-def _bradley_terry(win, *, smoothing=1.0, iters=1000, tol=1e-10):
-    """Bradley-Terry strengths from a win-credit matrix by the MM algorithm (Hunter
-    2004). ``win[i, j]`` is the credit model ``i`` earned against ``j`` (a win = 1, a
-    tie = 0.5 each). ``smoothing`` adds a phantom tie to every ordered pair so a model
-    that always or never wins still gets a finite strength. Strengths are normalised
-    to geometric mean 1."""
-    W = np.asarray(win, dtype=float).copy()
-    M = W.shape[0]
-    if smoothing:
-        off = (np.ones((M, M)) - np.eye(M)) * (0.5 * smoothing)
-        W = W + off
-    n = W + W.T  # games played between i and j
-    w = W.sum(axis=1)  # total win-credit for i
-    p = np.ones(M)
-    for _ in range(iters):
-        p_new = np.empty(M)
-        for i in range(M):
-            denom = 0.0
-            for j in range(M):
-                if i != j:
-                    s = p[i] + p[j]
-                    if s > 0:
-                        denom += n[i, j] / s
-            p_new[i] = (w[i] / denom) if denom > 0 else p[i]
-        p_new = np.maximum(p_new, 1e-300)
-        p_new /= np.exp(np.mean(np.log(p_new)))
-        if np.max(np.abs(p_new - p)) < tol:
-            p = p_new
-            break
-        p = p_new
-    return p
-
-
-def _bt_to_elo(strengths, base=1500.0, scale=400.0):
-    """Rescale Bradley-Terry strengths to Elo (default mean 1500): a 400-point gap is
-    a 10:1 predicted win ratio, matching ``P(i beats j) = p_i / (p_i + p_j)``."""
-    logp = np.log10(np.maximum(np.asarray(strengths, dtype=float), 1e-300))
-    return scale * (logp - logp.mean()) + base
-
-
-@dataclass
-class JudgeResult:
-    """Result of :func:`llm_judge`: an Elo ranking of the compared models.
-
-    Attributes
-    ----------
-    elo : dict[str, float]
-        Bradley-Terry strengths rescaled to Elo (mean 1500); higher is better.
-    win_matrix : numpy.ndarray
-        ``(M, M)`` win-credit matrix (``[i, j]`` = credit model ``i`` earned against
-        ``j``; a tie adds 0.5 each way), in ``names`` order.
-    bootstrap_ci : dict[str, tuple[float, float]]
-        Per-model percentile CI on Elo from resampling the comparisons.
-    comparisons : list[dict]
-        The raw audit records: ``doc``, ``model_a`` / ``model_b`` (as presented),
-        ``set_a`` / ``set_b`` (the exact rendered topic-set text the judge saw),
-        ``choice``, ``winner``, and ``reasoning``. Storing the rendered sets makes a
-        run fully re-auditable and re-aggregatable without re-calling the LLM.
-    names : list[str]
-        Model names, the order of ``win_matrix`` rows/columns.
-    representation : str
-        ``"summary"`` or ``"words"`` -- how each topic set was rendered to the judge.
-    """
-
-    elo: dict
-    win_matrix: np.ndarray
-    bootstrap_ci: dict
-    comparisons: list
-    names: list
-    representation: str
-
-    def ranking(self) -> list:
-        """Model names best-to-worst by Elo."""
-        return sorted(self.names, key=lambda k: -self.elo[k])
-
-    def to_frame(self):
-        """A pandas DataFrame: one row per model with ``elo``, ``ci_low``,
-        ``ci_high``, sorted best-first (raises if pandas is absent)."""
-        import pandas as pd
-
-        rows = [{"model": nm, "elo": self.elo[nm],
-                 "ci_low": self.bootstrap_ci.get(nm, (float("nan"),) * 2)[0],
-                 "ci_high": self.bootstrap_ci.get(nm, (float("nan"),) * 2)[1]}
-                for nm in self.ranking()]
-        return pd.DataFrame(rows)
-
-    def summary(self) -> str:
-        """A short text leaderboard (model, Elo, CI), best-first. Flags every pair of
-        *adjacent* models whose bootstrap CIs overlap -- with few comparisons they
-        usually do, and an overlap means the ranking does not separate that pair
-        (treat as no decision there, and raise ``n_comparisons``)."""
-        rank = self.ranking()
-        lines = [f"LLM topic judge ({self.representation}, {len(self.comparisons)} "
-                 f"comparisons, Elo mean 1500)"]
-        for nm in rank:
-            lo, hi = self.bootstrap_ci.get(nm, (float("nan"), float("nan")))
-            lines.append(f"  {nm:<20s} {self.elo[nm]:7.1f}  [{lo:7.1f}, {hi:7.1f}]")
-        overlaps = []
-        for hi_nm, lo_nm in zip(rank, rank[1:]):
-            hi_lo = self.bootstrap_ci.get(hi_nm, (float("nan"),) * 2)[0]
-            lo_hi = self.bootstrap_ci.get(lo_nm, (float("nan"),) * 2)[1]
-            if not math.isnan(hi_lo) and not math.isnan(lo_hi) and hi_lo <= lo_hi:
-                overlaps.append(f"{hi_nm}~{lo_nm}")
-        if overlaps:
-            lines.append("  note: overlapping CIs (not separated at this "
-                         f"n_comparisons): {', '.join(overlaps)}; raise n_comparisons.")
-        return "\n".join(lines)
-
-
-def llm_judge(models, docs, *, backend, n_comparisons=100, q=2, p=0.75,
-              representation="summary", n_words=10, dataset_description=None,
-              bootstrap=100, confidence_level=0.95, bt_smoothing=1.0, max_chars=1500,
-              seed=0, dry_run=False, prompts=None):
-    """Rank topic models by an LLM's pairwise topic-document judgments (Zheng et al.
-    2025, App. G) -- the paper's flagship, vocabulary-agnostic evaluation.
-
-    For each unordered model pair and each of ``n_comparisons`` rounds: sample a
-    document, take each model's top topics for it (top ``q``, or the topics under
-    cumulative mass ``p``, whichever fewer), render each set as text, and ask the LLM
-    which set better captures the document. Outcomes (wins, ties as half-wins) are
-    aggregated with a Bradley-Terry model and rescaled to Elo (mean 1500), with a
-    bootstrap CI over the comparisons.
-
-    Unlike :func:`llm_coherence` (intra-topic word relatedness), this scores
-    topic-*document* fit and compares models with *different* vocabularies fairly
-    (words vs. one-sentence summaries), so it is the natural engine for ranking a set
-    of fitted models on the same corpus. ``llm-bounded``: the LLM is not
-    bit-reproducible, but ``seed`` fixes the document sampling and presentation order,
-    so the comparison *design* is reproducible.
-
-    Cost: judge makes ``n_comparisons * M*(M-1)/2`` LLM calls for ``M`` models, plus
-    (for ``representation="summary"``) up to one cached summary call per surfaced
-    ``(model, topic)``. The default ``n_comparisons=100`` follows the paper and can be
-    hundreds of calls; lower it (and read the CIs) while exploring. With few
-    comparisons the bootstrap CIs overlap and the ranking does not separate the
-    models -- :meth:`JudgeResult.summary` flags that -- so scale ``n_comparisons`` up
-    before reporting an Elo table.
-
-    Parameters
-    ----------
-    models : dict[str, fitted model]
-        Two or more fitted models, all fit on the same ``docs`` in the same order.
-        judge aligns each model's ``doc_topic`` row ``d`` to ``docs[d]`` and cannot
-        verify the correspondence beyond the row count, so models fit on different
-        documents produce a silently invalid ranking. It warns when the models'
-        vocabularies disagree, which catches the common case (different corpora, or the
-        same corpus in a different order), but that is only a *proxy*: a misalignment
-        under a shared fixed vocabulary is not caught, so ensure yourself that every
-        model was fit on the same documents in the same order.
-    docs : Corpus | list of str | list of token lists
-        The documents, in the order the models were fit on (their ``doc_topic`` rows).
-    backend : callable ``str -> str`` or model-name str
-        The LLM judge (see :func:`llm_coherence`); use ``temperature=0``.
-    n_comparisons : int
-        Comparisons per model pair (paper: 100).
-    q : int
-        Cap on the number of top topics shown per document per model (``0`` = no
-        cap, use ``p`` alone).
-    p : float
-        Cumulative-probability cap on top topics (the smaller of ``q`` / ``p`` wins).
-    representation : {"summary", "words"}
-        Render each topic as a one-sentence LLM summary (paper default; use it to
-        compare *different model families* fairly) or as its top-``n_words`` word list
-        ("words" is cheaper -- no summary calls -- and fine for a same-family sweep,
-        e.g. LDA at several K).
-    n_words : int
-        Top words shown per topic in ``"words"`` mode, and summarized per topic in
-        ``"summary"`` mode.
-    dataset_description : optional str
-        A one-line corpus description added to every prompt (e.g. "Usenet posts about
-        computing and politics"), which can sharpen the judge and the summaries.
-    bootstrap : int
-        Resamples for the per-model Elo CI; 0 skips (CIs come back NaN).
-    confidence_level : float
-        Central mass of the bootstrap percentile interval (default 0.95).
-    bt_smoothing : float
-        Phantom-tie pseudocount per pair for a finite Elo when a model always/never
-        wins.
-    max_chars : int
-        Truncate each document to this many characters in the judge prompt.
-    seed : int
-        Seeds document sampling and A/B presentation order (the LLM is still bounded).
-    dry_run : bool
-        If ``True``, make no LLM calls and return a plan dict instead
-        (``{"models", "pairs", "n_comparisons", "judge_calls", "max_summary_calls",
-        "representation"}``) so you can preview the cost before paying for a run.
-    prompts : optional dict
-        Override the editable templates (keys ``"judge"``, ``"summary"``); defaults to
-        :data:`LLM_EVAL_PROMPTS`.
-
-    Returns
-    -------
-    JudgeResult
-        The Elo ranking, bootstrap CIs, win matrix, and the raw comparison records
-        (see :class:`JudgeResult`). If ``dry_run=True``, a plan ``dict`` instead.
-    """
-    if not isinstance(models, dict):
-        raise TypeError("models must be a dict {name: fitted_model}")
-    names = list(models)
-    if len(names) < 2:
-        raise ValueError("judge needs at least two models to compare")
-    if representation not in ("summary", "words"):
-        raise ValueError("representation must be 'summary' or 'words'")
-    backend = _resolve_llm_call(backend)
-    P = prompts or LLM_EVAL_PROMPTS
-    judge_tmpl, summary_tmpl = P["judge"], P["summary"]
-    ds = _dataset_clause(dataset_description)
-    texts = _doc_texts(docs)
-    D = len(texts)
-    thetas = {}
-    for nm, m in models.items():
-        th = np.asarray(m.doc_topic, dtype=float)
-        if th.shape[0] != D:
-            raise ValueError(
-                f"model {nm!r} has {th.shape[0]} doc-topic rows but there are {D} "
-                "documents; every model must be fit on the same docs, in order")
-        thetas[nm] = th
-
-    # judge aligns doc_topic row d to docs[d] and cannot otherwise verify that every
-    # model saw the same documents in the same order. The row-count check above only
-    # catches a length mismatch, not two models fit on *different* same-length slices
-    # (a silently invalid ranking). Differing vocabularies are a strong signal of
-    # that mistake, so warn on it -- the cheapest guard short of a stored corpus hash.
-    vocabs = {}
-    for nm, m in models.items():
-        try:
-            vocabs[nm] = tuple(m.vocabulary)
-        except Exception:
-            pass
-    if len(set(vocabs.values())) > 1:
-        warnings.warn(
-            "the models have different vocabularies (different words, or the same "
-            "words in a different order), which usually means they were fit on "
-            "different corpora or the same corpus in a different order; judge assumes "
-            "every model was fit on the same documents in the same order (it aligns "
-            "doc_topic row d to docs[d]) and the ranking is invalid otherwise. Re-fit "
-            "all models on one corpus, in one order. (This vocabulary check is a "
-            "proxy: it cannot catch a misalignment where the vocabularies happen to "
-            "match, e.g. a shared fixed vocabulary.)",
-            stacklevel=2)
-
-    M = len(names)
-    n_pairs = M * (M - 1) // 2
-    judge_calls = max(1, n_comparisons) * n_pairs
-    if dry_run:
-        # Return the plan without calling the LLM, so a user can preview the cost of a
-        # (potentially hundreds-of-calls) run before paying for it.
-        max_summary_calls = 0
-        if representation == "summary":
-            for m in models.values():
-                max_summary_calls += int(getattr(m, "num_topics", 0))
-        return {"models": M, "pairs": n_pairs, "n_comparisons": max(1, n_comparisons),
-                "judge_calls": judge_calls, "max_summary_calls": max_summary_calls,
-                "representation": representation}
-
-    idx = {nm: i for i, nm in enumerate(names)}
-    win = np.zeros((M, M))
-    cache: dict = {}
-    comparisons: list = []
-    rng = np.random.RandomState(seed)
-
-    for a, b in combinations(names, 2):
-        for _ in range(max(1, n_comparisons)):
-            d = int(rng.randint(D))
-            flip = bool(rng.randint(2))  # randomize A/B slot to blunt position bias
-            first, second = (b, a) if flip else (a, b)
-            set_a = _render_topic_set(models[first],
-                                      _top_topics_for_doc(thetas[first][d], q, p),
-                                      representation, backend, ds, n_words,
-                                      summary_tmpl, cache)
-            set_b = _render_topic_set(models[second],
-                                      _top_topics_for_doc(thetas[second][d], q, p),
-                                      representation, backend, ds, n_words,
-                                      summary_tmpl, cache)
-            reply = backend(judge_tmpl.format(
-                dataset=ds, document=str(texts[d])[:max_chars],
-                set_a=set_a, set_b=set_b))
-            choice = _parse_judge_choice(reply)
-            if choice == "a":
-                winner = first
-            elif choice == "b":
-                winner = second
-            else:
-                winner = None  # tie / unparseable -> split credit
-            comparisons.append({"doc": d, "model_a": first, "model_b": second,
-                                "set_a": set_a, "set_b": set_b,
-                                "choice": choice, "winner": winner,
-                                "reasoning": str(reply).strip()})
-            if winner == a:
-                win[idx[a], idx[b]] += 1.0
-            elif winner == b:
-                win[idx[b], idx[a]] += 1.0
-            else:
-                win[idx[a], idx[b]] += 0.5
-                win[idx[b], idx[a]] += 0.5
-
-    elo_arr = _bt_to_elo(_bradley_terry(win, smoothing=bt_smoothing))
-    elo = {nm: float(elo_arr[i]) for i, nm in enumerate(names)}
-
-    ci = {nm: (float("nan"), float("nan")) for nm in names}
-    if bootstrap and bootstrap > 0 and comparisons:
-        C = len(comparisons)
-        boot = np.empty((bootstrap, M))
-        for bi in range(bootstrap):
-            bw = np.zeros((M, M))
-            for k in rng.randint(0, C, size=C):
-                rec = comparisons[k]
-                w, ma, mb = rec["winner"], rec["model_a"], rec["model_b"]
-                if w is None:
-                    bw[idx[ma], idx[mb]] += 0.5
-                    bw[idx[mb], idx[ma]] += 0.5
-                else:
-                    loser = mb if w == ma else ma
-                    bw[idx[w], idx[loser]] += 1.0
-            boot[bi] = _bt_to_elo(_bradley_terry(bw, smoothing=bt_smoothing))
-        alpha = (1.0 - confidence_level) / 2.0
-        lo, hi = np.quantile(boot, alpha, axis=0), np.quantile(boot, 1 - alpha, axis=0)
-        ci = {nm: (float(lo[i]), float(hi[i])) for i, nm in enumerate(names)}
-
-    return JudgeResult(elo=elo, win_matrix=win, bootstrap_ci=ci,
-                       comparisons=comparisons, names=names,
-                       representation=representation)
-
-
-# ---------------------------------------------------------------------------
-# LLM-vs-human agreement (Zheng et al. 2025 Fig. 2; Stammbach et al. 2023):
-# does an LLM metric track human judgment on *your* data?
-# ---------------------------------------------------------------------------
-
-
-def llm_human_agreement(llm_scores, human_scores, *, method="spearman"):
-    """Correlate an LLM metric with human ratings -- the paper's Fig. 2 validation.
-
-    The LLM metrics here (:func:`llm_coherence`, :func:`llm_intrusion`, ...) are
-    ``llm-bounded``: they are only trustworthy insofar as they track human judgment.
-    This is the honesty knob: pass a per-item LLM metric (e.g. the per-topic array
-    from :func:`llm_coherence`) and a matching vector of human ratings, and it reports
-    how well they agree. Following Stammbach et al. (2023) and Zheng et al. (2025), the
-    default is Spearman rank correlation (their headline: an LLM tracks human topic
-    *rankings*).
-
-    Purely numeric -- it makes no LLM call and is deterministic. Item pairs where
-    either score is NaN (e.g. an LLM rating that failed to parse) are dropped, and the
-    number actually used is reported.
-
-    Parameters
-    ----------
-    llm_scores, human_scores : array-like
-        Matching per-item vectors (same length, same order): the LLM metric and the
-        human ratings to validate it against.
-    method : {"spearman", "pearson", "kendall"}
-        Correlation coefficient. ``"spearman"`` (default) and ``"kendall"`` are rank
-        correlations (track ordering); ``"pearson"`` is linear.
-
-    Returns
-    -------
-    dict
-        ``{"correlation", "pvalue", "n", "method"}`` -- the coefficient, its two-sided
-        p-value, the number of item pairs used (after dropping NaNs), and the method.
-        ``correlation`` is ``nan`` if either vector is constant (no ranking to
-        correlate). Requires SciPy (``pip install topica[viz]``).
-    """
-    funcs = {"spearman": "spearmanr", "pearson": "pearsonr", "kendall": "kendalltau"}
-    if method not in funcs:
-        raise ValueError(f"method must be one of {sorted(funcs)}; got {method!r}")
-    a = np.asarray(llm_scores, dtype=float).ravel()
-    b = np.asarray(human_scores, dtype=float).ravel()
-    if a.shape != b.shape:
-        raise ValueError(
-            f"llm_scores and human_scores must be the same length; got {a.size} and "
-            f"{b.size}. Pass matching per-item vectors (e.g. the per-topic "
-            "llm_coherence array and one human rating per topic).")
-    keep = np.isfinite(a) & np.isfinite(b)
-    n = int(keep.sum())
-    if n < 2:
-        raise ValueError(
-            f"need at least 2 non-NaN item pairs to correlate; got {n}.")
-    try:
-        from scipy import stats
-    except ImportError:
-        raise ImportError(
-            "SciPy is required for llm.human_agreement. Install it via "
-            "`pip install scipy` or `pip install topica[viz]`."
-        )
-
-    # A constant vector (e.g. every topic rated identically) has no ranking to
-    # correlate, so scipy returns nan (with a ConstantInputWarning); passed through.
-    corr, pvalue = getattr(stats, funcs[method])(a[keep], b[keep])
-    return {"correlation": float(corr), "pvalue": float(pvalue), "n": n,
-            "method": method}

@@ -12,6 +12,7 @@ SEED_FREE = [
     "tokenize", "tokenize_many", "window_cooccurrence",
     "inspect_frex_scores", "inspect_lift_scores", "inspect_score_scores",
     "inspect_exclusivity", "inspect_semantic_coherence", "_sts_poisson_lasso",
+    "inspect_residual_dispersion",
 ]
 FORBIDDEN = set("""
 LabeledLDA LabeledState HDP HdpState PT PtState GSDMM GsdmmState SeededLDA SeededState
@@ -20,7 +21,7 @@ gSDMM gsdmm_reject_threads gsdmm_fit_warnings parse_reducer parse_clusterer
 parse_graph_params parse_umap_params emit_cluster_diagnostics experimental_env_truthy
 experimental_enabled require_experimental set_experimental experimental_is_enabled
 EXPERIMENTAL_ENABLED EXPERIMENTAL_INIT _hdbscan_labels_debug project thread_tm_fit
-_thread_sequential_log_ml inspect_residual_dispersion seeded_prior_legacy_default
+_thread_sequential_log_ml seeded_prior_legacy_default
 seeded_match_legacy_default tests
 """.split())
 
@@ -100,6 +101,7 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(inspect_exclusivity, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_semantic_coherence, m)?)?;
     m.add_function(wrap_pyfunction!(_sts_poisson_lasso, m)?)?;
+    m.add_function(wrap_pyfunction!(inspect_residual_dispersion, m)?)?;
     m.add("DEFAULT_TOKEN_REGEX", corpus::DEFAULT_TOKEN_REGEX)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())

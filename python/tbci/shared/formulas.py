@@ -3,7 +3,7 @@
 Wraps `formulaic` (an optional dependency) so social scientists can write
 ``"~ treatment * party + spline(year, df=3)"`` instead of hand-stitching
 `one_hot` and `np.hstack`. The library's own restricted-cubic-spline (the same
-one behind :func:`topica.design.spline`) is exposed inside formulas as ``spline(...)``,
+one behind :func:`tbci.design.spline`) is exposed inside formulas as ``spline(...)``,
 so the basis matches what the STM toolkit uses elsewhere.
 """
 
@@ -37,7 +37,7 @@ class _KnotCapturingContext:
 
     def training_context(self) -> dict:
         """Return a formulaic ``context`` dict that records knots during training."""
-        from .stm import _bs_knots, bs as _bs, s as _s, spline as _spline
+        from .design import _bs_knots, bs as _bs, s as _s, spline as _spline
 
         ctx = self
 
@@ -76,7 +76,7 @@ class _KnotCapturingContext:
 
     def prediction_context(self) -> dict:
         """Return a formulaic ``context`` dict that re-uses training knots in order."""
-        from .stm import bs as _bs, s as _s, spline as _spline
+        from .design import bs as _bs, s as _s, spline as _spline
 
         ctx = self
         call_order = [0]
@@ -120,11 +120,11 @@ class _KnotCapturingContext:
 
 def _formula_context():
     """Symbols available inside a formula beyond the data columns."""
-    from .stm import bs as _bs, s as _s, spline as _spline
+    from .design import bs as _bs, s as _s, spline as _spline
 
     def spline(x, df=4, knots=None):
         # formulaic names the columns spline(col, df=k)[0..]; we return just the
-        # basis (drop the names tuple from topica.design.spline).
+        # basis (drop the names tuple from tbci.design.spline).
         return _spline(x, df=df, knots=knots)[0]
 
     def bs(x, df=10, degree=3, knots=None, boundary_knots=None):
@@ -145,17 +145,17 @@ def design_matrix(formula, data, _knot_ctx=None):
 
     Returns ``(X, feature_names)`` where ``X`` is a ``(n_rows, p)`` float array
     and ``feature_names`` are the column labels. The intercept that `formulaic`
-    adds is stripped, because :func:`topica.effects.estimate_effect` and the STM
+    adds is stripped, because :func:`tbci.effects.estimate_effect` and the STM
     prevalence model add their own. Categorical columns become treatment-coded
     dummies; ``a * b`` / ``a:b`` expand interactions; ``spline(x, df=k)`` uses
-    topica's restricted cubic spline. A Polars frame is converted to pandas for
+    tbci's restricted cubic spline. A Polars frame is converted to pandas for
     `formulaic`.
 
     Requires the optional ``formulaic`` package: install it with
-    ``pip install "topica[formula]"`` (or ``pip install formulaic``). Without it,
+    ``pip install "tbci[formula]"`` (or ``pip install formulaic``). Without it,
     this raises ``ImportError`` at call time. If you would rather build the design
-    matrix without that dependency, use :func:`topica.design.one_hot`,
-    :func:`topica.design.spline`, and :func:`topica.design.interaction` directly.
+    matrix without that dependency, use :func:`tbci.design.one_hot`,
+    :func:`tbci.design.spline`, and :func:`tbci.design.interaction` directly.
 
     Parameters
     ----------
@@ -182,7 +182,7 @@ def design_matrix(formula, data, _knot_ctx=None):
     except ImportError as e:  # pragma: no cover - exercised via message
         raise ImportError(
             "The formula interface needs the optional `formulaic` package "
-            "(pip install formulaic, or pip install \"topica[formula]\")."
+            "(pip install formulaic, or pip install \"tbci[formula]\")."
         ) from e
     import pandas as pd
 
@@ -228,7 +228,7 @@ def design_matrix_predict(formula, data, knot_ctx):
     except ImportError as e:  # pragma: no cover
         raise ImportError(
             "The formula interface needs the optional `formulaic` package "
-            "(pip install formulaic, or pip install \"topica[formula]\")."
+            "(pip install formulaic, or pip install \"tbci[formula]\")."
         ) from e
     import pandas as pd
 

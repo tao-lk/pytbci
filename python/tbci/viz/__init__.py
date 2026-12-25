@@ -1,6 +1,6 @@
-"""topica.viz -- a disciplined, manuscript-first visualization toolkit.
+"""tbci.viz -- a disciplined, manuscript-first visualization toolkit.
 
-Each view is a :class:`~topica.viz.base.Panel`: it reads a model's analysis
+Each view is a :class:`~tbci.viz.base.Panel`: it reads a model's analysis
 surface plus a per-model capability descriptor and exposes three renderers --
 ``.to_frame()`` (the numbers, always), ``.to_png()`` (matplotlib, for papers), and
 ``.to_html()`` (Plotly, for the few views interaction genuinely helps). The
@@ -8,7 +8,7 @@ statistics and labels switch on the descriptor, so a c-TF-IDF ``topic_word`` is
 never mislabeled a probability and a confidence interval is never drawn where
 there is no posterior to draw it from.
 
-    import topica.viz as viz
+    import tbci.viz as viz
     viz.coherence_frontier(model, texts).to_png("quality.png")
     viz.effect_plot(model, corpus, formula="~ year", data=meta).to_png("effects.pdf")
     viz.term_barchart(model, topic=3, mode="frex").to_frame()
@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from .base import Panel
 from .capability import Capabilities, capabilities
-from .quality import CoherenceFrontier, SearchK
+from .quality import CoherenceFrontier
 from .effect import EffectPlot
 from .prevalence import PrevalencePlot
 from .terms import TermBarchart, TopicSimilarity, term_topic_browser
@@ -31,17 +31,11 @@ from .inspector import DocumentInspector
 from .content import ContentCovariate
 from .dashboard import Dashboard, dashboard
 from .permtest import PermutationTestPlot
-from .crossval import CrossValidationPlot
 
 
 def coherence_frontier(model, texts=None, *, n=10, coherence_type=None) -> CoherenceFrontier:
     """Per-topic coherence vs exclusivity (size = prevalence)."""
     return CoherenceFrontier(model, texts, n=n, coherence_type=coherence_type)
-
-
-def search_k(rows) -> SearchK:
-    """Coherence / exclusivity / perplexity across K. Pass ``topica.search_k(...)`` rows."""
-    return SearchK(rows)
 
 
 def effect_plot(model, corpus=None, **kwargs) -> EffectPlot:
@@ -52,7 +46,7 @@ def effect_plot(model, corpus=None, **kwargs) -> EffectPlot:
 def predicted_prevalence_plot(model, *, results, ci_level=0.95) -> PrevalencePlot:
     """Predicted topic prevalence at covariate values, with simulation-based CIs.
 
-    Pass the output of :func:`topica.predicted_prevalence` as ``results``.
+    Pass the output of :func:`tbci.predicted_prevalence` as ``results``.
     Renders a forest plot for ``at`` / ``contrast`` mode and a curve-and-band
     plot for ``continuous`` mode.
     """
@@ -108,19 +102,9 @@ def content_covariate(model, *, topic, n=10) -> ContentCovariate:
 def permutation_test_plot(results, *, covariate_name=None) -> PermutationTestPlot:
     """Observed effect vs permutation null, one subplot per topic.
 
-    Pass the output of :func:`topica.permutation_test` as ``results``.
+    Pass the output of :func:`tbci.permutation_test` as ``results``.
     """
     return PermutationTestPlot(results, covariate_name=covariate_name)
-
-
-def plot_cv(result) -> CrossValidationPlot:
-    """Cross-validation results as a figure.
-
-    Pass the output of :func:`topica.cross_validate`. Renders the per-fold metric
-    distribution for the topic path, or the out-of-fold calibration scatter plus
-    per-fold RMSE/R2 spread for the supervised path.
-    """
-    return CrossValidationPlot(result)
 
 
 __all__ = [
@@ -128,7 +112,6 @@ __all__ = [
     "Capabilities",
     "capabilities",
     "CoherenceFrontier",
-    "SearchK",
     "EffectPlot",
     "PrevalencePlot",
     "TermBarchart",
@@ -141,7 +124,6 @@ __all__ = [
     "DocumentInspector",
     "ContentCovariate",
     "coherence_frontier",
-    "search_k",
     "effect_plot",
     "predicted_prevalence_plot",
     "term_barchart",
@@ -158,6 +140,4 @@ __all__ = [
     "dashboard",
     "PermutationTestPlot",
     "permutation_test_plot",
-    "CrossValidationPlot",
-    "plot_cv",
 ]

@@ -4,7 +4,7 @@ The canonical dynamic-topic figure, and the design's deliberate replacement for 
 streamgraph (which destroys single-series readability). One small panel per topic,
 each a prevalence-over-time line.
 
-For a dynamic :class:`~topica.KeyATM` (fit with ``timestamps=`` and retaining
+For a dynamic :class:`~tbci.KeyATM` (fit with ``timestamps=`` and retaining
 ``theta_draws``), the CI ribbon comes from the model's own HMM posterior: for each
 retained MCMC draw, per-period prevalences are averaged over the documents in that
 period, giving a (num_draws, T, K) posterior. This is the same posterior that
@@ -52,18 +52,18 @@ def _is_dynamic_keyatm(model):
 class TopicsOverTime(Panel):
     """Per-topic prevalence trajectories as small multiples.
 
-    For a dynamic :class:`~topica.KeyATM` with retained ``theta_draws``, the CI
+    For a dynamic :class:`~tbci.KeyATM` with retained ``theta_draws``, the CI
     ribbon is derived from the model's own HMM posterior via
-    :func:`topica.keyatm.time_prevalence_ci`. For all other models, passing
+    :func:`tbci.keyatm.time_prevalence_ci`. For all other models, passing
     ``corpus=`` and ``nsims=`` produces a method-of-composition ribbon via
-    :func:`topica.keyatm.by_strata`. See the module docstring for the difference.
+    :func:`tbci.keyatm.by_strata`. See the module docstring for the difference.
     """
 
     title = "Topics over time"
 
     def __init__(self, model, timestamps, *, corpus=None, nsims=None, ci=0.95,
                  normalize=True, seed=0, ncols=4):
-        from ..analysis import topic_labels, topics_over_time
+        from ..shared.inspect import topic_labels, topics_over_time
 
         self.cap = capabilities(model)
         self._model_ref = model
@@ -79,7 +79,7 @@ class TopicsOverTime(Panel):
             # Dynamic KeyATM: derive CI ribbon from the model's own HMM posterior
             # theta draws. This is the same posterior keyATM's plot_timetrend uses,
             # aligned with time_labels exactly. No corpus or nsims required.
-            from ..keyatm import time_prevalence_ci
+            from ..core.keyatm import time_prevalence_ci
 
             result = time_prevalence_ci(model, timestamps, ci=ci, normalize=normalize)
             self._low = result["ci_low"]
@@ -91,7 +91,7 @@ class TopicsOverTime(Panel):
         elif nsims:
             # Generic method-of-composition path: stratify by timestamp and pool
             # theta draws by Rubin's rules.
-            from ..keyatm import by_strata
+            from ..shared.effects import by_strata
 
             strata = {s.stratum: s for s in
                       by_strata(model, timestamps, ci=ci, corpus=corpus, nsims=nsims, seed=seed)}

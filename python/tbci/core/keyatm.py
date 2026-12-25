@@ -1,183 +1,18 @@
-"""keyATM-specific workflow helpers, mirroring the R ``keyATM`` package.
-
-The model-agnostic analyses already live in :mod:`topica.diagnostics` and work
-on a fitted :class:`~topica.KeyATM`'s numpy outputs, so they cover most of the R
-workflow directly:
-
-- ``keyATM::top_words``       -> :meth:`topica.KeyATM.top_words`
-- ``keyATM::top_docs``        -> :func:`topica.inspect.find_thoughts`
-- ``keyATM::semantic_coherence`` -> :meth:`topica.KeyATM.coherence`
-- ``keyATM::plot_modelfit``   -> :attr:`topica.KeyATM.log_likelihood_history`
-- ``keyATM::covariates_info`` -> :attr:`topica.KeyATM.feature_effects` / ``feature_names``
-- ``estimateEffect``-style    -> :func:`topica.stm.estimate_effect`
-
-This module adds the keyATM-flavored pieces that operate on the keywords and the
-document-topic matrix:
-
-- :func:`top_topics`        ~ ``keyATM::top_topics``       (top topics per document)
-- :func:`by_strata`         ~ ``keyATM::by_strata_DocTopic`` (covariate-stratified prevalence)
-- :func:`visualize_keywords` ~ ``keyATM::visualize_keywords`` (keyword corpus frequencies)
-- :func:`refine_keywords`   ~ ``keyATM::refine_keywords``   (drop too-rare keywords)
-"""
-
+"""KeyATM, keyword-assisted topic models."""
 from __future__ import annotations
-
-import warnings
-from collections import Counter
-from dataclasses import dataclass
 
 import numpy as np
 
+from .._tbci import KeyATM
+from ..shared.effects import model_family
 
-def _theta_and_names(model_or_theta, topic_names=None):
-    """Accept either a fitted model (with ``doc_topic``/``topic_names``) or a raw
-    theta array, returning ``(theta, names)``."""
-    if hasattr(model_or_theta, "doc_topic"):
-        theta = np.asarray(model_or_theta.doc_topic, dtype=np.float64)
-        if topic_names is None:
-            topic_names = list(getattr(model_or_theta, "topic_names", []))
-    else:
-        theta = np.asarray(model_or_theta, dtype=np.float64)
-    if theta.ndim != 2:
-        raise ValueError("doc_topic must be 2-D (num_docs, num_topics)")
-    k = theta.shape[1]
-    if not topic_names:
-        topic_names = [f"topic_{t}" for t in range(k)]
-    if len(topic_names) != k:
-        raise ValueError(f"topic_names has {len(topic_names)} entries but theta has {k} topics")
-    return theta, list(topic_names)
-
-
-def top_topics(model_or_theta, *, n=2, topic_names=None):
-    """The ``n`` most prevalent topics in each document (≈ ``keyATM::top_topics``).
-
-    Returns a list (one per document) of ``(topic_name, proportion)`` pairs,
-    sorted by descending document-topic proportion. Pass a fitted
-    :class:`~topica.KeyATM` (topic names are taken from it) or a raw ``theta``
-    array.
-    """
-    theta, names = _theta_and_names(model_or_theta, topic_names)
-    if n < 1:
-        raise ValueError("n must be >= 1")
-    n = min(n, theta.shape[1])
-    out = []
-    for row in theta:
-        idx = np.argsort(row)[::-1][:n]
-        out.append([(names[t], float(row[t])) for t in idx])
-    return out
-
-
-@dataclass
-class StrataPrevalence:
-    """Mean topic prevalence within one covariate stratum, with intervals."""
-
-    stratum: object
-    n: int
-    topic_names: list
-    mean: np.ndarray
-    ci_low: np.ndarray
-    ci_high: np.ndarray
-
-    def as_dict(self) -> dict:
-        return {
-            "stratum": self.stratum,
-            "n": self.n,
-            **{
-                name: {
-                    "mean": float(self.mean[t]),
-                    "ci": (float(self.ci_low[t]), float(self.ci_high[t])),
-                }
-                for t, name in enumerate(self.topic_names)
-            },
-        }
-
-
-def by_strata(model_or_theta, strata, *, ci=0.95, topic_names=None, corpus=None, nsims=None, seed=0):
-    """Mean topic prevalence within each level of a document covariate
-    (≈ ``keyATM::by_strata_DocTopic``).
-
-    Splits documents by their value in ``strata`` (one label per document) and,
-    for each level, reports the mean of each topic's proportion with a
-    normal-approximation confidence interval on that mean. This is keyATM's
-    descriptive answer to "how does topic prevalence differ across groups".
-
-    With ``nsims`` (and a fitted **model** as the first argument), the interval is
-    widened by the **method of composition**: the model's θ posterior is drawn for
-    you (logistic-normal for STM/CTM, Dirichlet for the Gibbs models — pass
-    ``corpus=`` so document lengths are available) and the per-stratum means are
-    pooled by Rubin's rules, so the topic-estimation uncertainty is propagated, not
-    just the across-document spread. For a regression with the same propagation use
-    :func:`topica.stm.estimate_effect`.
-
-    Returns a list of :class:`StrataPrevalence`, one per unique stratum (sorted).
-    ``[s.as_dict() for s in result]`` builds a table.
-    """
-    from .stm import _normal_ppf
-
-    z = _normal_ppf(0.5 + ci / 2.0)
-    strata = np.asarray(strata)
-
-    if nsims:
-        from .effects import composition_theta
-
-        if not hasattr(model_or_theta, "doc_topic"):
-            raise ValueError("by_strata(..., nsims=) needs a fitted model to draw theta")
-        names = list(getattr(model_or_theta, "topic_names", [])) or None
-        draws = composition_theta(model_or_theta, corpus, nsims=nsims, seed=seed)
-        m, d, k = draws.shape
-        names = names or [f"topic_{t}" for t in range(k)]
-        if strata.shape[0] != d:
-            raise ValueError("strata must have one label per document")
-        out = []
-        for level in sorted(np.unique(strata), key=lambda v: str(v)):
-            mask = strata == level
-            n = int(mask.sum())
-            sub = draws[:, mask, :]                       # (M, n, K)
-            per_draw = sub.mean(axis=1)                   # (M, K)
-            estimate = per_draw.mean(axis=0)
-            between = per_draw.var(axis=0, ddof=1) if m > 1 else np.zeros(k)
-            within = sub.var(axis=1, ddof=1).mean(axis=0) / n if n > 1 else np.zeros(k)
-            se = np.sqrt(np.clip(within + (1.0 + 1.0 / m) * between, 0.0, None))
-            out.append(
-                StrataPrevalence(
-                    stratum=level.item() if hasattr(level, "item") else level,
-                    n=n,
-                    topic_names=names,
-                    mean=estimate,
-                    ci_low=np.clip(estimate - z * se, 0.0, 1.0),
-                    ci_high=np.clip(estimate + z * se, 0.0, 1.0),
-                )
-            )
-        return out
-
-    theta, names = _theta_and_names(model_or_theta, topic_names)
-    if strata.shape[0] != theta.shape[0]:
-        raise ValueError("strata must have one label per document")
-
-    out = []
-    for level in sorted(np.unique(strata), key=lambda v: str(v)):
-        rows = theta[strata == level]
-        n = rows.shape[0]
-        mean = rows.mean(axis=0)
-        # Standard error of the mean per topic (0 when a single document).
-        se = rows.std(axis=0, ddof=1) / np.sqrt(n) if n > 1 else np.zeros_like(mean)
-        out.append(
-            StrataPrevalence(
-                stratum=level.item() if hasattr(level, "item") else level,
-                n=int(n),
-                topic_names=names,
-                mean=mean,
-                ci_low=np.clip(mean - z * se, 0.0, 1.0),
-                ci_high=np.clip(mean + z * se, 0.0, 1.0),
-            )
-        )
-    return out
+__all__ = ["KeyATM", "visualize_keywords", "time_prevalence_ci", "refine_keywords"]
 
 
 def _docs_and_vocab(docs):
     """Token lists plus the known vocabulary set (or ``None``).
 
-    Accepts either raw token lists or a built :class:`~topica.Corpus`. For a
+    Accepts either raw token lists or a built :class:`~tbci.Corpus`. For a
     Corpus we read its *pruned* token lists (``documents()``) and vocabulary, so
     keyword diagnostics reflect exactly what ``fit`` will see — a substantive seed
     word dropped by ``rm_top`` / ``min_doc_freq`` / ``max_doc_fraction`` then
@@ -209,14 +44,14 @@ def visualize_keywords(docs, keywords):
     can catch keywords that are too rare to anchor a topic or so frequent they
     dominate it — the diagnostic keyATM asks you to run *before* fitting.
 
-    Pass the **built** :class:`~topica.Corpus` you will fit, not the raw token
+    Pass the **built** :class:`~tbci.Corpus` you will fit, not the raw token
     lists: frequency pruning (``rm_top``, ``min_doc_freq``, ``max_doc_fraction``)
     can drop a substantive seed word from the vocabulary, and ``fit`` then
     silently ignores it. Scoring against the corpus reflects what ``fit`` sees, so
     a pruned seed shows ``count == 0`` and is flagged; scoring against raw docs
     reports the pre-pruning counts and can disagree with the fit (issue #743).
 
-    Returns a :class:`~topica._results.KeywordDiagnostics` (a ``dict``) mapping
+    Returns a :class:`~tbci._results.KeywordDiagnostics` (a ``dict``) mapping
     each keyword-set name to a list of dicts
     ``{"keyword", "count", "proportion", "doc_freq", "in_vocab"}`` sorted by
     descending proportion, where ``proportion`` is the keyword's share of all
@@ -269,11 +104,11 @@ def time_prevalence_ci(model, timestamps, *, ci=0.95, normalize=True):
     .. note::
        This is **dynamic-keyATM only** — it reads that model's retained MCMC draws.
        For prevalence over a time covariate on any other model (LDA, STM, …), use
-       :func:`topica.effects.predicted_prevalence` with a continuous ``year`` (optionally a
-       :func:`topica.design.spline`), which gives the same over-time curve with intervals
+       :func:`tbci.effects.predicted_prevalence` with a continuous ``year`` (optionally a
+       :func:`tbci.design.spline`), which gives the same over-time curve with intervals
        via the method of composition.
 
-    For a dynamic :class:`~topica.KeyATM` (fit with ``timestamps=`` and
+    For a dynamic :class:`~tbci.KeyATM` (fit with ``timestamps=`` and
     ``keep_theta_draws=True``), this computes per-period prevalence uncertainty
     directly from the retained MCMC ``theta_draws``. For each posterior draw and
     each time period, the per-draw average of theta over the documents in that
@@ -288,7 +123,7 @@ def time_prevalence_ci(model, timestamps, *, ci=0.95, normalize=True):
     Parameters
     ----------
     model
-        A fitted dynamic :class:`~topica.KeyATM` with non-empty ``time_labels``
+        A fitted dynamic :class:`~tbci.KeyATM` with non-empty ``time_labels``
         and non-``None`` ``theta_draws``. Refit with ``keep_theta_draws=True``
         (the default) if draws are absent.
     timestamps
@@ -301,7 +136,7 @@ def time_prevalence_ci(model, timestamps, *, ci=0.95, normalize=True):
 
     Returns
     -------
-    :class:`~topica._results.TimePrevalenceCI` (a ``dict``) with keys:
+    :class:`~tbci._results.TimePrevalenceCI` (a ``dict``) with keys:
         - ``labels``: list of period labels (equals ``model.time_labels``)
         - ``mean``: ndarray shape (T, K), posterior mean prevalence per period
         - ``ci_low``: ndarray shape (T, K), lower credible bound
@@ -333,7 +168,7 @@ def time_prevalence_ci(model, timestamps, *, ci=0.95, normalize=True):
     # and read posterior quantiles off them. The only keyATM-specific parts are
     # requiring the HMM's own draws (above) and pinning the period order to
     # time_labels, so this is a thin wrapper over the general primitive.
-    from .effects import prevalence_ci
+    from ..shared.effects import prevalence_ci
     from ._results import TimePrevalenceCI
 
     return TimePrevalenceCI(
@@ -351,7 +186,7 @@ def refine_keywords(docs, keywords, *, min_count=2, min_doc_freq=1, verbose=Fals
     with count 0, always go). Keyword sets that end up empty are dropped, since
     a keyword topic needs at least one surviving keyword.
 
-    As with :func:`visualize_keywords`, pass the **built** :class:`~topica.Corpus`
+    As with :func:`visualize_keywords`, pass the **built** :class:`~tbci.Corpus`
     you will fit rather than the raw token lists, so a seed word removed by the
     corpus's frequency pruning (``rm_top`` / ``min_doc_freq`` / ``max_doc_fraction``)
     is refined out here too, instead of surviving on its raw pre-pruning count and

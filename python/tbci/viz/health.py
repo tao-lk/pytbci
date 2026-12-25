@@ -35,13 +35,16 @@ class TopicHealth(Panel):
     title = "Topic health"
 
     def __init__(self, model, *, min_mass_frac=0.01, dup_threshold=0.9):
-        from ..analysis import topic_labels, topic_sizes
+        from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
         self.min_mass_frac = float(min_mass_frac)
         self.dup_threshold = float(dup_threshold)
 
-        sizes = topic_sizes(model)
+        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        mass = theta.sum(axis=0)
+        size = np.bincount(theta.argmax(axis=1), minlength=theta.shape[1])[: theta.shape[1]]
+        sizes = {"size": size.astype(np.int64), "mass": mass, "outliers": 0}
         self._mass = np.asarray(sizes["mass"], dtype=np.float64)
         self._size = np.asarray(sizes["size"], dtype=np.int64)
         self.outliers = int(sizes["outliers"])

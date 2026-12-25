@@ -19,7 +19,6 @@ from .capability import capabilities
 from .content import ContentCovariate
 from .correlation import TopicCorrelation
 from .effect import EffectPlot
-from .embedding_map import DocumentMap
 from .groups import PrevalenceHeatmap
 from .health import TopicHealth
 from .inspector import DocumentInspector
@@ -52,11 +51,11 @@ class Dashboard:
             self._try("groups", lambda: PrevalenceHeatmap(model, groups))
         if timestamps is not None:
             self._try("temporal", lambda: TopicsOverTime(model, timestamps))
-        if self.cap.soft_theta:  # the compositionally-aware correlation layer, where theta is real
-            self._try("correlation", lambda: TopicCorrelation(model))
+        self._try("correlation", lambda: TopicCorrelation(model))
         if self.cap.content_covariate:  # STM/SAGE: how the lead topic is worded by group
             self._try("content", lambda: ContentCovariate(model, topic=topic))
         if doc_embeddings is not None:  # supplement: the document cloud in 2-D
+            from .embedding_map import DocumentMap
             self._try("document_map", lambda: DocumentMap(model, doc_embeddings))
         if inspect_doc is not None and texts is not None:  # one document, read closely
             self._try("inspector", lambda: DocumentInspector(model, texts, doc=inspect_doc))
@@ -117,7 +116,7 @@ class Dashboard:
             if name in self.panels:
                 b64 = base64.b64encode(self._png_bytes(self.panels[name])).decode("ascii")
                 blocks.append(f'<h2>{name}</h2><img src="data:image/png;base64,{b64}">')
-        title = title or f"topica report — {self.cap.name}"
+        title = title or f"tbci report — {self.cap.name}"
         html = (
             f"<!doctype html><html><head><meta charset='utf-8'><title>{title}</title>"
             "<style>body{font-family:system-ui,sans-serif;max-width:1100px;margin:2rem auto;}"

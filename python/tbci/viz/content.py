@@ -52,7 +52,7 @@ class ContentCovariate(Panel):
     title = "Topic wording by group"
 
     def __init__(self, model, *, topic, n=10):
-        from ..analysis import topic_labels
+        from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
         arr, self.groups = _per_group_topic_word(model, self.cap)

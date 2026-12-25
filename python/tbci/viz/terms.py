@@ -19,7 +19,7 @@ _LIGHT = "#C7D3E8"
 
 
 def _topic_word(model):
-    from ..coherence import _as_topic_word
+    from ..shared.coherence import _as_topic_word
     phi = _as_topic_word(model)
     if phi.ndim == 3:
         # A content-covariate model (SAGE) exposes a (K, G, V) per-group array; the
@@ -32,7 +32,7 @@ def _topic_word(model):
 
 def _scored_words(model, topic, mode, n, cap):
     """Return ``[(word, weight), ...]`` for one topic under a weighting `mode`."""
-    from ..validation import frex, relevance, label_topics
+    from ..shared.inspect import frex, relevance, label_topics
 
     if mode not in cap.word_modes:
         raise ValueError(
@@ -88,7 +88,7 @@ class TermBarchart(Panel):
             self._overlay = [float(pw[vocab[w]]) if w in vocab else 0.0 for w, _ in self._words]
         self._inclusion = None
         if error_bars:
-            from ..effects import standard_errors
+            from ..shared.effects import standard_errors
 
             tw = standard_errors(model, texts, of="top_words", method="bootstrap",
                                  n_boot=n_boot, topn=n, seed=seed)
@@ -178,7 +178,7 @@ class TopicSimilarity(Panel):
     title = "Topic similarity"
 
     def __init__(self, model):
-        from ..analysis import topic_labels
+        from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
         self._dist, self.metric = _topic_distance(model, self.cap)
@@ -241,7 +241,7 @@ def term_topic_browser(model, *, n=10, mode="prob"):
     K x K heatmap for the overview, and a dropdown to pick a topic and read its top
     words. Returns an interactive view whose ``.to_html("page.html")`` writes a
     self-contained page (the wrapped Plotly figure is at ``.figure``). Needs
-    ``topica[viz]``."""
+    ``tbci[viz]``."""
     go = _require("plotly.graph_objects", "viz")
     from plotly.subplots import make_subplots
 

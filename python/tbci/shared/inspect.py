@@ -1,8 +1,8 @@
 """Reading and describing fitted topics: labels, FREX, tables, representative documents.
 
-Split out of the former monolithic ``topica.validation`` (issue #757). The names
-here are also re-exported from :mod:`topica.validation` (a compatibility shim) and
-from the workflow namespace :mod:`topica.inspect`.
+Split out of the former monolithic ``tbci.validation`` (issue #757). The names
+here are also re-exported from :mod:`tbci.validation` (a compatibility shim) and
+from the workflow namespace :mod:`tbci.inspect`.
 """
 
 from __future__ import annotations
@@ -21,56 +21,32 @@ from .coherence import (
 )
 
 __all__ = [
-    'PyLDAvisInputs',
-    'TopicCorrelation',
-    'TopicLabels',
-    'TopicTable',
-    'find_thoughts',
-    'find_thoughts_html',
-    'frex',
-    'group_prevalence_ci',
-    'label_topics',
-    'mmr',
-    'prepare_pyldavis',
-    'relevance',
-    'topic_correlation',
-    'topic_crosstab',
-    'topic_table',
-    'topics_for_term',
+    "PyLDAvisInputs",
+    "TopicCorrelation",
+    "TopicLabels",
+    "TopicTable",
+    "find_thoughts",
+    "find_thoughts_html",
+    "frex",
+    "label_topics",
+    "mmr",
+    "prepare_pyldavis",
+    "relevance",
+    "topic_correlation",
+    "topic_table",
+    "topics_for_term",
+    "check_residuals",
+    "ResidualCheck",
+    "align_topics",
+    "AlignmentResult",
+    "topic_stability",
+    "topic_labels",
+    "set_topic_labels",
+    "topics_over_time",
+    "representative_docs",
 ]
 
 
-def group_prevalence_ci(model, *, ci=0.95, n_samples=2000, seed=13):
-    """Probability-scale credible intervals for a :class:`~topica.TreeFieldTM`'s per-group topic
-    prevalence, as a tidy :class:`~topica._results.GroupPrevalenceCI`.
-
-    ``group_prevalence`` is a softmax and ``prevalence_se`` is a standard error in the η (logit)
-    space, so you cannot combine them into an interval by hand (different scale AND different width,
-    ``(G, K)`` vs ``(G, K-1)``). This does the transform by Monte-Carlo: per group it draws η from
-    ``N(anchor, diag(prevalence_se**2))``, softmaxes each draw, and takes the ``ci`` percentiles per
-    topic. It only uses the diagonal (marginal) η SE. A group with fewer than two threads (NaN
-    ``prevalence_se``) yields NaN bounds. ``ci`` is the coverage (0.95 gives a 95% interval),
-    matching :func:`topica.time_prevalence_ci` / :func:`topica.effects.prevalence_ci`.
-
-    Returns a :class:`~topica._results.GroupPrevalenceCI` (a ``dict``) with keys ``labels`` (the
-    group names), and ``(G, K)`` arrays ``mean`` (the point ``group_prevalence``), ``ci_low``,
-    ``ci_high``, ``sd``. Call ``.to_frame()`` for a long tidy DataFrame, one row per (group, topic).
-    ``labels`` follow ``model.group_labels()`` (the fitted first-appearance order of the covariate,
-    which ``covariate_names`` renamed in place), not alphabetical order.
-    """
-    from ._results import GroupPrevalenceCI
-
-    raw = np.asarray(
-        model._group_prevalence_ci_mc(ci=ci, n_samples=n_samples, seed=seed), dtype=np.float64
-    )
-    labels = list(model.group_labels())
-    return GroupPrevalenceCI(
-        labels=labels,
-        mean=raw[:, :, 0],
-        ci_low=raw[:, :, 1],
-        ci_high=raw[:, :, 2],
-        sd=raw[:, :, 3],
-    )
 
 
 
@@ -90,7 +66,7 @@ def _counts_from(word_counts, corpus):
         wc = getattr(corpus, "word_counts", None)
         if wc is None:
             raise ValueError(
-                "corpus= must be a topica.Corpus (it exposes word_counts)"
+                "corpus= must be a tbci.Corpus (it exposes word_counts)"
             )
         return np.asarray(wc, dtype=np.float64)
     return None if word_counts is None else np.asarray(word_counts, dtype=np.float64)
@@ -118,12 +94,12 @@ def frex(topic_word, vocabulary=None, *, w=0.5, n=10, word_counts=None, corpus=N
     ``φ_{t,v} / Σ_k φ_{k,v}`` — stm's ``calcfrex``. ``w`` weights frequency vs
     exclusivity. Returns a list (per topic) of ``(word, frex)``.
 
-    The scores come from the single, stm-faithful implementation in topica's Rust
-    core (``topica-core``'s ``inspect`` module — the same one faSTM and the Stata
+    The scores come from the single, stm-faithful implementation in tbci's Rust
+    core (``tbci-core``'s ``inspect`` module — the same one faSTM and the Stata
     plugin use), so the FREX definition can never drift between languages.
 
     Pass ``word_counts`` (a length-``V`` array of corpus word frequencies) or
-    ``corpus`` (a :class:`topica.Corpus`, whose word counts are read for you) to
+    ``corpus`` (a :class:`tbci.Corpus`, whose word counts are read for you) to
     apply stm's James-Stein exclusivity shrinkage, which is stm's default; it damps
     the exclusivity of rare words that appear in only one topic by chance. Without
     either (the default here) no shrinkage is applied.
@@ -135,7 +111,7 @@ def frex(topic_word, vocabulary=None, *, w=0.5, n=10, word_counts=None, corpus=N
         raise ValueError(f"w (frequency weight) must be in [0, 1], got {w!r}")
     if not isinstance(n, (int, np.integer)) or n < 1:
         raise ValueError(f"n must be a positive integer, got {n!r}")
-    from ._topica import inspect_frex_scores
+    from ._tbci import inspect_frex_scores
 
     vocabulary = _vocabulary_of(topic_word, vocabulary)
     phi = _as_topic_word(topic_word)
@@ -247,7 +223,7 @@ def label_topics(topic_word, vocabulary=None, *, n=10, word_counts=None, corpus=
     keys ``prob``, ``frex``, ``lift``, ``score``, and each value is a list of
     ``(word, value)`` pairs — so select a labeling before reading words::
 
-        labels = topica.inspect.label_topics(model)     # one TopicLabels per topic
+        labels = tbci.inspect.label_topics(model)     # one TopicLabels per topic
         frex_words = [w for w, _ in labels[0]["frex"]]   # top FREX words of topic 0
         prob_score = labels[0]["prob"]                   # [(word, prob), ...]
 
@@ -255,13 +231,13 @@ def label_topics(topic_word, vocabulary=None, *, n=10, word_counts=None, corpus=
     (``'prob'``, ``'frex'``, ...), not words — a common first-timer trap, so an
     integer index on a topic raises a directive error. (For a table of bare word
     strings instead of pairs, use :func:`topic_table`.) FREX, lift, and score all
-    come from the single stm-faithful implementation in topica's Rust core
-    (``topica-core``'s ``inspect``), so they cannot drift from faSTM / the Stata
+    come from the single stm-faithful implementation in tbci's Rust core
+    (``tbci-core``'s ``inspect``), so they cannot drift from faSTM / the Stata
     plugin.
 
     ``lift`` is stm's lift, ``log P(w|topic) − log P(w)``, where ``P(w)`` is the
     empirical word frequency. Pass ``word_counts`` (a length-``V`` array) or
-    ``corpus`` (a :class:`topica.Corpus`, whose word counts are read for you) for
+    ``corpus`` (a :class:`tbci.Corpus`, whose word counts are read for you) for
     the exact value; without either, ``P(w)`` is estimated from the topic-word
     matrix's column marginal (lift depends only on relative word frequency, so the
     ranking matches). ``word_counts`` / ``corpus`` also enable stm's James-Stein
@@ -270,7 +246,7 @@ def label_topics(topic_word, vocabulary=None, *, n=10, word_counts=None, corpus=
     `topic_word` is a fitted model (uses its ``topic_word`` and ``vocabulary``)
     or a ``(K, V)`` array, in which case pass ``vocabulary``.
     """
-    from ._topica import inspect_lift_scores, inspect_score_scores
+    from ._tbci import inspect_lift_scores, inspect_score_scores
 
     vocabulary = _vocabulary_of(topic_word, vocabulary)
     phi = _as_topic_word(topic_word)
@@ -422,9 +398,9 @@ def topic_table(model, vocabulary=None, *, doc_topic=None, n=7, weights=False):
 def _model_topic_table(self, vocabulary=None, *, doc_topic=None, n=7, weights=False):
     """A publication-ready topic table for this fitted model.
 
-    Method form of :func:`topica.inspect.topic_table`, so ``m.topic_table()`` works by
+    Method form of :func:`tbci.inspect.topic_table`, so ``m.topic_table()`` works by
     analogy with ``m.top_words()`` / ``m.coherence()``. Equivalent to
-    ``topica.inspect.topic_table(m, ...)``; see that function for the full argument and
+    ``tbci.inspect.topic_table(m, ...)``; see that function for the full argument and
     return description.
     """
     return topic_table(self, vocabulary, doc_topic=doc_topic, n=n, weights=weights)
@@ -448,7 +424,7 @@ def _bind_topic_table_method(classes):
         # Time-sliced models (e.g. DTM) expose ``topic_word`` as a method that
         # takes a time index rather than a plain ``(K, V)`` property, so a single
         # flat topic table is ill-defined; skip them rather than binding a method
-        # that could only ever raise. ``topica.inspect.topic_table(m.topic_word(t), vocab)``
+        # that could only ever raise. ``tbci.inspect.topic_table(m.topic_word(t), vocab)``
         # remains the per-slice route.
         if callable(getattr(cls, "topic_word", None)):
             continue
@@ -701,7 +677,7 @@ def find_thoughts(doc_topic, texts=None, *, topic, n=3):
 
     `doc_topic` is a fitted model (uses its ``doc_topic``; for SITS, its
     ``turn_topic``) or a ``(D, K)`` array.
-    `texts` is a sequence of the documents' texts, or a :class:`~topica.Corpus`.
+    `texts` is a sequence of the documents' texts, or a :class:`~tbci.Corpus`.
     A Corpus only retains tokens, so its ``text`` field comes back as the
     space-joined *processed* tokens (lowercased, stopword-stripped), not the
     original prose; to read the raw documents, pass your original text sequence
@@ -737,97 +713,6 @@ def find_thoughts(doc_topic, texts=None, *, topic, n=3):
 
 
 
-def topic_crosstab(model, metadata, column=None, *, normalize=None):
-    """Crosstab each document's dominant topic against a covariate — the standard
-    "which topics do Democrats vs Republicans write?" reporting table.
-
-    Returns a pandas ``DataFrame`` with one row per topic (index-aligned to
-    :func:`topic_table` / ``top_words`` — row ``t`` is topic/cluster ``t``, so the
-    two tables join on the index) and one column per distinct value of the
-    covariate. Every topic gets a row even if it is never any document's dominant
-    topic (its row is all zeros). Cells are document counts by default;
-    ``normalize`` follows :func:`pandas.crosstab` — ``"index"`` for row
-    proportions (each topic's split across the covariate), ``"columns"`` for
-    column proportions (each group's split across topics), ``"all"``, or ``None``.
-
-    `model` is a fitted model. Hard-clustering models (``GSDMM``) use
-    :attr:`doc_cluster`; every other model uses ``doc_topic.argmax(axis=1)`` (the
-    dominant topic — for mixed-membership models this is a summary, not the full
-    mixture). `metadata` is a :class:`~topica.Corpus` (uses its row-aligned
-    ``.metadata``), a ``DataFrame``, or a 1-D array / ``Series`` of covariate
-    values; pass `column` to name the field when it is a Corpus or DataFrame. A
-    ``Series`` is aligned to the documents by *position*, not by its index.
-    Missing covariate values (``NaN`` / ``None``) are kept as their own column
-    rather than silently dropped, so the table always accounts for every document.
-
-    The covariate must be row-aligned to the model's documents. ``from_dataframe``
-    keeps ``corpus.metadata`` aligned through pruning, so ``topic_crosstab(model,
-    corpus, "party")`` just works; if you pass an external array, index it by
-    ``corpus.kept_indices`` first.
-    """
-    import pandas as pd
-
-    if hasattr(model, "doc_cluster"):
-        assign = np.asarray(model.doc_cluster)
-        n_topics = int(getattr(model, "num_topics", 0)) or (int(assign.max()) + 1 if assign.size else 0)
-        row_name = "cluster"
-    elif hasattr(model, "doc_topic"):
-        dt = np.asarray(model.doc_topic)
-        assign = dt.argmax(axis=1)
-        n_topics = dt.shape[1]
-        row_name = "topic"
-    else:
-        raise TypeError(
-            "topic_crosstab needs a fitted model exposing doc_cluster (GSDMM) or "
-            "doc_topic (every other model)"
-        )
-
-    # Resolve the covariate values.
-    def _select(frame, kind):
-        if column is None:
-            raise ValueError(f"pass column= to select a field from the {kind}")
-        try:
-            return np.asarray(frame[column])
-        except KeyError:
-            avail = ", ".join(map(str, list(frame.columns)))
-            raise ValueError(f"column {column!r} not found; available: {avail}") from None
-
-    if hasattr(metadata, "metadata"):  # a Corpus
-        md = metadata.metadata
-        if md is None:
-            raise ValueError(
-                "the Corpus carries no metadata; build it with from_dataframe(..., "
-                "metadata_cols=[...]) or pass the covariate array directly"
-            )
-        values = _select(md, "Corpus")
-        col_name = column
-    elif hasattr(metadata, "columns"):  # a DataFrame
-        values = _select(metadata, "DataFrame")
-        col_name = column
-    else:  # a 1-D array / Series
-        values = np.asarray(metadata)
-        col_name = column or "covariate"
-
-    if values.ndim != 1:
-        raise ValueError(f"covariate must be 1-D, got a {values.ndim}-D array")
-    if values.shape[0] != assign.shape[0]:
-        raise ValueError(
-            f"covariate has {values.shape[0]} rows but the model has {assign.shape[0]} "
-            "documents; align the covariate to the fitted documents "
-            "(corpus.kept_indices) — pruning may have dropped some"
-        )
-    ct = pd.crosstab(
-        pd.Series(assign, name=row_name),
-        pd.Series(values, name=col_name),
-        normalize=normalize if normalize is not None else False,
-        dropna=False,  # keep NaN covariate values visible, not silently dropped
-    )
-    # Give every topic a row (a never-dominant topic is otherwise missing), and
-    # keep the index dense so it lines up with topic_table / top_words by number.
-    if n_topics:
-        ct = ct.reindex(range(n_topics), fill_value=0)
-        ct.index.name = row_name
-    return ct
 
 
 # ---------------------------------------------------------------------------
@@ -954,7 +839,7 @@ def find_thoughts_html(
 
     `model` is any fitted model exposing ``topic_word``, ``doc_topic`` and
     ``vocabulary``; `texts` are the original document strings, aligned to the
-    rows of ``doc_topic``. A :class:`~topica.Corpus` is also accepted, in which
+    rows of ``doc_topic``. A :class:`~tbci.Corpus` is also accepted, in which
     case its tokenized documents are joined back into text for display. Returns a
     string (HTML unless ``markdown=True``).
     """
@@ -1035,3 +920,839 @@ def __dir__():
     """Show only the public workflow surface in tab-completion (#757), hiding the
     module's own imports (np, re, dataclass, ...)."""
     return sorted(__all__)
+
+
+@dataclass
+class TopicEffect:
+    """OLS of one topic's proportion on the covariates.
+
+    ``coef``/``se``/``z``/``ci_low``/``ci_high``/``pvalue`` are aligned to
+    ``feature_names`` **positionally**. With ``add_intercept=True`` (the
+    :func:`~tbci.effects.estimate_effect` default) ``feature_names[0]`` is ``"intercept"``,
+    so ``coef[0]`` is the baseline constant, *not* your covariate — a common way to
+    accidentally report the wrong number. Prefer name-keyed access
+    (:meth:`effect_of`, :attr:`by_feature`, :meth:`to_frame`) over positional
+    indexing.
+    """
+
+    topic: int
+    feature_names: list[str]
+    coef: np.ndarray
+    se: np.ndarray
+    z: np.ndarray
+    ci_low: np.ndarray
+    ci_high: np.ndarray
+    r_squared: float
+    vcov: np.ndarray = None  # full (p, p) coefficient covariance (Rubin-pooled)
+    varcomp: dict = None  # random-effect variance components (sd), when random= is set
+    reliable: bool = True
+    message: str = ""
+
+    @property
+    def pvalue(self) -> np.ndarray:
+        """Two-sided normal p-value per feature, from the Wald statistic ``z``.
+
+        ``P(|Z| > |z|) = erfc(|z| / sqrt(2))``; ``nan`` only where ``z`` is ``nan``
+        (e.g. an unreliable bootstrap SE). An infinite ``z`` (a nonzero coefficient
+        with a zero SE) gives ``0.0``, consistent with the formula. Aligned to
+        :attr:`feature_names`."""
+        import math
+
+        z = np.atleast_1d(np.asarray(self.z, dtype=float))
+        out = np.full(z.shape, np.nan)
+        valid = ~np.isnan(z)  # inf is valid -> erfc(inf)=0.0; only nan stays nan
+        out[valid] = [math.erfc(abs(v) / math.sqrt(2.0)) for v in z[valid]]
+        return out.reshape(np.shape(self.z))
+
+    def effect_of(self, feature: str) -> dict:
+        """Named-feature accessor: the row for ``feature`` as a dict of ``coef``,
+        ``se``, ``z``, ``ci_low``, ``ci_high``, ``pvalue``. Raises ``KeyError`` with
+        the available names if ``feature`` is not a covariate, or ``ValueError`` if
+        the name is not unique (ambiguous) — the safe alternative to guessing a
+        positional index (see the class note on the intercept)."""
+        names = list(self.feature_names)
+        if feature not in names:
+            raise KeyError(
+                f"{feature!r} is not a covariate of this effect; available: {names}"
+            )
+        if names.count(feature) > 1:
+            raise ValueError(
+                f"{feature!r} appears {names.count(feature)} times in feature_names, "
+                "so named access is ambiguous; read the row positionally via "
+                ".coef/.se/... or .to_frame() instead."
+            )
+        j = names.index(feature)
+        coef = np.atleast_1d(self.coef)
+        se = np.atleast_1d(self.se)
+        ci_low = np.atleast_1d(self.ci_low)
+        ci_high = np.atleast_1d(self.ci_high)
+        pval = np.atleast_1d(self.pvalue)
+        return {
+            "coef": float(coef[j]),
+            "se": float(se[j]),
+            "z": float(np.atleast_1d(self.z)[j]),
+            "ci_low": float(ci_low[j]),
+            "ci_high": float(ci_high[j]),
+            "pvalue": float(pval[j]),
+        }
+
+    @property
+    def by_feature(self) -> dict:
+        """``{feature_name: effect_of(name)}`` — every covariate keyed by name, so a
+        result reads without positional indexing."""
+        return {name: self.effect_of(name) for name in self.feature_names}
+
+    def as_dict(self) -> dict:
+        pval = self.pvalue
+        return {
+            "topic": self.topic,
+            **{
+                f"{name}": {
+                    "coef": float(self.coef[j]),
+                    "se": float(self.se[j]),
+                    "z": float(self.z[j]),
+                    "pvalue": float(pval[j]),
+                    "ci": (float(self.ci_low[j]), float(self.ci_high[j])),
+                }
+                for j, name in enumerate(self.feature_names)
+            },
+            "r_squared": self.r_squared,
+        }
+
+    def to_frame(self):
+        """Return a tidy pandas DataFrame, one row per feature.
+
+        Columns are ``topic``, ``feature``, ``coef``, ``se``, ``z``, ``pvalue``,
+        ``ci_low``, ``ci_high``, and ``r_squared`` (the topic's value, repeated).
+        The named ``feature`` column is the safe way to read a specific covariate's
+        effect — an ``intercept`` row is present when ``add_intercept=True``. Because
+        the ``topic`` column is included, concatenating the frames from a whole
+        :func:`estimate_effect` call gives one row per (topic, feature)::
+
+            import pandas as pd
+            effects = tbci.effects.estimate_effect(model, X, feature_names=names)
+            table = pd.concat([e.to_frame() for e in effects], ignore_index=True)
+        """
+        import pandas as pd
+
+        return pd.DataFrame(
+            {
+                "topic": self.topic,
+                "feature": list(self.feature_names),
+                "coef": np.asarray(self.coef, dtype=float),
+                "se": np.asarray(self.se, dtype=float),
+                "z": np.asarray(self.z, dtype=float),
+                "pvalue": np.asarray(self.pvalue, dtype=float),
+                "ci_low": np.asarray(self.ci_low, dtype=float),
+                "ci_high": np.asarray(self.ci_high, dtype=float),
+                "r_squared": self.r_squared,
+            }
+        )
+
+
+class EffectList(list):
+    """The result of :func:`estimate_effect`: a ``list`` of per-topic
+    :class:`TopicEffect` objects, one per topic.
+
+    It *is* a plain ``list`` (index it, iterate it, ``len()`` it), with one
+    convenience the siblings :func:`search_k` / :func:`topic_table` /
+    :func:`bootstrap_stability` also give: a container-level :meth:`to_frame`, so
+    ``estimate_effect(...).to_frame()`` works without the
+    ``pd.concat([e.to_frame() for e in effects])`` boilerplate.
+
+    Use :meth:`to_frame`, not ``pandas.DataFrame(effects)``: the two differ here.
+    :meth:`to_frame` gives the tidy long table (one row per topic-feature, named
+    columns); ``pandas.DataFrame(effects)`` would build a wide frame of raw
+    :class:`TopicEffect` fields (array-valued cells, internal attributes). Unlike
+    :func:`topic_table`, whose result hands straight to ``pandas.DataFrame``, an
+    ``EffectList`` does not.
+    """
+
+    def to_frame(self):
+        """One tidy pandas DataFrame for the whole call, one row per
+        (topic, feature).
+
+        Concatenates every :meth:`TopicEffect.to_frame`, so the columns are
+        ``topic``, ``feature``, ``coef``, ``se``, ``z``, ``pvalue``, ``ci_low``,
+        ``ci_high``, ``r_squared`` (see :meth:`TopicEffect.to_frame`). Returns an
+        empty DataFrame when there are no effects.
+        """
+        import pandas as pd
+
+        if not self:
+            return pd.DataFrame()
+        return pd.concat([e.to_frame() for e in self], ignore_index=True)
+
+    def __repr__(self) -> str:
+        if not self:
+            return "EffectList([])"
+        nfeat = len(getattr(self[0], "feature_names", []) or [])
+        return (f"EffectList: {len(self)} topics × {nfeat} features; "
+                ".to_frame() for the tidy table")
+
+
+def _coerce_design(X, feature_names):
+    """Coerce a design-matrix argument to a float64 ``(n, p)`` array.
+
+    Accepts a numpy array (any numeric dtype), a numeric pandas/Polars
+    DataFrame or Series, or a list of number rows — so callers no longer have to
+    pre-cast with ``.to_numpy(float)``. A 1-D input becomes an ``(n, 1)`` column.
+    When ``feature_names`` is not given and the input is a DataFrame, the column
+    labels are used as feature names. A non-numeric column (strings, a pandas
+    ``Categorical``) raises a directive error pointing at
+    :func:`tbci.design.design_matrix` / :func:`tbci.design.one_hot` rather than surfacing a
+    cryptic numpy cast failure.
+
+    Returns ``(X_float64, names_or_None)``.
+    """
+    inferred = None
+    if hasattr(X, "select_dtypes"):  # pandas DataFrame
+        bad = [str(c) for c in X.select_dtypes(exclude="number").columns]
+        if bad:
+            raise ValueError(
+                f"covariate column(s) {bad} are non-numeric and cannot be cast to "
+                "float. Encode categorical covariates first with "
+                "tbci.design.design_matrix(formula, data) or tbci.design.one_hot(...), then "
+                "pass the resulting numeric matrix."
+            )
+        inferred = [str(c) for c in X.columns]
+    elif hasattr(X, "name") and hasattr(X, "to_numpy") and getattr(X, "ndim", None) == 1:
+        # pandas/Polars Series: a single named covariate column.
+        inferred = [str(X.name)] if X.name is not None else None
+
+    try:
+        arr = np.asarray(X, dtype=np.float64)
+    except (ValueError, TypeError) as e:
+        raise ValueError(
+            "could not convert the covariates to a float64 matrix; encode "
+            "categorical covariates with tbci.design.design_matrix / tbci.design.one_hot "
+            f"first (numpy: {e})"
+        ) from e
+    if arr.ndim == 1:
+        arr = arr[:, None]
+    names = list(feature_names) if feature_names is not None else inferred
+    return arr, names
+
+
+@dataclass
+class ResidualCheck:
+    """Result of :func:`check_residuals`: multinomial residual dispersion."""
+
+    dispersion: float
+    pvalue: float
+    df: float
+
+
+def _gammq(a, x):
+    """Regularized upper incomplete gamma Q(a, x) (Numerical Recipes)."""
+    import math
+    if x < 0 or a <= 0:
+        return float("nan")
+    if x == 0.0:
+        return 1.0  # Q(a, 0) = 1
+    if x < a + 1.0:  # series for the lower P, then complement
+        ap = a
+        s = 1.0 / a
+        d = s
+        for _ in range(500):
+            ap += 1.0
+            d *= x / ap
+            s += d
+            if abs(d) < abs(s) * 1e-14:
+                break
+        return 1.0 - s * math.exp(-x + a * math.log(x) - math.lgamma(a))
+    # continued fraction for the upper Q
+    fpmin = 1e-300
+    b = x + 1.0 - a
+    c = 1.0 / fpmin
+    d = 1.0 / b
+    h = d
+    for i in range(1, 500):
+        an = -i * (i - a)
+        b += 2.0
+        d = an * d + b
+        if abs(d) < fpmin:
+            d = fpmin
+        c = b + an / c
+        if abs(c) < fpmin:
+            c = fpmin
+        d = 1.0 / d
+        delta = d * c
+        h *= delta
+        if abs(delta - 1.0) < 1e-14:
+            break
+    return math.exp(-x + a * math.log(x) - math.lgamma(a)) * h
+
+
+def _chisq_sf(x, df):
+    """Upper-tail (survival) probability of a chi-square with `df` df."""
+    if df <= 0:
+        return float("nan")
+    return _gammq(df / 2.0, x / 2.0)
+
+
+def check_residuals(model, docs, *, tol=0.01):
+    """Residual-dispersion test for whether K is too small (Taddy 2012), a faithful
+    port of R ``stm``'s ``checkResiduals``.
+
+    Under a correctly specified model the multinomial residuals have dispersion
+    ``σ² = 1``. A dispersion well above 1 (small p-value) is evidence the latent
+    topics cannot absorb the overdispersion — i.e. K is too low. Run it alongside
+    :func:`search_k`. `docs` are the tokenized training documents aligned to
+    ``model.doc_topic``'s rows.
+
+    Returns a :class:`ResidualCheck` with ``dispersion`` (σ²), ``pvalue`` (χ²
+    test of σ²=1 vs σ²>1), and ``df``.
+
+    The dispersion, ``df``, and χ² statistic come from the shared ``tbci-core``
+    ``inspect::residual_dispersion`` implementation (the same port faSTM and the
+    Stata plugin consume), so every host reports one stm-faithful number. Only the
+    upper-tail χ² p-value is formed here.
+    """
+    from ._tbci import inspect_residual_dispersion
+
+    phi = np.asarray(model.topic_word, dtype=np.float64)
+    theta = np.asarray(model.doc_topic, dtype=np.float64)
+    vocab = list(model.vocabulary)
+    n = theta.shape[0]
+    if len(docs) != n:
+        raise ValueError(
+            f"docs has {len(docs)} entries but doc_topic has {n} rows; "
+            "pass the same documents used to fit the model"
+        )
+    vindex = {w: i for i, w in enumerate(vocab)}
+    docs_ids = [
+        [vindex[w] for w in doc if w in vindex] for doc in docs
+    ]
+
+    dispersion, df, _n_params, statistic, _nhat = inspect_residual_dispersion(
+        phi.tolist(), theta.tolist(), docs_ids, float(tol)
+    )
+    pvalue = _chisq_sf(statistic, df) if df > 0 else float("nan")
+    return ResidualCheck(dispersion=float(dispersion), pvalue=float(pvalue), df=float(df))
+
+
+class AlignmentResult(list):
+    """Result of cross-model topic alignment.
+
+    Behaves as a list of ``(topic_a, topic_b, distance)`` tuples for backward
+    compatibility, but exposes additional attributes for advanced analysis:
+    - ``matches``: List of 1-to-1 matched pairs ``(topic_a, topic_b, similarity)`` — the
+      Hungarian assignment restricted to pairs that clear ``threshold``.
+    - ``splits``: Dictionary mapping ``topic_a -> list of (topic_b, similarity)``
+    - ``merges``: Dictionary mapping ``topic_b -> list of (topic_a, similarity)``
+    - ``unaligned_a``: List of unmatched topics in Model A
+    - ``unaligned_b``: List of unmatched topics in Model B
+    - ``similarity_matrix``: Raw pairwise similarity matrix of shape ``(K_A, K_B)``
+
+    ``splits``/``merges`` are a background-relative overlay on the match/unaligned
+    partition (issue #642), so a topic that has an extra close partner appears in both
+    ``matches`` (or ``unaligned``) and ``splits``/``merges``. Comparing a fit with
+    itself yields K matches and no splits/merges for any model whose topics are
+    distinct — including correlated-topic families (STM/CTM) whose off-diagonal
+    similarities are high. (Two *identical* topics are genuinely interchangeable, so a
+    self-alignment of a model that contains exact-duplicate topics reports them as a
+    split/merge — an honest signal that the topics cannot be told apart.)
+    """
+    def __init__(
+        self,
+        pairs,
+        *,
+        matches,
+        splits,
+        merges,
+        unaligned_a,
+        unaligned_b,
+        similarity_matrix,
+    ):
+        super().__init__(pairs)
+        self.matches = matches
+        self.splits = splits
+        self.merges = merges
+        self.unaligned_a = unaligned_a
+        self.unaligned_b = unaligned_b
+        self.similarity_matrix = similarity_matrix
+
+    def __repr__(self):
+        return (
+            f"AlignmentResult(matches={len(self.matches)}, "
+            f"splits={len(self.splits)}, merges={len(self.merges)}, "
+            f"unaligned_a={len(self.unaligned_a)}, unaligned_b={len(self.unaligned_b)})"
+        )
+
+
+def _align_topics_by_documents(a, b, *, threshold=0.3) -> AlignmentResult:
+    """Align two fits' topics by the documents that load on them: the cross-fit
+    similarity is the correlation between each pair of document-topic columns, then
+    Hungarian-matched with the same split/merge overlay as the word-space path.
+    Both fits must have been trained on the same documents in the same order.
+    """
+    for name, obj in (("a", a), ("b", b)):
+        if not isinstance(obj, np.ndarray) and getattr(obj, "doc_topic", None) is None:
+            raise ValueError(
+                "document-based alignment needs live fitted models with a "
+                f"document-topic matrix; {name} has none (manifests store only top "
+                "words, so pass by='words')"
+            )
+    ta = np.asarray(_as_doc_topic(a), dtype=np.float64)  # (D, Ka)
+    tb = np.asarray(_as_doc_topic(b), dtype=np.float64)  # (D, Kb)
+    if not (np.isfinite(ta).all() and np.isfinite(tb).all()):
+        raise ValueError(
+            "document-topic matrix has non-finite values; cannot align by documents "
+            "(a non-converged or unstable fit can carry NaN theta)"
+        )
+    if ta.shape[0] != tb.shape[0]:
+        raise ValueError(
+            "document-based alignment needs both fits on the same documents in the "
+            f"same order (got {ta.shape[0]} vs {tb.shape[0]} documents)"
+        )
+    # Each topic's feature vector is its column of theta (its loading over documents),
+    # centered so the similarity is the correlation across documents rather than a
+    # mean-dominated cosine (raw non-negative theta columns sit near 1 for every pair,
+    # which would make the match threshold and split/merge overlay inert). This is the
+    # document-topic-column correlation the topic-stability literature uses.
+    fa = ta.T - ta.T.mean(axis=1, keepdims=True)  # (Ka, D)
+    fb = tb.T - tb.T.mean(axis=1, keepdims=True)  # (Kb, D)
+    an = fa / np.clip(np.linalg.norm(fa, axis=1, keepdims=True), 1e-12, None)
+    bn = fb / np.clip(np.linalg.norm(fb, axis=1, keepdims=True), 1e-12, None)
+    similarity_matrix = np.clip(an @ bn.T, 0.0, 1.0)
+    legacy_pairs = [
+        (i, j, float(1.0 - similarity_matrix[i, j]))
+        for (i, j) in _hungarian(1.0 - similarity_matrix)
+    ]
+    hungarian_pairs = [(i, j) for (i, j, _d) in legacy_pairs]
+    matches, splits, merges, unaligned_a, unaligned_b = _classify_alignment(
+        similarity_matrix, hungarian_pairs, threshold
+    )
+    return AlignmentResult(
+        legacy_pairs,
+        matches=matches,
+        splits=splits,
+        merges=merges,
+        unaligned_a=unaligned_a,
+        unaligned_b=unaligned_b,
+        similarity_matrix=similarity_matrix,
+    )
+
+
+def align_topics(
+    a,
+    b,
+    *,
+    by="words",
+    metric="cosine",
+    threshold=0.3,
+    depth=50,
+    p=0.9,
+    word_embeddings=None,
+) -> AlignmentResult:
+    """Match the topics of two fits one-to-one by minimal total distance
+    (Hungarian on the cross-fit distance matrix). Use it to compare
+    runs across seeds, across K, or train vs. resample.
+
+    `by` chooses the space the topics are matched in:
+
+    - ``"words"`` (default): match by each topic's **word** distribution, so two
+      topics align when they use the same vocabulary. `a`, `b` are fitted models or
+      K×V topic-word arrays (same vocabulary order, or automatically intersected if
+      `.vocabulary` is available), and `metric` selects the word-space distance.
+    - ``"documents"``: match by each topic's **document** loading, so two topics
+      align when the same documents load on them, even if their top words differ.
+      This requires both fits to have been trained on the *same documents in the
+      same order*; the similarity is the correlation between the two topics' columns
+      of the document-topic matrix (each column centered across documents, so a shared
+      baseline prevalence does not inflate the match; `metric` is ignored). Complements
+      :func:`tbci.agreement`, which scores the two fits' hard document partitions
+      as a whole (ARI/NMI) rather than topic-by-topic.
+
+    `metric` (word space only) is ``"cosine"``, ``"js"`` (Jensen-Shannon), ``"rbo"``
+    (Rank-biased overlap), or ``"emd"``/``"ot"`` (Earth Mover's Distance). In every
+    space the tuple carries a **distance** (``1 - similarity``), while
+    ``similarity_matrix`` holds the **similarity**; lower tuple values are closer.
+    Returns an `AlignmentResult` object which behaves as a list of ``(topic_a, topic_b, distance)``
+    tuples sorted by ``topic_a``, but exposes additional attributes: ``matches``, ``splits``,
+    ``merges``, ``unaligned_a``, ``unaligned_b``, and ``similarity_matrix``.
+
+    ``matches`` is the Hungarian assignment restricted to pairs above ``threshold``;
+    ``splits``/``merges`` are a background-relative overlay calibrated to the fit's own
+    cross-topic similarity, so ``align_topics(tw, tw)`` returns K matches and no
+    splits/merges for any model with distinct topics — including correlated-topic
+    families (STM/CTM) whose off-diagonal cosines are high (issue #642); exact-duplicate
+    topics are the honest exception (they report as a split/merge, being interchangeable).
+    ``threshold`` sets the one-to-one match cut; the split/merge overlay self-calibrates
+    and does not depend on it.
+    """
+    from . import effects as _effects
+
+    if by == "documents":
+        return _align_topics_by_documents(a, b, threshold=threshold)
+    if by != "words":
+        raise ValueError(f"by must be 'words' or 'documents', got {by!r}")
+
+    A = _as_topic_word(a)
+    B = _as_topic_word(b)
+
+    vocab_a = getattr(a, "vocabulary", None)
+    vocab_b = getattr(b, "vocabulary", None)
+
+    # 1. Align vocabularies if available
+    if vocab_a is not None and vocab_b is not None:
+        vocab_a = list(vocab_a)
+        vocab_b = list(vocab_b)
+        common_vocab = sorted(list(set(vocab_a).intersection(set(vocab_b))))
+        if len(common_vocab) == 0:
+            raise ValueError("The two fits share no common vocabulary terms.")
+        
+        idx_map_a = {w: i for i, w in enumerate(vocab_a)}
+        idx_map_b = {w: i for i, w in enumerate(vocab_b)}
+        
+        idx_a = [idx_map_a[w] for w in common_vocab]
+        idx_b = [idx_map_b[w] for w in common_vocab]
+        
+        A_proj = A[:, idx_a]
+        B_proj = B[:, idx_b]
+        
+        A = A_proj / np.clip(A_proj.sum(axis=1, keepdims=True), 1e-12, None)
+        B = B_proj / np.clip(B_proj.sum(axis=1, keepdims=True), 1e-12, None)
+    else:
+        if A.shape[1] != B.shape[1]:
+            raise ValueError("the two fits must share a vocabulary (same V)")
+        common_vocab = [str(i) for i in range(A.shape[1])]
+
+    # Normalize word_embeddings to a matrix aligned to common_vocab
+    embeddings_matrix = None
+    if word_embeddings is not None:
+        if isinstance(word_embeddings, dict):
+            first_val = next(iter(word_embeddings.values()))
+            dim = len(first_val) if hasattr(first_val, "__len__") else 1
+            embeddings_matrix = np.zeros((len(common_vocab), dim))
+            for i, w in enumerate(common_vocab):
+                if w in word_embeddings:
+                    embeddings_matrix[i] = word_embeddings[w]
+        elif isinstance(word_embeddings, np.ndarray) or hasattr(word_embeddings, "__len__"):
+            word_embeddings = np.asarray(word_embeddings)
+            if word_embeddings.shape[0] == len(vocab_a) if vocab_a else False:
+                idx_map_a = {w: i for i, w in enumerate(vocab_a)}
+                idx_a = [idx_map_a[w] for w in common_vocab]
+                embeddings_matrix = word_embeddings[idx_a]
+            elif word_embeddings.shape[0] == len(vocab_b) if vocab_b else False:
+                idx_map_b = {w: i for i, w in enumerate(vocab_b)}
+                idx_b = [idx_map_b[w] for w in common_vocab]
+                embeddings_matrix = word_embeddings[idx_b]
+            elif word_embeddings.shape[0] == len(common_vocab):
+                embeddings_matrix = word_embeddings
+            else:
+                raise ValueError(
+                    f"word_embeddings shape {word_embeddings.shape} is not compatible with vocabulary size."
+                )
+
+    # 2. Get top word indices (descending order of probability)
+    top_indices_a = [np.argsort(A[i])[::-1] for i in range(A.shape[0])]
+    top_indices_b = [np.argsort(B[j])[::-1] for j in range(B.shape[0])]
+
+    words_a = [[common_vocab[idx] for idx in top_indices_a[i]] for i in range(A.shape[0])]
+    words_b = [[common_vocab[idx] for idx in top_indices_b[j]] for j in range(B.shape[0])]
+
+    # 3. Calculate similarity matrix
+    if metric == "cosine":
+        an = A / np.clip(np.linalg.norm(A, axis=1, keepdims=True), 1e-12, None)
+        bn = B / np.clip(np.linalg.norm(B, axis=1, keepdims=True), 1e-12, None)
+        similarity_matrix = an @ bn.T
+    elif metric == "js":
+        dist = np.zeros((A.shape[0], B.shape[0]))
+        for i in range(A.shape[0]):
+            pi = A[i]
+            for j in range(B.shape[0]):
+                qj = B[j]
+                mm = 0.5 * (pi + qj)
+                dist[i, j] = 0.5 * _kl(pi, mm) + 0.5 * _kl(qj, mm)
+        similarity_matrix = np.clip(1.0 - dist, 0.0, 1.0)
+    elif metric == "rbo":
+        similarity_matrix = np.zeros((A.shape[0], B.shape[0]))
+        for i in range(A.shape[0]):
+            for j in range(B.shape[0]):
+                similarity_matrix[i, j] = _rbo(words_a[i], words_b[j], p, depth)
+    elif metric in ("emd", "ot"):
+        similarity_matrix = np.zeros((A.shape[0], B.shape[0]))
+        for i in range(A.shape[0]):
+            for j in range(B.shape[0]):
+                similarity_matrix[i, j] = _emd_similarity(
+                    A[i], B[j], top_indices_a[i], top_indices_b[j],
+                    embeddings_matrix, depth
+                )
+    else:
+        raise ValueError("metric must be 'cosine', 'js', 'rbo', or 'emd'/'ot'")
+
+    # 4. Generate legacy pairs (Hungarian matching)
+    legacy_pairs = []
+    for i, j in _hungarian(1.0 - similarity_matrix):
+        if metric == "js":
+            legacy_dist = float(dist[i, j])
+        else:
+            legacy_dist = float(1.0 - similarity_matrix[i, j])
+        legacy_pairs.append((i, j, legacy_dist))
+
+    # 5. Hungarian-anchored classification (issue #642). Matches are the Hungarian
+    #    1-to-1 pairs above threshold; splits/merges are a background-relative overlay
+    #    that stays empty on a correlated-topic self-alignment. The old fixed-threshold
+    #    adjacency mislabelled correlated models (STM/CTM) as near-total splits/merges.
+    hungarian_pairs = [(i, j) for (i, j, _d) in legacy_pairs]
+    matches, splits, merges, unaligned_a, unaligned_b = _classify_alignment(
+        similarity_matrix, hungarian_pairs, threshold
+    )
+
+    return AlignmentResult(
+        legacy_pairs,
+        matches=matches,
+        splits=splits,
+        merges=merges,
+        unaligned_a=unaligned_a,
+        unaligned_b=unaligned_b,
+        similarity_matrix=similarity_matrix,
+    )
+
+
+def topic_stability(runs, *, num_topics=None, k=None, seeds=None, model_factory=None,
+                    topn=10, metric="cosine", per_topic=False, fit_kwargs=None,
+                    **extra_fit_kwargs):
+    """Term-centric stability of topics across multiple fits (Greene, O'Callaghan
+    & Cunningham 2014): a "how robust is this K?" score.
+
+    Two call shapes:
+
+    - **From fitted runs** (the base form): ``runs`` is a list of fitted models
+      or topic-word arrays over the *same* vocabulary (e.g. fits at different
+      seeds, or on bootstrap resamples). You control exactly what is compared.
+    - **From a corpus** (the convenience overload, matching
+      :func:`bootstrap_stability`'s ``docs`` + ``num_topics`` convention): pass
+      the corpus as ``runs`` together with ``num_topics=`` (``k=`` is accepted as
+      an alias, matching :func:`bootstrap_stability`) and/or ``seeds=``, and it
+      fits one model per seed for you (``LDA(num_topics=k, seed=s)`` by default, or
+      your ``model_factory``) before scoring. ``seeds`` defaults to ``range(5)``;
+      extra keywords / ``fit_kwargs=`` forward to each ``fit``.
+
+    Either way, each later run's topics are matched to the first run's, and
+    stability is the mean Jaccard overlap of their top-`topn` words. Returns a
+    float in ``[0, 1]``; higher means more reproducible topics. Pass
+    ``per_topic=True`` for the per-topic vector instead — one matched-Jaccard mean
+    per reference topic (index-aligned to ``runs[0]``), so you can see *which*
+    topics are fragile rather than only the corpus-wide average (#775 T3.3).
+
+    If every run is bit-identical to the first, a stability of 1.0 is
+    meaningless — the runs never varied. This most often bites when the runs are
+    the *same* deterministic fit repeated: models with a deterministic
+    initialization (e.g. ``NMF``/``LSA`` with the default ``init="nndsvd"``)
+    ignore ``seed``, so ``[NMF(seed=s).fit(docs) for s in range(5)]`` is five
+    copies of one fit. A ``UserWarning`` is emitted in that case; refit with
+    ``init="random"`` (which does respond to ``seed``) or measure stability on
+    bootstrap resamples of the documents instead.
+    """
+    # k= is bootstrap_stability's name for the topic count; accept it here too so
+    # the two robustness siblings share one convention (issue #755 follow-up).
+    if k is not None:
+        if num_topics is not None and int(k) != int(num_topics):
+            raise ValueError(
+                f"pass either k= or num_topics=, not both with different values "
+                f"(k={k}, num_topics={num_topics}); they are aliases for the topic count")
+        num_topics = k
+    corpus_mode = (num_topics is not None or seeds is not None
+                   or model_factory is not None)
+    fit_kwargs = {**(fit_kwargs or {}), **extra_fit_kwargs}
+    if corpus_mode:
+        from ..measure.blind import LDA  # local import to avoid a cycle at module load
+
+        # Guard the footgun of passing fitted runs *and* num_topics=/seeds= (which
+        # trips corpus mode and then tries to .fit() the model list). A fitted
+        # model exposes topic_word/num_topics; a corpus is a Corpus or token lists.
+        if not hasattr(runs, "documents"):
+            first = next(iter(runs), None)
+            if first is not None and (hasattr(first, "topic_word")
+                                      or hasattr(first, "num_topics")):
+                raise TypeError(
+                    "topic_stability got a list of fitted models together with "
+                    "num_topics=/seeds=/model_factory=, which only apply to the "
+                    "corpus overload. For already-fitted runs, drop those keywords: "
+                    "topic_stability([m1, m2, ...]). To fit from a corpus, pass the "
+                    "corpus as the first argument instead of models.")
+        corpus = runs.documents() if hasattr(runs, "documents") else runs
+        if model_factory is None and num_topics is None:
+            raise ValueError(
+                "topic_stability(corpus, ...) needs num_topics= (the topic count) "
+                "or a model_factory=")
+        factory = model_factory or (lambda s: LDA(num_topics=num_topics, seed=s))
+        seed_list = list(range(5)) if seeds is None else list(seeds)
+        if len(seed_list) < 2:
+            raise ValueError("need at least two seeds to measure stability")
+        runs = [factory(s).fit(corpus, **fit_kwargs) for s in seed_list]
+    elif fit_kwargs:
+        raise TypeError(
+            "topic_stability got fit keyword(s) "
+            f"{sorted(fit_kwargs)} but no num_topics=/seeds=/model_factory=, so it "
+            "is in from-fitted-runs mode where the first argument must be a list of "
+            "already-fitted models, not a corpus. Either pass fitted runs "
+            "(topic_stability([m1, m2, ...])) or use the corpus overload "
+            "(topic_stability(docs, num_topics=K, seeds=[...])).")
+    else:
+        corpus_hint = (
+            "To measure stability from a corpus, use the overload "
+            "topic_stability(docs, num_topics=K, seeds=[...]), or fit the models "
+            "yourself and pass them: "
+            "topic_stability([LDA(K, seed=s).fit(docs) for s in range(5)]).")
+        # A Corpus passed without num_topics=/seeds= isn't corpus-mode; catch it
+        # before the peek (a Corpus is not iterable) and steer to the overload.
+        if hasattr(runs, "documents"):
+            raise TypeError(
+                "topic_stability got a Corpus but no num_topics=/seeds=, so it is "
+                "in from-fitted-runs mode (the first argument must be a list of "
+                f"already-fitted models). {corpus_hint}")
+        # Materialize before the peek so a generator of runs isn't partly consumed
+        # (next(iter(...)) would drop run 0 and silently score the rest).
+        runs = list(runs)
+        # Directive error for the intuitive-but-wrong topic_stability(docs) call:
+        # in from-fitted-runs mode each element must be a model / topic-word array,
+        # not a document (a list/tuple of tokens or ids, or a raw string).
+        first = runs[0] if runs else None
+        if isinstance(first, str) or (
+            isinstance(first, (list, tuple))
+            and (len(first) == 0
+                 or isinstance(first[0], (str, int, np.integer)))
+        ):
+            raise TypeError(
+                "topic_stability's first argument is a list of already-fitted "
+                "models (or topic-word arrays), but you passed what looks like a "
+                f"corpus (documents of tokens). {corpus_hint}")
+    mats = [_as_topic_word(r) for r in runs]
+    if len(mats) < 2:
+        raise ValueError("need at least two runs to measure stability")
+    ref = mats[0]
+    if all(m.shape == ref.shape and np.array_equal(m, ref) for m in mats[1:]):
+        warnings.warn(
+            f"topic_stability: all {len(mats)} runs are identical, so the score "
+            "is a trivial 1.0 that says nothing about robustness. Deterministic "
+            "initializations ignore the seed (e.g. NMF/LSA with init='nndsvd'), "
+            "so repeating the same fit at different seeds gives identical runs. "
+            "Refit with init='random' (which responds to seed) or measure "
+            "stability on bootstrap resamples of the documents.",
+            UserWarning,
+            stacklevel=2,
+        )
+    k = ref.shape[0]
+    ref_top = [set(np.argsort(ref[t])[::-1][:topn]) for t in range(k)]
+    # Accumulate per reference topic (i) across the other runs, so we can report a
+    # per-topic vector as well as the overall mean (#775 T3.3).
+    per = [[] for _ in range(k)]
+    for mat in mats[1:]:
+        for i, j, _ in align_topics(ref, mat, metric=metric):
+            other = set(np.argsort(mat[j])[::-1][:topn])
+            union = ref_top[i] | other
+            per[i].append(len(ref_top[i] & other) / len(union) if union else 0.0)
+    if per_topic:
+        # One matched-Jaccard mean per reference topic, index-aligned to runs[0].
+        return np.array([float(np.mean(s)) if s else float("nan") for s in per])
+    scores = [s for topic_scores in per for s in topic_scores]
+    return float(np.mean(scores)) if scores else float("nan")
+
+
+_LABELS: dict[int, dict[int, str]] = {}
+
+
+def _doc_topic(model) -> np.ndarray:
+    return np.asarray(model.doc_topic, dtype=np.float64)
+
+
+def _has_labels(model) -> bool:
+    """Whether the model carries hard ``labels`` (the clustering models do)."""
+    labels = getattr(model, "labels", None)
+    return labels is not None and len(labels) > 0
+
+
+def set_topic_labels(model, mapping: dict) -> None:
+    """Store custom labels for some or all of a model's topics.
+
+    ``mapping`` is ``{topic_id: label}``; labels merge over (and override)
+    ``model.topic_names`` everywhere this module reports a topic. The store is
+    keyed by ``id(model)`` rather than set on the model, since the compiled model
+    classes may not allow attribute assignment.
+    """
+    store = _LABELS.setdefault(id(model), {})
+    for topic, label in mapping.items():
+        store[int(topic)] = str(label)
+
+
+def topic_labels(model) -> list:
+    """The effective per-topic labels: any custom labels set via
+    :func:`set_topic_labels` override the model's own ``topic_names``."""
+    names = list(getattr(model, "topic_names", []))
+    k = int(getattr(model, "num_topics", len(names)))
+    if len(names) < k:
+        names = names + [f"topic_{t}" for t in range(len(names), k)]
+    custom = _LABELS.get(id(model), {})
+    for topic, label in custom.items():
+        if 0 <= topic < len(names):
+            names[topic] = label
+    return names
+
+
+def representative_docs(model, texts, *, topic=None, n=5):
+    """The documents that load most heavily on a topic, with their text.
+
+    Wraps :func:`tbci.inspect.find_thoughts`, returning ``texts`` for the ``n``
+    highest-``doc_topic`` documents. With ``topic`` given, returns that topic's
+    list; with ``topic=None`` returns ``{topic_id: [texts]}`` for every topic.
+    Each list is ordered by descending topic proportion.
+    """
+    def docs_for(t):
+        thoughts = find_thoughts(model.doc_topic, texts, topic=t, n=n)
+        return [text for _, _, text in thoughts]
+
+    if topic is not None:
+        return docs_for(topic)
+    k = _doc_topic(model).shape[1]
+    return {t: docs_for(t) for t in range(k)}
+
+
+def _top_words(model, t, n):
+    """Top-``n`` words for topic ``t`` as a plain list of strings, using the
+    model's ``top_words`` method when present and falling back to the raw φ row."""
+    method = getattr(model, "top_words", None)
+    if callable(method):
+        try:
+            return list(method(n, topic=t))
+        except Exception as exc:
+            warnings.warn(
+                f"{type(model).__name__}.top_words failed ({type(exc).__name__}: "
+                f"{exc}); falling back to raw topic-word rows, which drops any "
+                "custom weighting (e.g. FREX) that top_words applies.",
+                stacklevel=2,
+            )
+    phi = np.asarray(model.topic_word, dtype=np.float64)
+    vocab = list(model.vocabulary)
+    idx = np.argsort(phi[t])[::-1][:n]
+    return [vocab[i] for i in idx]
+
+
+def topics_over_time(model, timestamps, *, normalize=True) -> dict:
+    """Mean topic prevalence at each distinct timestamp value.
+
+    ``timestamps`` is one value per document. For each distinct timestamp we
+    average ``doc_topic`` over the documents stamped with it, giving a topic
+    prevalence trajectory you can plot directly. With ``normalize=True`` each
+    row is rescaled to sum to one (so it reads as a topic share at that time).
+
+    Returns ``{"labels": [sorted distinct timestamps], "prevalence": (T, K)
+    array}``.
+    """
+    theta = _doc_topic(model)
+    stamps = np.asarray(list(timestamps))
+    if stamps.shape[0] != theta.shape[0]:
+        raise ValueError("timestamps must have one value per document")
+    levels = sorted(np.unique(stamps), key=lambda v: str(v))
+    prevalence = np.zeros((len(levels), theta.shape[1]), dtype=np.float64)
+    for i, level in enumerate(levels):
+        prevalence[i] = theta[stamps == level].mean(axis=0)
+    if normalize:
+        totals = prevalence.sum(axis=1, keepdims=True)
+        totals[totals == 0] = 1.0
+        prevalence = prevalence / totals
+    labels = [lv.item() if hasattr(lv, "item") else lv for lv in levels]
+    return {"labels": labels, "prevalence": prevalence}

@@ -1,7 +1,7 @@
 """Prevalence-by-group heatmap -- topic share across the levels of a covariate.
 
 A groups x topics heatmap of mean topic prevalence, reading the same
-``by_strata`` surface ``topica.topics_per_class`` exposes. Pass a fitted model and
+``by_strata`` surface ``tbci.topics_per_class`` exposes. Pass a fitted model and
 a per-document grouping label; with ``corpus=`` and ``nsims=`` the per-cell means
 are widened by the method of composition (so the ``.to_frame()`` carries well-calibrated
 intervals), but the heatmap itself encodes the mean -- a grid of CIs is unreadable.
@@ -21,8 +21,8 @@ class PrevalenceHeatmap(Panel):
     title = "Topic prevalence by group"
 
     def __init__(self, model, groups, *, corpus=None, nsims=None, ci=0.95, seed=0):
-        from ..analysis import topic_labels
-        from ..keyatm import by_strata
+        from ..shared.inspect import topic_labels
+        from ..shared.effects import by_strata
 
         self.cap = capabilities(model)
         strata = by_strata(model, groups, ci=ci, corpus=corpus, nsims=nsims, seed=seed) \
