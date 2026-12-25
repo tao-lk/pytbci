@@ -1,0 +1,805 @@
+{
+  "language": "en",
+  "rows": 480,
+  "topic_rows": 96,
+  "elapsed_seconds": 19.949,
+  "topic_models": [
+    {
+      "name": "LDA",
+      "status": "pass",
+      "seconds": 0.071,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "obama",
+          "mccain",
+          "campaign"
+        ],
+        [
+          "democrat",
+          "vote",
+          "bush"
+        ],
+        [
+          "peopl",
+          "american",
+          "nation"
+        ]
+      ]
+    },
+    {
+      "name": "CTM",
+      "status": "pass",
+      "seconds": 0.031,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "bush",
+          "vote",
+          "democrat"
+        ],
+        [
+          "peopl",
+          "iraq",
+          "court"
+        ],
+        [
+          "obama",
+          "mccain",
+          "campaign"
+        ]
+      ]
+    },
+    {
+      "name": "STM",
+      "status": "pass",
+      "seconds": 0.04,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "democrat",
+          "vote",
+          "obama"
+        ],
+        [
+          "obama",
+          "peopl",
+          "court"
+        ],
+        [
+          "mccain",
+          "obama",
+          "campaign"
+        ]
+      ]
+    },
+    {
+      "name": "KeyATM",
+      "status": "pass",
+      "seconds": 0.066,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "democrat",
+          "peopl",
+          "vote"
+        ],
+        [
+          "report",
+          "iraq",
+          "hous"
+        ],
+        [
+          "obama",
+          "mccain",
+          "campaign"
+        ]
+      ]
+    },
+    {
+      "name": "STS",
+      "status": "pass",
+      "seconds": 18.183,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "bush",
+          "peopl",
+          "iraq"
+        ],
+        [
+          "mccain",
+          "democrat",
+          "peopl"
+        ],
+        [
+          "mccain",
+          "obama",
+          "campaign"
+        ]
+      ]
+    },
+    {
+      "name": "DMR",
+      "status": "pass",
+      "seconds": 0.046,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "mccain",
+          "campaign",
+          "report"
+        ],
+        [
+          "democrat",
+          "vote",
+          "bush"
+        ],
+        [
+          "obama",
+          "support",
+          "peopl"
+        ]
+      ]
+    },
+    {
+      "name": "GDMR",
+      "status": "pass",
+      "seconds": 0.047,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "mccain",
+          "campaign",
+          "report"
+        ],
+        [
+          "democrat",
+          "vote",
+          "bush"
+        ],
+        [
+          "obama",
+          "peopl",
+          "nation"
+        ]
+      ]
+    },
+    {
+      "name": "SAGE",
+      "status": "pass",
+      "seconds": 0.046,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "mccain",
+          "obama",
+          "campaign"
+        ],
+        [
+          "obama",
+          "bush",
+          "vote"
+        ],
+        [
+          "obama",
+          "mccain",
+          "democrat"
+        ]
+      ]
+    },
+    {
+      "name": "DTM",
+      "status": "pass",
+      "seconds": 0.099,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "none",
+      "top_words": []
+    },
+    {
+      "name": "TopicsOverTime",
+      "status": "pass",
+      "seconds": 0.059,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "none",
+      "top_words": [
+        [
+          "obama",
+          "mccain",
+          "democrat"
+        ],
+        [
+          "mccain",
+          "obama",
+          "american"
+        ],
+        [
+          "mccain",
+          "obama",
+          "time"
+        ]
+      ]
+    },
+    {
+      "name": "SupervisedLDA",
+      "status": "pass",
+      "seconds": 0.175,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "posterior",
+      "top_words": [
+        [
+          "vote",
+          "american",
+          "govern"
+        ],
+        [
+          "report",
+          "iraq",
+          "war"
+        ],
+        [
+          "obama",
+          "mccain",
+          "campaign"
+        ]
+      ]
+    },
+    {
+      "name": "Scholar",
+      "status": "pass",
+      "seconds": 0.192,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "none",
+      "top_words": [
+        [
+          "win",
+          "togeth",
+          "play"
+        ],
+        [
+          "document",
+          "immigr",
+          "expect"
+        ],
+        [
+          "understand",
+          "treasuri",
+          "expect"
+        ]
+      ]
+    },
+    {
+      "name": "DETM",
+      "status": "pass",
+      "seconds": 0.185,
+      "shape": [
+        96,
+        3
+      ],
+      "uncertainty": "none",
+      "top_words": [
+        [
+          "mccain",
+          "bush",
+          "countri"
+        ],
+        [
+          "rove",
+          "militari",
+          "bipartisan"
+        ],
+        [
+          "vote",
+          "press",
+          "immigr"
+        ]
+      ]
+    }
+  ],
+  "causal_layer": [
+    {
+      "name": "causal.topic_exposure",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "ExposureResult"
+      }
+    },
+    {
+      "name": "causal.topic_outcome",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "type": "TopicOutcome"
+      }
+    },
+    {
+      "name": "causal.topic_mediator",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "MediatorResult"
+      }
+    },
+    {
+      "name": "causal.blind_topics",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "TopicMeasurement"
+      }
+    },
+    {
+      "name": "causal.sentiment_profile",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "keys": [
+          "ci_high",
+          "ci_low",
+          "sentiment_mean",
+          "topic"
+        ]
+      }
+    },
+    {
+      "name": "causal.wording_contrast",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "keys": [
+          "group",
+          "topic",
+          "weight",
+          "word"
+        ]
+      }
+    },
+    {
+      "name": "causal.stratified_effects",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "list"
+      }
+    },
+    {
+      "name": "causal.cross_fit_folds",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "ndarray"
+      }
+    },
+    {
+      "name": "causal.time_trajectory",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "keys": [
+          "prevalence",
+          "time",
+          "topic"
+        ]
+      }
+    }
+  ],
+  "empirical_models": [
+    {
+      "name": "OLS",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "WLS",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "IV2SLS",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "PanelOLS",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "twfe_did",
+      "status": "pass",
+      "seconds": 0.002,
+      "result": {
+        "att": 1.4400643890250069,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "event_study",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "pretrend_test",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "pvalue": 0.01667020093576114
+      }
+    },
+    {
+      "name": "callaway_santanna",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "estimate": 1.6409513392857142,
+        "se": 0.17214948465946328,
+        "pvalue": 1.5408804776829203e-21,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "callaway_santanna_notyet",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "estimate": 1.6118519356398808,
+        "se": 0.16892534274828233,
+        "pvalue": 1.403735734518594e-21,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "sun_abraham",
+      "status": "pass",
+      "seconds": 0.004,
+      "result": {
+        "estimate": 1.6409513391837791,
+        "att": 1.6409513391837791,
+        "se": 0.17616549929930045,
+        "pvalue": 2.3646522259914952e-14,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "goodman_bacon",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "estimate": 1.4026588526785715
+      }
+    },
+    {
+      "name": "synthetic_control",
+      "status": "pass",
+      "seconds": 0.179,
+      "result": {
+        "estimate": 2.029744601806834,
+        "att": 2.029744601806834,
+        "se": 0.3020947073965912,
+        "pvalue": 0.7125,
+        "n_obs": 480.0
+      }
+    },
+    {
+      "name": "rdbwselect",
+      "status": "pass",
+      "seconds": 0.004,
+      "result": {
+        "n_obs": 480.0
+      }
+    },
+    {
+      "name": "rdrobust",
+      "status": "pass",
+      "seconds": 0.005,
+      "result": {
+        "estimate": 1.0412941557983642,
+        "se": 0.12949411924536483,
+        "pvalue": 8.892903341963855e-16,
+        "n_obs": 480.0
+      }
+    },
+    {
+      "name": "propensity_score",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "type": "PropensityScoreResult"
+      }
+    },
+    {
+      "name": "ps_weights",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "ndarray"
+      }
+    },
+    {
+      "name": "ipw",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "estimate": 1.6363762084105826,
+        "att": 1.6363762084105826,
+        "se": 0.0002244800364937609,
+        "pvalue": 0.0,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "nearest_neighbor_match",
+      "status": "pass",
+      "seconds": 0.005,
+      "result": {
+        "estimate": 1.5771474716312057,
+        "att": 1.5771474716312057,
+        "se": 0.049131256821886196,
+        "pvalue": 4.311544907861733e-226
+      }
+    },
+    {
+      "name": "overlap_diagnostics",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "n_obs": 480.0
+      }
+    },
+    {
+      "name": "aipw",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "estimate": 1.6174156078970734,
+        "att": 1.6174156078970734,
+        "se": 0.034876753895315034,
+        "pvalue": 0.0,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "balance_table",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "keys": [
+          "text_score",
+          "x1",
+          "x2",
+          "x3"
+        ]
+      }
+    },
+    {
+      "name": "design_diagnostics",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "n_obs": 480.0
+      }
+    },
+    {
+      "name": "vif",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "keys": [
+          "text_score",
+          "x1",
+          "x2",
+          "x3"
+        ]
+      }
+    },
+    {
+      "name": "condition_number",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "type": "float"
+      }
+    },
+    {
+      "name": "DoubleMLPLR",
+      "status": "pass",
+      "seconds": 0.002,
+      "result": {
+        "coef": 1.60677953716543,
+        "se": 0.031969600456900865,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "DoubleMLIRM",
+      "status": "pass",
+      "seconds": 0.006,
+      "result": {
+        "coef": 0.33252429198324973,
+        "se": 0.04244410659111685,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "DoubleMLPLIV",
+      "status": "pass",
+      "seconds": 0.002,
+      "result": {
+        "coef": 1.5672583046495965,
+        "se": 0.11133720555009187,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "DoubleMLIIVM",
+      "status": "pass",
+      "seconds": 0.009,
+      "result": {
+        "coef": 0.3994920786720563,
+        "se": 0.13194434727753465,
+        "nobs": 480.0
+      }
+    },
+    {
+      "name": "TLearner",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "effect_mean": 1.5981763403625615
+      }
+    },
+    {
+      "name": "SLearner",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "effect_mean": 1.6025048484481834
+      }
+    },
+    {
+      "name": "XLearner",
+      "status": "pass",
+      "seconds": 0.001,
+      "result": {
+        "effect_mean": 1.5981763403625622
+      }
+    },
+    {
+      "name": "DRLearner",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "effect_mean": 1.6084772664580338
+      }
+    },
+    {
+      "name": "CausalForest",
+      "status": "pass",
+      "seconds": 0.043,
+      "result": {
+        "effect_mean": 1.6110329612166014
+      }
+    },
+    {
+      "name": "LinearMomentForest",
+      "status": "pass",
+      "seconds": 0.372,
+      "result": {
+        "effect_mean": 0.12204958788519665
+      }
+    },
+    {
+      "name": "pc_algorithm",
+      "status": "pass",
+      "seconds": 0.003,
+      "result": {
+        "n_obs": 480.0,
+        "edges": 7
+      }
+    },
+    {
+      "name": "external_callable_estimator",
+      "status": "pass",
+      "seconds": 0.0,
+      "result": {
+        "estimate": 2.215335140769396,
+        "se": 0.09937375245466704,
+        "pvalue": 0.0,
+        "n_obs": 480.0
+      }
+    }
+  ],
+  "external_topic_model": {
+    "status": "pass",
+    "model": "_NumpyNMF",
+    "family": "external",
+    "uncertainty": "none",
+    "theta_shape": [
+      96,
+      3
+    ],
+    "source": {
+      "kind": "numpy_nmf",
+      "language": "external_demo",
+      "backend": "sklearn",
+      "model": "_NumpyNMF"
+    }
+  },
+  "summary": {
+    "topic_models": {
+      "total": 13,
+      "passed": 13,
+      "failed": 0
+    },
+    "causal_layer": {
+      "total": 9,
+      "passed": 9,
+      "failed": 0
+    },
+    "empirical_models": {
+      "total": 36,
+      "passed": 36,
+      "failed": 0
+    }
+  }
+}
