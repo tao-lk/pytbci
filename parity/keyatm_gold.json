@@ -1,0 +1,168 @@
+{
+  "corpus": "poliblog (examples/poliblog.csv), already stemmed",
+  "date": "2026-08-12",
+  "margin": 0.15,
+  "model": "KeyATM (base + covariate + dynamic)",
+  "models": {
+    "base": {
+      "keyword_r_self_cosine": 0.9124697046345465,
+      "keywords": {
+        "econ": [
+          "tax",
+          "economi",
+          "econom",
+          "market",
+          "spend",
+          "budget"
+        ],
+        "elect": [
+          "obama",
+          "mccain",
+          "vote",
+          "voter",
+          "campaign",
+          "elect"
+        ],
+        "social": [
+          "abort",
+          "gay",
+          "marriag",
+          "religi",
+          "church",
+          "famili"
+        ],
+        "war": [
+          "iraq",
+          "iraqi",
+          "war",
+          "troop",
+          "militari",
+          "surg"
+        ]
+      },
+      "num_docs": 2000,
+      "num_keyword": 4,
+      "num_regular": 6,
+      "num_topics": 10,
+      "seeds": {
+        "phi1": 1,
+        "phi2": 2
+      },
+      "topica_keyword_cosine": 0.8828334116312471,
+      "vocab_size": 2632
+    },
+    "covariate": {
+      "covariate": "rating (Conservative=1, Liberal=0)",
+      "covariate_formula": "~ rating",
+      "keyword_r_self_cosine": 0.9323034197678044,
+      "keywords": {
+        "econ": [
+          "tax",
+          "economi",
+          "econom",
+          "market",
+          "spend",
+          "budget"
+        ],
+        "elect": [
+          "obama",
+          "mccain",
+          "vote",
+          "voter",
+          "campaign",
+          "elect"
+        ],
+        "social": [
+          "abort",
+          "gay",
+          "marriag",
+          "religi",
+          "church",
+          "famili"
+        ],
+        "war": [
+          "iraq",
+          "iraqi",
+          "war",
+          "troop",
+          "militari",
+          "surg"
+        ]
+      },
+      "lambda_r_self_corr": 0.9816160025534109,
+      "note": "model fixed in #270 (covariate standardization + lambda bounds); lambda is topica MAP vs R posterior-mean, compared by rating-slope magnitude correlation on the keyword topics (intercept excluded)",
+      "num_docs": 2000,
+      "num_keyword": 4,
+      "num_regular": 4,
+      "num_topics": 8,
+      "pi_r_self_corr": 0.9955690503743392,
+      "rating_sign_r_self": 1.0,
+      "seeds": {
+        "phi1": 1,
+        "phi2": 2
+      },
+      "topica_keyword_cosine": 0.9122431029695659,
+      "topica_lambda_corr": 0.9176529646495978,
+      "topica_pi_corr": 0.979047816065588,
+      "topica_rating_sign_agree": 1.0,
+      "vocab_size": 2632
+    },
+    "dynamic": {
+      "keyword_r_self_cosine": 0.886723320664098,
+      "keywords": {
+        "econ": [
+          "tax",
+          "economi",
+          "econom",
+          "market",
+          "spend",
+          "budget"
+        ],
+        "elect": [
+          "obama",
+          "mccain",
+          "vote",
+          "voter",
+          "campaign",
+          "elect"
+        ],
+        "social": [
+          "abort",
+          "gay",
+          "marriag",
+          "religi",
+          "church",
+          "famili"
+        ],
+        "war": [
+          "iraq",
+          "iraqi",
+          "war",
+          "troop",
+          "militari",
+          "surg"
+        ]
+      },
+      "num_docs": 2000,
+      "num_keyword": 4,
+      "num_regular": 4,
+      "num_states": 5,
+      "num_time_bins": 8,
+      "num_topics": 8,
+      "seeds": {
+        "phi1": 1,
+        "phi2": 2
+      },
+      "state_r_self_ari": 0.5172413793103448,
+      "time_index": "poliblog day rank, sorted and binned",
+      "topica_keyword_cosine": 0.9315747111277957,
+      "topica_state_ari": 0.5172413793103448,
+      "topica_trend_sign_agree": 1.0,
+      "trend_sign_r_self": 1.0,
+      "vocab_size": 2632
+    }
+  },
+  "pass_bar": "topica keyword-phi cosine >= keyword_r_self_cosine - margin",
+  "reference": "R 4.5.2 / keyATM 0.5.5",
+  "topica_iters": 600
+}

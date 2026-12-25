@@ -1,7 +1,13 @@
 /target/
-dist/
+/dist/
+/build/
 *.pyd
-.venv*/
+*.so
 __pycache__/
-*.py[cod]
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.venv/
+.venv-smoke/
 *.egg-info/
+/parity/data/
