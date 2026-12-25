@@ -18,6 +18,28 @@ from __future__ import annotations
 SEQ_CMAP = "viridis"
 DIV_CMAP = "RdBu_r"
 
+_CJK_FONTS = [
+    "Microsoft YaHei", "SimHei", "PingFang SC", "Heiti SC",
+    "Noto Sans CJK SC", "Noto Sans SC", "Source Han Sans SC",
+    "WenQuanYi Micro Hei", "WenQuanYi Zen Hei", "Arial Unicode MS",
+]
+
+
+def _configure_fonts(plt):
+    """Prefer an installed CJK font so Chinese topic labels render as characters."""
+    from matplotlib import font_manager
+
+    installed = {font.name for font in font_manager.fontManager.ttflist}
+    chosen = [name for name in _CJK_FONTS if name in installed]
+    if chosen:
+        existing = list(plt.rcParams.get("font.sans-serif", []))
+        merged = chosen + [name for name in existing if name not in chosen]
+        if "DejaVu Sans" not in merged:
+            merged.append("DejaVu Sans")
+        plt.rcParams["font.sans-serif"] = merged
+        plt.rcParams["font.family"] = "sans-serif"
+    plt.rcParams["axes.unicode_minus"] = False
+
 
 def _require(module: str, extra: str):
     """Import an optional backend (sub)module or raise a clear install hint."""
@@ -58,6 +80,7 @@ class Panel:
     def _figure(self, *, figsize=None, **kwargs):
         """Build a standalone ``Figure`` around ``_draw``."""
         plt = _require("matplotlib.pyplot", "viz")
+        _configure_fonts(plt)
         fig = plt.figure(figsize=figsize or self._figsize())
         self._draw(fig, **kwargs)
         fig.tight_layout()

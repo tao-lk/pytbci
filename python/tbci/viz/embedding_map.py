@@ -1,4 +1,15 @@
-"""The document map: a 2-D view of the document cloud colored by dominant topic."""
+"""The document map: a 2-D view of the document cloud colored by dominant topic.
+
+Coordinates come from one of three paths:
+
+- direct 2-D document coordinates;
+- higher-dimensional document embeddings projected with PCA, UMAP, t-SNE, or a
+  caller-supplied ``projection=`` callable;
+- the CLR transform of ``doc_topic`` projected by PCA when no embeddings are given.
+
+PCA is deterministic and distance-faithful; UMAP and t-SNE are neighbor-preserving
+supplements whose distances are not metric and whose runs can vary across versions.
+"""
 
 from __future__ import annotations
 
@@ -16,30 +27,106 @@ _MAX_CATEGORICAL = 8
 
 
 class DocumentMap(Panel):
-    """A 2-D map of the document cloud, colored by dominant topic."""
+    """A 2-D map of the document cloud, colored by dominant topic.
+
+    ``doc_embeddings`` may be already 2-D or any higher-dimensional embedding
+    matrix. ``method`` selects the projection: ``"pca"`` (default), ``"umap"``,
+    ``"tsne"``, or ``"raw"`` for direct 2-D coordinates. A ``projection`` callable
+    overrides ``method`` so an external library can supply coordinates without
+    adding a runtime dependency.
+    """
 
     title = "Document map"
     interactive = True
 
-    def __init__(self, model, doc_embeddings=None, *, highlight_topic=None,
-                 max_points=20000, seed=0):
+    def __init__(self, model, doc_embeddings=None, *, method="pca", projection=None,
+                 highlight_topic=None, max_points=20000, seed=0,
+                 n_neighbors=15, perplexity=30.0):
         self.cap = capabilities(model)
         self.highlight_topic = None if highlight_topic is None else int(highlight_topic)
         self.seed = int(seed)
+        self.method = str(method).lower().replace("-", "")
+        if doc_embeddings is None and self.method not in ("pca", "auto", "clr", "clrpca"):
+            raise ValueError(
+                "method=%r only applies to doc_embeddings; without embeddings the "
+                "map is always CLR-PCA of doc_topic" % (method,)
+            )
+        self._projection_label = "2-D coordinates"
 
         theta = np.asarray(model.doc_topic, dtype=np.float64)
         self._dominant = theta.argmax(axis=1)
 
         if doc_embeddings is not None:
             coords = np.asarray(doc_embeddings, dtype=np.float64)
-            if coords.ndim != 2 or coords.shape[1] != 2:
+            if coords.ndim != 2 or coords.shape[1] < 1:
                 raise ValueError(
-                    "doc_embeddings must have shape (D, 2); got "
+                    "doc_embeddings must have shape (D, d) with d >= 1; got "
                     f"{tuple(coords.shape)}"
                 )
+            if coords.shape[0] != self._dominant.shape[0]:
+                raise ValueError("doc_embeddings must have one row per document")
             self.source = "document embeddings"
             self.var_explained = None
-            xy = coords
+            if projection is not None:
+                if not callable(projection):
+                    raise TypeError("projection must be callable or None")
+                xy = np.asarray(projection(coords), dtype=np.float64)
+                if xy.shape != (coords.shape[0], 2):
+                    raise ValueError(
+                        "projection must return shape (D, 2); got "
+                        f"{tuple(xy.shape)}"
+                    )
+                self._projection_label = "custom projection"
+            elif coords.shape[1] == 2 and self.method in (
+                "pca", "raw", "none", "auto", "2d"
+            ):
+                xy = coords
+                self._projection_label = "2-D coordinates"
+            elif self.method == "pca":
+                if coords.shape[1] < 2:
+                    raise ValueError("PCA needs at least two embedding dimensions")
+                centered = coords - coords.mean(axis=0, keepdims=True)
+                u, s, _vt = np.linalg.svd(centered, full_matrices=False)
+                xy = u[:, :2] * s[:2]
+                total = float(np.sum(s ** 2))
+                self.var_explained = (
+                    float(np.sum(s[:2] ** 2) / total) if total > 0 else None
+                )
+                self._projection_label = "PCA"
+            elif self.method == "umap":
+                try:
+                    import umap
+                except ImportError as exc:
+                    raise ImportError(
+                        "method='umap' needs umap-learn; install it, pass "
+                        "projection= with an external reducer, or use method='pca'"
+                    ) from exc
+                reducer = umap.UMAP(
+                    n_components=2, n_neighbors=int(n_neighbors), random_state=self.seed
+                )
+                xy = np.asarray(reducer.fit_transform(coords), dtype=np.float64)
+                self._projection_label = "UMAP, non-metric"
+            elif self.method == "tsne":
+                try:
+                    from sklearn.manifold import TSNE
+                except ImportError as exc:
+                    raise ImportError(
+                        "method='tsne' needs scikit-learn; install it, pass "
+                        "projection= with an external reducer, or use method='pca'"
+                    ) from exc
+                n = coords.shape[0]
+                effective = max(1.0, min(float(perplexity), float(n - 1)))
+                reducer = TSNE(
+                    n_components=2, perplexity=effective, random_state=self.seed,
+                    init="pca" if n > 3 else "random",
+                )
+                xy = np.asarray(reducer.fit_transform(coords), dtype=np.float64)
+                self._projection_label = "t-SNE, non-metric"
+            else:
+                raise ValueError(
+                    "method must be 'pca', 'umap', 'tsne', or 'raw', got "
+                    f"{method!r}"
+                )
         else:
             if theta.ndim != 2:
                 raise ValueError("model.doc_topic must be a 2-D array")
@@ -51,10 +138,8 @@ class DocumentMap(Panel):
             xy = u[:, :2] * s[:2]
             total = float(np.sum(s ** 2))
             self.var_explained = float(np.sum(s[:2] ** 2) / total) if total > 0 else None
-            self.source = "topic proportions (CLR-PCA)"
-
-        if xy.shape[0] != self._dominant.shape[0]:
-            raise ValueError("doc_embeddings must have one row per document")
+            self.source = "topic proportions"
+            self._projection_label = "CLR-PCA"
 
         self.n_total = xy.shape[0]
         self._sample = self._subsample(self.n_total, max_points)
@@ -94,10 +179,11 @@ class DocumentMap(Panel):
         return (6.5, 5.5)
 
     def _caption(self):
+        tail = self._projection_label
         if self.var_explained is not None:
-            tail = f"CLR-PCA, {self.var_explained:.0%} of variance in 2 axes"
-        else:
-            tail = "document embeddings"
+            tail += f", {self.var_explained:.0%} of variance in 2 axes"
+        elif self._projection_label in ("UMAP, non-metric", "t-SNE, non-metric"):
+            tail += "; distances are not meaningful"
         if self.sampled:
             tail += f"; showing {len(self._sample):,} of {self.n_total:,} (sampled)"
         return f"{self.title} — {self.source}; {tail}"

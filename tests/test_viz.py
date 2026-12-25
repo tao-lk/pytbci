@@ -137,9 +137,6 @@ def test_core_panels_to_frame_smoke(lda, docs):
 
 def test_document_map_embedding_contract(lda, docs):
     d = len(docs)
-    with pytest.raises(ValueError):
-        viz.DocumentMap(lda, doc_embeddings=np.zeros((d, 3)))
-
     emb = np.arange(d * 2, dtype=np.float64).reshape(d, 2) * 0.1
     panel = viz.DocumentMap(lda, doc_embeddings=emb)
     frame = panel.to_frame()
@@ -147,14 +144,29 @@ def test_document_map_embedding_contract(lda, docs):
     np.testing.assert_allclose(frame["y"].to_numpy(), emb[:, 1])
     assert frame["x"].shape[0] == d
 
+    high = np.arange(d * 6, dtype=np.float64).reshape(d, 6) * 0.1
+    projected = viz.document_map(lda, high, method="pca")
+    assert projected.to_frame().shape == (d, 5)
+    assert projected.var_explained is not None and 0.0 < projected.var_explained <= 1.0
 
-def test_removed_viz_names_are_absent():
-    assert not hasattr(viz, "SearchK")
-    assert not hasattr(viz, "plot_" + "cv")
-    assert not hasattr(viz, "Cross" + "ValidationPlot")
-    assert "SearchK" not in viz.__all__
-    assert ("plot_" + "cv") not in viz.__all__
-    assert ("Cross" + "ValidationPlot") not in viz.__all__
+    custom = viz.DocumentMap(lda, high, projection=lambda x: x[:, [4, 1]])
+    np.testing.assert_allclose(custom.to_frame()["x"].to_numpy(), high[:, 4])
+    np.testing.assert_allclose(custom.to_frame()["y"].to_numpy(), high[:, 1])
+
+    with pytest.raises(ValueError):
+        viz.DocumentMap(lda, high, method="unknown-projection")
+
+
+def test_restored_crossval_viz_names_are_present():
+    for name in ("SearchK", "search_k", "CrossValidationPlot", "plot_cv"):
+        assert name in viz.__all__
+        assert hasattr(viz, name)
+    rows = [
+        {"k": 2, "coherence": -12.0, "exclusivity": 5.0, "perplexity": 100.0},
+        {"k": 4, "coherence": -10.0, "exclusivity": 6.0, "perplexity": 95.0},
+    ]
+    frame = viz.search_k(rows).to_frame()
+    assert list(frame["k"]) == [2, 4]
 
 
 def test_dashboard_assembles_for_lda_and_stm(lda, stm):

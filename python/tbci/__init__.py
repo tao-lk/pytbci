@@ -60,6 +60,10 @@ def __getattr__(name):
         module = importlib.import_module(".viz", __name__)
         globals()[name] = module
         return module
+    if name in ("select", "validation"):
+        module = importlib.import_module("." + name, __name__)
+        globals()[name] = module
+        return module
     raise AttributeError(
         f"module {__name__!r} has no attribute {name!r}; tbci.viz must be imported "
         "explicitly with `import tbci.viz`"

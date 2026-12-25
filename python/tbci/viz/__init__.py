@@ -18,7 +18,7 @@ from __future__ import annotations
 
 from .base import Panel
 from .capability import Capabilities, capabilities
-from .quality import CoherenceFrontier
+from .quality import CoherenceFrontier, SearchK
 from .effect import EffectPlot
 from .prevalence import PrevalencePlot
 from .terms import TermBarchart, TopicSimilarity, term_topic_browser
@@ -31,11 +31,21 @@ from .inspector import DocumentInspector
 from .content import ContentCovariate
 from .dashboard import Dashboard, dashboard
 from .permtest import PermutationTestPlot
+from .crossval import CrossValidationPlot
 
 
 def coherence_frontier(model, texts=None, *, n=10, coherence_type=None) -> CoherenceFrontier:
     """Per-topic coherence vs exclusivity (size = prevalence)."""
     return CoherenceFrontier(model, texts, n=n, coherence_type=coherence_type)
+
+
+def search_k(rows) -> SearchK:
+    """Coherence / exclusivity / perplexity across K.
+
+    Pass the rows from :func:`tbci.select.search_k` or any iterable of rows with a
+    ``k`` column.
+    """
+    return SearchK(rows)
 
 
 def effect_plot(model, corpus=None, **kwargs) -> EffectPlot:
@@ -85,7 +95,11 @@ def topic_correlation(model, *, method="clr", **kwargs) -> TopicCorrelation:
 
 
 def document_map(model, doc_embeddings=None, *, method="pca", **kwargs) -> DocumentMap:
-    """A 2-D projection of the document cloud (PCA / UMAP / t-SNE), via the Rust core."""
+    """A 2-D projection of the document cloud.
+
+    ``method`` is ``"pca"``, ``"umap"``, ``"tsne"``, or ``"raw"`` for direct 2-D
+    coordinates. Pass ``projection=callable`` to project through an external library.
+    """
     return DocumentMap(model, doc_embeddings, method=method, **kwargs)
 
 
@@ -107,11 +121,22 @@ def permutation_test_plot(results, *, covariate_name=None) -> PermutationTestPlo
     return PermutationTestPlot(results, covariate_name=covariate_name)
 
 
+def plot_cv(result) -> CrossValidationPlot:
+    """Cross-validation results as a figure.
+
+    Pass the output of :func:`tbci.validation.cross_validate`. Renders per-fold
+    quality metrics for the topic path, or out-of-fold calibration plus per-fold
+    RMSE and R2 spread for the supervised path.
+    """
+    return CrossValidationPlot(result)
+
+
 __all__ = [
     "Panel",
     "Capabilities",
     "capabilities",
     "CoherenceFrontier",
+    "SearchK",
     "EffectPlot",
     "PrevalencePlot",
     "TermBarchart",
@@ -124,6 +149,7 @@ __all__ = [
     "DocumentInspector",
     "ContentCovariate",
     "coherence_frontier",
+    "search_k",
     "effect_plot",
     "predicted_prevalence_plot",
     "term_barchart",
@@ -140,4 +166,6 @@ __all__ = [
     "dashboard",
     "PermutationTestPlot",
     "permutation_test_plot",
+    "CrossValidationPlot",
+    "plot_cv",
 ]

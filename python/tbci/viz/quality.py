@@ -86,3 +86,57 @@ class CoherenceFrontier(Panel):
             ax.set_ylim(lo - 3 * pad, min(1.0 + pad, 1.001))
             note = f"  (exclusivity all near 1: {lo:.3f}–{hi:.3f})"
         ax.set_title(self.title + " (size ∝ prevalence)" + note, fontsize=10)
+
+
+class SearchK(Panel):
+    """Coherence, exclusivity, and held-out perplexity across K.
+
+    Pass the rows from :func:`tbci.select.search_k` or any iterable of dicts with
+    a ``k`` column and quality metrics.
+    """
+
+    title = "Choosing K"
+
+    def __init__(self, rows):
+        self._rows = list(rows)
+        if not self._rows:
+            raise ValueError("search_k returned no rows")
+
+    def to_frame(self):
+        import pandas as pd
+
+        return pd.DataFrame(self._rows)
+
+    def _metrics(self, df):
+        rows = [
+            ("coherence", "coherence (higher better)", "-o"),
+            ("exclusivity", "exclusivity (higher better)", "-s"),
+        ]
+        if "perplexity" in df.columns and df["perplexity"].notna().any():
+            rows.append(("perplexity", "held-out perplexity (lower better)", "-^"))
+        return rows
+
+    def _figsize(self):
+        n = len(self._metrics(self.to_frame()))
+        return (6.0, 1.6 * n + 0.6)
+
+    def _draw(self, fig):
+        df = self.to_frame().sort_values("k")
+        metrics = self._metrics(df)
+        axes = fig.subplots(len(metrics), 1, sharex=True, squeeze=False)[:, 0]
+        for ax, (column, label, marker) in zip(axes, metrics):
+            ax.plot(df["k"], df[column], marker, color="#4C72B0")
+            if column + "_se" in df.columns:
+                ax.errorbar(
+                    df["k"], df[column], yerr=df[column + "_se"],
+                    fmt="none", ecolor="#4C72B0", elinewidth=1.0, capsize=2,
+                )
+            ax.set_ylabel(label, fontsize=8)
+            ax.tick_params(labelsize=7)
+            ax.grid(True, alpha=0.3)
+        axes[-1].set_xlabel("K (number of topics)")
+        tick_k = [int(value) for value in df["k"]]
+        axes[-1].set_xticks(tick_k)
+        axes[-1].set_xticklabels([str(value) for value in tick_k])
+        metric = self._rows[0].get("coherence_metric", "u_mass")
+        axes[0].set_title(f"{self.title} (coherence = {metric})", fontsize=10)
