@@ -17,6 +17,15 @@ def blind_topics(model, *, corpus=None, nsims=25, seed=0):
     """Extract topics from a treatment-blind model only."""
     cls = type(model).__name__
     if cls not in _BLIND_MODELS:
+        declared = getattr(model, "treatment_blind", None)
+        if declared is True:
+            return extract(model, corpus=corpus, nsims=nsims, seed=seed)
+        if declared is None and getattr(model, "model_family", None) == "external":
+            raise ValueError(
+                "external topic model must declare treatment_blind=True to be "
+                "used as a confounder control; the adapter cannot infer whether "
+                "treatment or outcome entered the external fit"
+            )
         raise ValueError(
             f"confounder control only allows treatment-blind topics from "
             f"{', '.join(_BLIND_MODELS)}; got {cls}, which puts the treatment or "

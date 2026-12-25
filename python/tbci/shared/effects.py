@@ -1597,6 +1597,9 @@ _FAMILY_OVERRIDES = {"DETM": "none", "DTM": "none", "Scholar": "none",
 
 def model_family(model):
     """Which method-of-composition theta sampler suits ``model``."""
+    declared = getattr(model, "model_family", None)
+    if declared in ("logistic_normal", "dirichlet", "none", "external"):
+        return declared
     override = _FAMILY_OVERRIDES.get(type(model).__name__)
     if override is not None:
         return override

@@ -236,9 +236,7 @@ def from_statspai_result(result: Any) -> ExternalResult:
         ci = (ci.get("lower"), ci.get("upper"))
     else:
         ci = tuple(ci)
-    params = getattr(result, "params", None)
-    if params is not None and hasattr(params, "to_dict"):
-        params = {str(k): float(v) for k, v in params.to_dict().items()}
+    params = _params_mapping(getattr(result, "params", None))
     return ExternalResult(
         estimate=estimate,
         se=se,
@@ -249,6 +247,19 @@ def from_statspai_result(result: Any) -> ExternalResult:
         params=params,
         model_info=getattr(result, "model_info", None),
     )
+
+
+def _params_mapping(params: Any) -> Optional[Dict[str, float]]:
+    if params is None:
+        return None
+    if hasattr(params, "to_dict"):
+        return {str(key): float(value) for key, value in params.to_dict().items()}
+    if isinstance(params, dict):
+        return {str(key): float(value) for key, value in params.items()}
+    if hasattr(params, "items"):
+        return {str(key): float(value) for key, value in params.items()}
+    arr = np.asarray(params, dtype=np.float64).reshape(-1)
+    return {"param_%d" % (index + 1): float(value) for index, value in enumerate(arr)}
 
 
 def to_external_result(result: Any) -> Any:
@@ -285,7 +296,7 @@ def to_external_result(result: Any) -> Any:
             ci = (estimate - 1.96 * se, estimate + 1.96 * se)
         alpha = float(result.get("alpha", 0.05))
         method = str(result.get("method", "external"))
-        params = result.get("params")
+        params = _params_mapping(result.get("params"))
         model_info = result.get("model_info")
         n_obs = int(result.get("nobs", result.get("n_obs", 0)))
         estimand = str(result.get("estimand", "ATE"))
@@ -309,9 +320,7 @@ def to_external_result(result: Any) -> Any:
         ci = getattr(result, "ci_normal", None)
     if ci is None:
         ci = (estimate - 1.96 * se, estimate + 1.96 * se)
-    params = getattr(result, "params", None)
-    if params is not None and hasattr(params, "to_dict"):
-        params = {str(k): float(v) for k, v in params.to_dict().items()}
+    params = _params_mapping(getattr(result, "params", None))
     model_info = getattr(result, "model_info", None)
     if model_info is None and hasattr(result, "to_dict"):
         model_info = result.to_dict()

@@ -55,6 +55,18 @@ from .interop import (
     to_result_dict,
     to_statspai_result,
 )
+from .adapters import (
+    CallableEstimator,
+    CAUSAL_ESTIMATOR_REGISTRY,
+    adapt_external_estimator,
+    describe_causal_estimator,
+    fit_causal_estimator,
+    get_causal_estimator,
+    list_causal_estimators,
+    normalize_external_output,
+    register_causal_estimator,
+    unregister_causal_estimator,
+)
 from .forest import CausalForest, LinearMomentForest
 from .iv import FirstStageResults, IV2SLS, IVResult
 from .matching import (
@@ -104,6 +116,10 @@ __all__ = [
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",
     "from_statsmodels_result", "from_linearmodels_result", "from_statspai_result",
     "to_external_result", "to_statspai_result",
+    "CallableEstimator", "adapt_external_estimator", "normalize_external_output",
+    "register_causal_estimator", "unregister_causal_estimator",
+    "list_causal_estimators", "describe_causal_estimator",
+    "get_causal_estimator", "fit_causal_estimator", "CAUSAL_ESTIMATOR_REGISTRY",
     "CAPABILITY_REGISTRY", "ALIASES", "list_capabilities",
     "get_capability", "capability_matrix",
     "LinearRegression", "Ridge", "LogisticRegression",

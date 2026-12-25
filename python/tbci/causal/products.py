@@ -133,8 +133,11 @@ def _vocabulary(model):
 
 
 def uncertainty_level(model):
-    """One of ``"posterior"``, ``"external_bootstrap"``, ``"none"``."""
+    """One of ``"posterior"``, ``"external_bootstrap"`` or ``"none"``."""
     fam = model_family(model)
+    if fam == "external":
+        draws = getattr(model, "theta_draws", None)
+        return "external_bootstrap" if draws is not None else "none"
     if fam in ("logistic_normal", "dirichlet"):
         return "posterior"
     return "none"
@@ -166,6 +169,23 @@ def extract(model, *, corpus=None, nsims=25, seed=0, external_draws=None, source
         else:
             draws = composition_theta(model, corpus, nsims=nsims, seed=seed)
         uncertainty = "posterior"
+    elif fam == "external":
+        retained = getattr(model, "theta_draws", None)
+        if retained is not None:
+            arr = np.asarray(retained, dtype=np.float64)
+            if arr.ndim == 3 and arr.shape[0] >= nsims:
+                draws = arr[:nsims]
+            elif arr.ndim == 3 and arr.shape[0] >= 1:
+                rng = np.random.default_rng(seed)
+                pick = rng.integers(0, arr.shape[0], size=nsims)
+                draws = arr[pick]
+            else:
+                draws = _check_external(retained, d, k)
+            uncertainty = "external_bootstrap"
+            notes.append("uncertainty supplied by external topic model")
+        else:
+            uncertainty = "none"
+            notes.append("external model has no theta_draws")
     else:
         uncertainty = "none"
         notes.append("model has no posterior over topic proportions")
@@ -179,7 +199,7 @@ def extract(model, *, corpus=None, nsims=25, seed=0, external_draws=None, source
         draws = np.asarray(draws, dtype=np.float64)
 
     return TopicMeasurement(
-        model=type(model).__name__,
+        model=str(getattr(model, "display_name", type(model).__name__)),
         family=fam,
         uncertainty=uncertainty,
         theta=theta,
@@ -187,7 +207,7 @@ def extract(model, *, corpus=None, nsims=25, seed=0, external_draws=None, source
         doc_lengths=_doc_lengths(model),
         topic_names=_topic_names(model, k),
         vocabulary=_vocabulary(model),
-        source=dict(source or {}),
+        source=dict(source or getattr(model, "source", {}) or {}),
         notes=tuple(notes),
     )
 

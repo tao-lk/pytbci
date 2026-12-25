@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from . import confounder, exposure, mechanism, mediator, outcome, products
+from . import adapters, confounder, exposure, mechanism, mediator, outcome, products
 from .products import TopicMeasurement, extract, require_draws, uncertainty_level
 from .outcome import topic_outcome
 from .mediator import topic_mediator
