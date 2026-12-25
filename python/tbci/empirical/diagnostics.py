@@ -32,7 +32,7 @@ def _as_design(exog: Any, columns: Optional[Sequence[str]], add_constant: bool) 
     if len(labels) != x.shape[1]:
         raise ValueError("columns must match the number of exog columns")
     if add_constant:
-        if not np.any(np.all(np.isclose(x, x[0], rtol=0.0, atol=0.0), axis=0)):
+        if not np.any(np.all(x == x[0], axis=0)):
             x = np.column_stack([np.ones(x.shape[0]), x])
             labels = ["const"] + labels
     return x, labels

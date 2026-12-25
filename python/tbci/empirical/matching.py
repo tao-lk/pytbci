@@ -13,6 +13,7 @@ import warnings
 from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from numpy.polynomial.chebyshev import chebfit, chebval
 
 from ._compat import as_float_1d, as_float_2d, names_for
 from ._distributions import normal_ppf
@@ -21,6 +22,63 @@ from ._linalg import pinv, symmetrize
 from ._unsupported import UnsupportedOperation
 
 _COLLINEAR = 1e-9
+
+# Piecewise Chebyshev approximants for erfcx(z) = exp(z^2) erfc(z) on
+# [0, 8]. Evaluating erfc through this representation is vectorized over the
+# whole sample and matches math.erfc to about 1e-15.
+_ERFCX_SEGMENTS = ((0.0, 1.0, 16), (1.0, 2.0, 18), (2.0, 4.0, 20), (4.0, 8.0, 24))
+_ERFCX_COEFFS = None
+
+
+def _erfcx_coefficients():
+    global _ERFCX_COEFFS
+    if _ERFCX_COEFFS is None:
+        coeffs = []
+        for lower, upper, degree in _ERFCX_SEGMENTS:
+            k = np.arange(degree + 1)
+            nodes_t = np.cos((2.0 * k + 1.0) * np.pi / (2.0 * (degree + 1)))
+            nodes_z = 0.5 * (lower + upper) + 0.5 * (upper - lower) * nodes_t
+            values = np.array(
+                [math.erfc(float(z)) * math.exp(float(z) * float(z)) for z in nodes_z],
+                dtype=np.float64,
+            )
+            coeffs.append(chebfit(nodes_t, values, degree))
+        _ERFCX_COEFFS = tuple(coeffs)
+    return _ERFCX_COEFFS
+
+
+def _erfcx_array(z):
+    z_arr = np.asarray(z, dtype=np.float64)
+    out = np.empty_like(z_arr)
+    for (lower, upper, _), coeffs in zip(_ERFCX_SEGMENTS, _erfcx_coefficients()):
+        if upper < 8.0:
+            mask = (z_arr >= lower) & (z_arr < upper)
+        else:
+            mask = (z_arr >= lower) & (z_arr <= upper)
+        if np.any(mask):
+            scaled = (2.0 * z_arr[mask] - (lower + upper)) / (upper - lower)
+            out[mask] = chebval(scaled, coeffs)
+    tail_mask = z_arr > 8.0
+    if np.any(tail_mask):
+        z_tail = z_arr[tail_mask]
+        inv_sq = 1.0 / (2.0 * z_tail * z_tail)
+        series = np.ones_like(z_tail)
+        term = np.ones_like(z_tail)
+        for k in range(1, 20):
+            term = term * (-(2 * k - 1)) * inv_sq
+            series = series + term
+        out[tail_mask] = series / (math.sqrt(math.pi) * z_tail)
+    return out
+
+
+def _normal_cdf_pair(values):
+    eta = np.asarray(values, dtype=np.float64)
+    z = np.abs(eta) / math.sqrt(2.0)
+    tail = 0.5 * np.exp(-z * z) * _erfcx_array(z)
+    negative = eta < 0.0
+    cdf = np.where(negative, tail, 1.0 - tail)
+    cdf_neg = np.where(negative, 1.0 - tail, tail)
+    return cdf, cdf_neg
 
 
 def _expit(eta):
@@ -91,8 +149,6 @@ def fit_logit(covariates, treatment, *, max_iter=200):
             delta = np.linalg.lstsq(hess, grad, rcond=None)[0]
         decrement = float(grad @ delta)
         step = 1.0
-        trial = gamma + delta
-        new = _logit_pieces(a_mat @ trial, t)
         for _ in range(40):
             trial = gamma + step * delta
             new = _logit_pieces(a_mat @ trial, t)
@@ -157,12 +213,8 @@ def _predict_logit(beta, covariates):
 
 
 def _normal_cdf_array(values):
-    arr = np.asarray(values, dtype=np.float64)
-    flat = arr.ravel()
-    out = np.array([
-        0.5 * math.erfc(-float(value) / math.sqrt(2.0)) for value in flat
-    ], dtype=np.float64)
-    return out.reshape(arr.shape)
+    cdf, _ = _normal_cdf_pair(values)
+    return cdf
 
 
 def _normal_pdf_array(values):
@@ -171,8 +223,9 @@ def _normal_pdf_array(values):
 
 
 def _probit_pieces(eta, t):
-    cdf = np.clip(_normal_cdf_array(eta), 1e-300, 1.0 - 1e-16)
-    cdf_neg = np.clip(_normal_cdf_array(-eta), 1e-300, 1.0 - 1e-16)
+    cdf_vals, cdf_neg_vals = _normal_cdf_pair(eta)
+    cdf = np.clip(cdf_vals, 1e-300, 1.0 - 1e-16)
+    cdf_neg = np.clip(cdf_neg_vals, 1e-300, 1.0 - 1e-16)
     loglik = float(np.sum(t * np.log(cdf) + (1.0 - t) * np.log(cdf_neg)))
     pdf = _normal_pdf_array(eta)
     denom = np.maximum(cdf * (1.0 - cdf), 1e-300)
@@ -225,8 +278,6 @@ def fit_probit(covariates, treatment, *, max_iter=200):
             delta = np.linalg.lstsq(info, grad, rcond=None)[0]
         decrement = float(grad @ delta)
         step = 1.0
-        trial = gamma + delta
-        new = _probit_pieces(a_mat @ trial, t)
         for _ in range(40):
             trial = gamma + step * delta
             new = _probit_pieces(a_mat @ trial, t)
@@ -898,7 +949,7 @@ def nearest_neighbor_match(y, treat, score, *, k=1, caliper=None, replace=True,
         if dist_mat.shape != (n, n) or not np.all(np.isfinite(dist_mat)):
             raise ValueError("distance must be an n by n finite matrix")
     else:
-        dist_mat = np.abs(s_arr[:, None] - s_arr[None, :])
+        dist_mat = None
     exact_arr = None if exact is None else np.asarray(exact)
     if exact_arr is not None and exact_arr.shape[0] != n:
         raise ValueError("exact must have one entry per observation")
@@ -906,28 +957,99 @@ def nearest_neighbor_match(y, treat, score, *, k=1, caliper=None, replace=True,
     control_idx = np.flatnonzero(t_arr == 0.0)
     if treated_idx.size == 0 or control_idx.size == 0:
         raise ValueError("both treatment arms must contain observations")
+
+    if dist_mat is None and exact_arr is None and replace and k == 1:
+        ctrl_scores = s_arr[control_idx]
+        order = np.argsort(ctrl_scores, kind="stable")
+        sorted_scores = ctrl_scores[order]
+        sorted_ctrl = control_idx[order]
+        n_ctrl = sorted_ctrl.size
+        t_scores = s_arr[treated_idx]
+        pos = np.searchsorted(sorted_scores, t_scores, side="left")
+        right_pos = np.minimum(pos, n_ctrl - 1)
+        left_pos = np.maximum(pos - 1, 0)
+        has_right = pos < n_ctrl
+        has_left = pos > 0
+        inf = float("inf")
+        right_dist = np.where(
+            has_right, sorted_scores[right_pos] - t_scores, inf
+        )
+        left_score = sorted_scores[left_pos]
+        left_dist = np.where(has_left, t_scores - left_score, inf)
+        left_start = np.searchsorted(sorted_scores, left_score, side="left")
+        left_row = sorted_ctrl[left_start]
+        right_row = sorted_ctrl[right_pos]
+        choose_right = right_dist < left_dist
+        equal_dist = (~choose_right) & (left_dist == right_dist) & has_left & has_right
+        choose_right = choose_right | (equal_dist & (right_row < left_row))
+        chosen_row = np.where(choose_right, right_row, left_row)
+        chosen_dist = np.where(choose_right, right_dist, left_dist)
+        valid = chosen_dist <= caliper if caliper is not None else np.ones(
+            treated_idx.size, dtype=bool
+        )
+        matched_t = treated_idx[valid]
+        matched_c = chosen_row[valid].astype(np.int64, copy=False)
+        controls_per = np.ones(matched_t.size, dtype=np.int64)
+        n_matched = matched_t.size
+        if n_matched == 0:
+            raise ValueError("no treated units could be matched under the constraints")
+        diff_vals = y_arr[matched_t] - y_arr[matched_c]
+        att = float(diff_vals.mean())
+        if n_matched > 1:
+            se = float(diff_vals.std(ddof=1) / math.sqrt(float(n_matched)))
+        else:
+            se = float("nan")
+        balance = None
+        if covariates is not None:
+            x = as_float_2d(covariates, "covariates")
+            if x.shape[0] != n:
+                raise ValueError("covariates must have one row per observation")
+            match_w = np.zeros(n, dtype=np.float64)
+            match_w[matched_t] = 1.0
+            counts = np.bincount(matched_c, minlength=n).astype(np.float64)
+            match_w += counts / float(n_matched)
+            balance = standardized_mean_differences(
+                x, t_arr, weights=match_w, columns=columns
+            )
+        return MatchResult(
+            estimate=att, se=se, matched_treated=matched_t,
+            matched_control=matched_c,
+            match_weights=np.ones(matched_c.shape[0], dtype=np.float64),
+            controls_per_treated=controls_per,
+            n_treated_input=int(treated_idx.size),
+            n_dropped=int(treated_idx.size - n_matched), caliper=caliper, k=k,
+            replace=bool(replace), balance=balance,
+        )
+
     used = np.zeros(n, dtype=bool)
     matched_t = []
     matched_c = []
     controls_per = []
     diff_rows = []
     for i in treated_idx:
-        candidates = control_idx.copy()
+        candidates = control_idx
         if exact_arr is not None:
             candidates = candidates[exact_arr[candidates] == exact_arr[i]]
         if not replace:
             candidates = candidates[~used[candidates]]
         if candidates.size == 0:
             continue
-        dists = dist_mat[i, candidates]
+        if dist_mat is not None:
+            dists = dist_mat[i, candidates]
+        else:
+            dists = np.abs(s_arr[i] - s_arr[candidates])
         if caliper is not None:
             keep = dists <= caliper
             candidates = candidates[keep]
             dists = dists[keep]
         if candidates.size < k:
             continue
-        order = np.lexsort((candidates, dists))[:k]
-        chosen = candidates[order]
+        if k == 1:
+            local = int(np.argmin(dists))
+            chosen = candidates[local:local + 1]
+        else:
+            order = np.lexsort((candidates, dists))[:k]
+            chosen = candidates[order]
         matched_t.append(int(i))
         matched_c.extend(int(c) for c in chosen)
         controls_per.append(k)

@@ -142,20 +142,44 @@ class OLS(object):
     def fit(self, cov_type="nonrobust", *, groups=None, use_correction=True,
             use_t=None, df_correction=True, extra_df=0):
         cov_name = _normalize_cov_type(cov_type)
-        y, x, weights, info = prepare_xy(
-            self.dependent_input, self.exog_input,
-            add_constant=self.add_constant, missing=self.missing,
-            weights=getattr(self, "_fit_weight_input", None),
-            columns=self.columns,
-        )
+        weight_input = getattr(self, "_fit_weight_input", None)
+        if weight_input is None:
+            y, x, weights, info = self._y, self._x, None, self.design_info
+        else:
+            raw_weights = as_float_1d(weight_input, "weights")
+            if (
+                raw_weights.shape[0] == self.design_info.n_original
+                and np.all(np.isfinite(raw_weights))
+                and np.all(raw_weights > 0.0)
+            ):
+                if self.design_info.dropped_rows:
+                    keep_mask = np.ones(self.design_info.n_original, dtype=bool)
+                    keep_mask[self.design_info.dropped_rows] = False
+                    raw_weights = raw_weights[keep_mask]
+                weights = normalize_weights(raw_weights, raw_weights.shape[0])
+                y, x, info = self._y, self._x, self.design_info
+            else:
+                y, x, weights, info = prepare_xy(
+                    self.dependent_input, self.exog_input,
+                    add_constant=self.add_constant, missing=self.missing,
+                    weights=weight_input, columns=self.columns,
+                )
         weights, xw, yw = self._fit_weights_for(y, x, weights)
         nobs, ncols = xw.shape
-        rank = matrix_rank(xw)
+        u, singular, vt = np.linalg.svd(xw, full_matrices=False)
+        if singular.size == 0 or singular[0] == 0.0:
+            rank = 0
+            px = np.zeros((ncols, nobs), dtype=np.float64)
+        else:
+            rank_tol = max(xw.shape) * float(np.finfo(np.float64).eps) * singular[0]
+            rank = int(np.sum(singular > rank_tol))
+            keep = singular > 1e-15 * singular[0]
+            px = (vt[keep].T / singular[keep]) @ u[:, keep].T
+        info.rank = rank
         df_resid = nobs - rank
         df_resid_cov = df_resid - int(extra_df)
         if df_resid_cov <= 0:
             raise ValueError("covariance degrees of freedom must be positive")
-        px = pinv(xw)
         beta = px @ yw
         fitted = x @ beta
         residuals = y - fitted

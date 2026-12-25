@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
 from typing import Any, List, Optional, Sequence, Tuple
 
 import numpy as np
@@ -19,16 +18,45 @@ from ._compat import (
 from ._linalg import matrix_rank
 
 
-@dataclass
-class DesignInfo:
-    names: List[str]
-    n_original: int
-    n_used: int
-    dropped_rows: List[int] = field(default_factory=list)
-    added_constant: bool = False
-    constant_present: bool = False
-    rank: int = 0
-    ncols: int = 0
+class DesignInfo(object):
+    """Metadata for a prepared design matrix.
+
+    The rank is computed lazily so callers that immediately fit the design do
+    not pay for an extra singular value decomposition during preparation.
+    """
+
+    def __init__(self, names, n_original, n_used, dropped_rows=None,
+                 added_constant=False, constant_present=False, rank=0,
+                 ncols=0, rank_matrix=None):
+        self.names = list(names)
+        self.n_original = int(n_original)
+        self.n_used = int(n_used)
+        self.dropped_rows = [] if dropped_rows is None else list(dropped_rows)
+        self.added_constant = bool(added_constant)
+        self.constant_present = bool(constant_present)
+        self._rank = int(rank)
+        self._rank_matrix = rank_matrix
+        self.ncols = int(ncols)
+
+    @property
+    def rank(self):
+        if self._rank_matrix is not None:
+            self._rank = matrix_rank(self._rank_matrix)
+            self._rank_matrix = None
+        return int(self._rank)
+
+    @rank.setter
+    def rank(self, value):
+        self._rank = int(value)
+        self._rank_matrix = None
+
+    def __repr__(self):
+        return (
+            "DesignInfo(names=%r, n_original=%r, n_used=%r, dropped_rows=%r, "
+            "added_constant=%r, constant_present=%r, rank=%r, ncols=%r)"
+            % (self.names, self.n_original, self.n_used, self.dropped_rows,
+               self.added_constant, self.constant_present, self.rank, self.ncols)
+        )
 
 
 def has_constant_column(x):
@@ -147,27 +175,23 @@ def prepare_xy(y, x, *, add_constant=True, missing="drop", weights=None,
         if np.any(weights_clean <= 0):
             raise ValueError("weights must be strictly positive")
         weights_clean = normalize_weights(weights_clean, weights_clean.shape[0])
-    constant_before = has_constant_column(x_clean)
+    column_count = x_clean.shape[1]
+    if column_count and x_clean.shape[0]:
+        constant_before = bool(np.any(np.ptp(x_clean, axis=0) == 0.0))
+    else:
+        constant_before = False
     added = False
     if add_constant and not constant_before:
         x_clean, added = _append_constant_column(x_clean, prepend=True)
         column_names = ["const"] + column_names
-    elif add_constant and constant_before:
-        indices = constant_column_indices(x_clean)
-        # Keep the user's constant column in place; the first constant is the
-        # intercept for R-squared centering.
-        column_names = list(column_names)
-    else:
-        indices = constant_column_indices(x_clean)
-    rank = matrix_rank(x_clean)
     info = DesignInfo(
         names=column_names,
         n_original=n_original,
         n_used=int(y_clean.shape[0]),
         dropped_rows=dropped,
         added_constant=added,
-        constant_present=has_constant_column(x_clean),
-        rank=rank,
+        constant_present=bool(constant_before or add_constant),
+        rank_matrix=x_clean,
         ncols=int(x_clean.shape[1]),
     )
     return y_clean, x_clean, weights_clean, info

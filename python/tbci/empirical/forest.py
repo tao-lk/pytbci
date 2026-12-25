@@ -156,6 +156,8 @@ class _HonestForest(object):
         self.feature_names_ = None
         self.n_train_ = 0
         self.n_estimators_ = 0
+        self._H_all = None
+        self._G_all = None
 
     def _moment(self, Y_res, T_res, X_aug):
         if self.mode == "causal":
@@ -180,19 +182,22 @@ class _HonestForest(object):
     def _leaf_fit(self, split_idx, est_idx, Y_res, T_res, X_feat, X_aug):
         if est_idx.size == 0:
             est_idx = split_idx
-        D0_e, H_e = self._moment(Y_res[est_idx], T_res[est_idx], X_aug[est_idx])
         if self.mode == "causal":
-            beta = _node_solve_scalar(H_e, D0_e)
-            total_h = float(H_e.sum())
+            h_e = self._H_all[est_idx]
+            g_e = self._G_all[est_idx]
+            total_h = float(h_e.sum())
             if total_h <= 1e-12:
+                beta = 0.0
                 var = float("nan")
             else:
+                beta = float(g_e.sum() / total_h)
                 resid = Y_res[est_idx] - beta * T_res[est_idx]
-                meat = float(np.sum((T_res[est_idx] ** 2) * (resid ** 2)))
-                var = meat / (total_h ** 2)
+                meat = float((h_e * (resid * resid)).sum())
+                var = meat / (total_h * total_h)
                 if not math.isfinite(var):
                     var = float("nan")
             return _Leaf(beta, var=var, n=int(est_idx.size))
+        D0_e, H_e = self._moment(Y_res[est_idx], T_res[est_idx], X_aug[est_idx])
         H_sum = H_e.sum(axis=0)
         D0_sum = D0_e.sum(axis=0)
         beta = _node_solve_matrix(H_sum, D0_sum, self.ridge)
@@ -210,20 +215,26 @@ class _HonestForest(object):
 
     def _best_split(self, idx, Y_res, T_res, X_feat, X_aug, rng, depth):
         n_node = idx.size
-        if n_node < max(self.min_samples_split, 2 * self.min_samples_leaf):
+        min_leaf = self.min_samples_leaf
+        if n_node < max(self.min_samples_split, 2 * min_leaf):
             return None
         if self.max_depth is not None and depth >= self.max_depth:
             return None
-        D0_s, H_s = self._moment(Y_res[idx], T_res[idx], X_aug[idx])
         if self.mode == "causal":
-            beta_s = self._solve_node(D0_s, H_s)
-        else:
-            beta_s = _node_solve_matrix(H_s.sum(axis=0), D0_s.sum(axis=0), self.ridge)
-        grad_s = self._node_gradient(D0_s, H_s, beta_s)
-        if self.mode == "causal":
-            if float(np.max(np.abs(grad_s))) <= 1e-14:
+            H_s = self._H_all[idx]
+            D0_s = self._G_all[idx]
+            total_h_node = float(H_s.sum())
+            beta_s = (
+                0.0 if total_h_node <= 1e-12 else float(D0_s.sum() / total_h_node)
+            )
+            grad_s = D0_s - H_s * beta_s
+            if float(np.abs(grad_s).max()) <= 1e-14:
                 return None
         else:
+            D0_s, H_s = self._moment(Y_res[idx], T_res[idx], X_aug[idx])
+            total_H_node = H_s.sum(axis=0)
+            beta_s = _node_solve_matrix(total_H_node, D0_s.sum(axis=0), self.ridge)
+            grad_s = self._node_gradient(D0_s, H_s, beta_s)
             if float(np.max(np.abs(grad_s))) <= 1e-12:
                 return None
         p = X_feat.shape[1]
@@ -236,10 +247,56 @@ class _HonestForest(object):
         else:
             features = np.sort(rng.choice(p, size=feature_count, replace=False))
 
+        positions_all = np.arange(min_leaf - 1, n_node - min_leaf)
+        if positions_all.size == 0:
+            return None
+        if self.mode == "causal":
+            X_node = X_feat[idx]
+            values_mat = X_node[:, features]
+            orders = np.argsort(values_mat, axis=0, kind="mergesort")
+            columns = np.arange(values_mat.shape[1])
+            sorted_mat = values_mat[orders, columns]
+            cum_g = grad_s[orders].cumsum(axis=0)
+            cum_H = H_s[orders].cumsum(axis=0)
+            total_g = cum_g[-1]
+            total_H = cum_H[-1]
+            valid_gap = (
+                sorted_mat[positions_all + 1, :] > sorted_mat[positions_all, :]
+            )
+            g_left = cum_g[positions_all, :]
+            h_left = cum_H[positions_all, :]
+            g_right = total_g - g_left
+            h_right = total_H - h_left
+            total_term = (
+                total_g * total_g / np.maximum(total_H, 1e-12)
+            )
+            scores = (
+                g_left * g_left / np.maximum(h_left, 1e-12)
+                + g_right * g_right / np.maximum(h_right, 1e-12)
+                - total_term
+            )
+            scores = np.where(valid_gap, scores, -np.inf)
+            column_best = np.argmax(scores, axis=0)
+            column_scores = scores[column_best, columns]
+            best_score = 0.0
+            best_feature = -1
+            best_threshold = 0.0
+            for column, feature in enumerate(features):
+                score = float(column_scores[column])
+                if score > best_score + 1e-12:
+                    best_score = score
+                    best_feature = int(feature)
+                    pos = int(positions_all[int(column_best[column])])
+                    best_threshold = float(
+                        (sorted_mat[pos, column] + sorted_mat[pos + 1, column]) * 0.5
+                    )
+            if best_feature < 0 or not math.isfinite(best_score) or best_score <= 1e-12:
+                return None
+            return best_feature, best_threshold
+
         best_score = 0.0
         best_feature = -1
         best_threshold = 0.0
-        min_leaf = self.min_samples_leaf
         for feature in features:
             values = X_feat[idx, feature]
             order = np.argsort(values, kind="mergesort")
@@ -248,63 +305,40 @@ class _HonestForest(object):
                 continue
             grad_o = grad_s[order]
             H_o = H_s[order]
-            cum_g = np.cumsum(grad_o, axis=0)
-            cum_H = np.cumsum(H_o, axis=0)
+            cum_g = grad_o.cumsum(axis=0)
+            cum_H = H_o.cumsum(axis=0)
             total_g = cum_g[-1]
             total_H = cum_H[-1]
-            positions = np.arange(min_leaf - 1, n_node - min_leaf)
+            positions = positions_all[
+                sorted_x[positions_all + 1] > sorted_x[positions_all]
+            ]
             if positions.size == 0:
                 continue
-            valid_gap = sorted_x[positions + 1] > sorted_x[positions]
-            positions = positions[valid_gap]
-            if positions.size == 0:
-                continue
-            if self.mode == "causal":
-                g_left = cum_g[positions]
-                h_left = cum_H[positions]
-                g_right = total_g - g_left
-                h_right = total_H - h_left
-                denom_l = np.maximum(h_left, 1e-12)
-                denom_r = np.maximum(h_right, 1e-12)
-                denom_t = max(float(total_H), 1e-12)
-                scores = (
-                    g_left * g_left / denom_l
-                    + g_right * g_right / denom_r
-                    - float(total_g * total_g) / denom_t
-                )
-                local = int(np.argmax(scores))
-                score = float(scores[local])
+            k = total_g.shape[0]
+            eye = self.ridge * np.eye(k)
+            H_total_inv = np.linalg.pinv(total_H + eye)
+            total_term = float(total_g @ H_total_inv @ total_g)
+            for local, pos in enumerate(positions):
+                g_l = cum_g[pos]
+                H_l = cum_H[pos] + eye
+                g_r = total_g - g_l
+                H_r = total_H - cum_H[pos] + eye
+                try:
+                    score = (
+                        float(g_l @ np.linalg.solve(H_l, g_l))
+                        + float(g_r @ np.linalg.solve(H_r, g_r))
+                        - total_term
+                    )
+                except np.linalg.LinAlgError:
+                    score = (
+                        float(g_l @ np.linalg.pinv(H_l) @ g_l)
+                        + float(g_r @ np.linalg.pinv(H_r) @ g_r)
+                        - total_term
+                    )
                 if score > best_score + 1e-12:
                     best_score = score
                     best_feature = int(feature)
-                    pos = int(positions[local])
                     best_threshold = float((sorted_x[pos] + sorted_x[pos + 1]) * 0.5)
-            else:
-                k = total_g.shape[0]
-                eye = self.ridge * np.eye(k)
-                H_total_inv = np.linalg.pinv(total_H + eye)
-                total_term = float(total_g @ H_total_inv @ total_g)
-                for local, pos in enumerate(positions):
-                    g_l = cum_g[pos]
-                    H_l = cum_H[pos] + eye
-                    g_r = total_g - g_l
-                    H_r = total_H - cum_H[pos] + eye
-                    try:
-                        score = (
-                            float(g_l @ np.linalg.solve(H_l, g_l))
-                            + float(g_r @ np.linalg.solve(H_r, g_r))
-                            - total_term
-                        )
-                    except np.linalg.LinAlgError:
-                        score = (
-                            float(g_l @ np.linalg.pinv(H_l) @ g_l)
-                            + float(g_r @ np.linalg.pinv(H_r) @ g_r)
-                            - total_term
-                        )
-                    if score > best_score + 1e-12:
-                        best_score = score
-                        best_feature = int(feature)
-                        best_threshold = float((sorted_x[pos] + sorted_x[pos + 1]) * 0.5)
         if best_feature < 0 or not math.isfinite(best_score) or best_score <= 1e-12:
             return None
         return best_feature, best_threshold
@@ -349,8 +383,12 @@ class _HonestForest(object):
         if self.mode == "linear":
             if X_aug is None:
                 X_aug = np.column_stack([np.ones(n, dtype=np.float64), X])
+            self._H_all = None
+            self._G_all = None
         else:
             X_aug = np.zeros((n, 1), dtype=np.float64)
+            self._H_all = T_res * T_res
+            self._G_all = T_res * Y_res
         rng = np.random.default_rng(self.random_state)
         self.trees_ = []
         max_leaf = max(self.min_samples_leaf, 1)
