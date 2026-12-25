@@ -125,10 +125,10 @@ class PrevalenceHeatmap(Panel):
                         ),
                         fontweight=600 if topic == int(row_max[gi]) else 400,
                     )
-        ax.set_xlabel("Topic", fontsize=8.8, color=t["muted"], labelpad=8)
+        ax.set_xlabel(theme.tr("Topic", "主题"), fontsize=8.8, color=t["muted"], labelpad=8)
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=30,
         )
-        theme.style_colorbar(cbar, "Mean topic prevalence")
-        note = "Mean θ per group · bold marks each row's leading topic"
-        theme.left_title(ax, self.title, note)
+        theme.style_colorbar(cbar, theme.tr("Mean topic prevalence", "平均主题占比"))
+        note = theme.tr("Mean θ per group · bold marks each row's leading topic", "各组平均θ · 粗体标记该组主导主题")
+        theme.left_title(ax, theme.tr(self.title, "分组主题占比"), note)

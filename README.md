@@ -395,7 +395,7 @@ python examples/run_template_demo.py --lang zh --topic-rows 96 --json-out exampl
 python examples/run_template_demo.py --lang en --topic-rows 96 --json-out examples/output/en_demo_report.json
 ```
 
-当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 15/15，外置 NMF 主题模型接入通过；中文总耗时约 39.5 秒，英文约 25.9 秒，主要耗时来自 STS，可视化阶段约 4 秒。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果与各图件路径。主题模型、因果层、因果估计与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值检查，或加 `--viz-dir` 指定图件输出目录。
+当前 Python 3.12 环境默认运行结果：中文与英文均为主题模型 13/13、因果层 9/9、计量与因果估计 36/36、可视化检查 26/26，外置 NMF 主题模型接入通过。每次运行写出机器可读报告，包含各模型状态、耗时、主题词、因果层结果摘要、外置适配结果与各图件路径。主题模型、因果层、因果估计与外置适配只依赖 tbci 与 NumPy；默认可视化阶段需要 `viz` extra 中的 matplotlib 与 plotly，可加 `--no-viz` 只运行数值检查，或加 `--viz-dir` 指定图件输出目录。`--lang zh` 与 `--lang en` 同时驱动图件文字语言，产物前缀分别为 `zh_` 与 `en_`，同一轮只输出一种语言。
 
 ### 等价性验证与边界
 
@@ -427,7 +427,7 @@ frame = viz.topic_health(m).to_frame()
 print(frame[["topic", "flag"]])
 ```
 
-可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图与 `Dashboard` 组合报告。
+可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、一致性前沿、K寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。
 
 ### 四套配色与统一样式
 
@@ -451,7 +451,43 @@ viz.term_barchart(model, topic=0).to_png("topic0.png")
 
 默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。
 
-视觉规范统一为左侧标题加副标题的层级、无顶右框线的浅网格、深色正文与弱化辅助文字、色条标签外置与合理留白；主题图例与数值标签会避让数据点与参考线，多子图标题与图级标题保持不重叠。`Dashboard.to_html` 输出自包含报告，包含首屏概览、KPI 卡片、配色色板、粘性导航、交互词项总览、等高卡片网格、图集点击放大预览与打印样式；`Dashboard.to_png` 复用同一套主题和标题层级。
+视觉规范采用学术图版风格：白底、细轴线、浅网格、紧凑字号与高信息密度，标题与副标题左对齐，色条标签外置，图例与数值标签避让数据点与参考线。默认输出分辨率提升到200dpi，`to_png` 默认220dpi。
+
+### 单语输出与语言切换
+
+`tbci.viz` 的所有可见文字由 `tbci.viz.theme` 的语言层统一生成，支持纯中文与纯英文两种输出，不在同一张图或同一份 HTML 中混排语言。每次渲染前调用 `set_language` 切换，图件标题、坐标轴、图例、色条、Plotly 悬停提示、Dashboard 目录与页脚同步更新。
+
+```python
+import tbci.viz as viz
+
+print(viz.available_languages())  # ['en', 'zh']
+viz.set_language("zh")            # 接受 zh、zh-cn、chinese、中文等写法
+viz.term_barchart(model, topic=0).to_png("topic0_zh.png")
+viz.set_language("en")            # 默认语言为英文
+viz.term_barchart(model, topic=0).to_png("topic0_en.png")
+```
+
+非法语言名会抛出 `ValueError`。语言状态是运行期全局设置，demo 通过 `--lang` 在启动时设置，同一次运行不会生成混排产物。`palette_label` 按当前语言返回配色名，中文为晨海朝曦、秋润流金、秋日编辑器、海洋清，英文为 Morning Sea、Autumn Gold、Autumn Editor、Ocean Clear。
+
+### 学术图版 Dashboard
+
+`Dashboard.to_html` 输出单文件学术论文式图版，由轻量运行头、紧凑目录、12列图网格、图编号与短图注组成，移除了首屏大标题、营销文案、KPI卡片、配色展示面板与圆角卡片阴影。首行是双栏交互式主题浏览，包含按层次聚类排序的主题相似度矩阵与可切换主题的主题词项条形图；其余面板按效应、前沿、健康度、相似度、相关、时间、分组、内容、文档地图、检查器顺序自动排布，缺失面板在文末折叠列出原因。点击任意静态图可打开原图灯箱，打印时隐藏目录与灯箱。`Dashboard.to_png` 复用同一套主题与标题层级，`to_frame` 返回与图面板一致的数据口径。
+
+### 计量因果可视化
+
+`tbci.viz` 为 `tbci.empirical` 的结果补充七类论文常用图，全部继承统一 `Panel` 接口并支持 `to_frame`、`to_png` 与 `to_pdf`：
+
+| 面板 | 便捷函数 | 输入 | 读图要点 |
+| --- | --- | --- | --- |
+| `CoefPlot` | `coef_plot` | 回归结果与置信水平 | 系数点估计与置信区间森林图，默认剔除截距，按绝对值排序 |
+| `EventStudyPlot` | `event_study_plot` | 动态DiD事件研究结果 | 补齐参考期零点，区分事前与事后系数，标注事前趋势检验p值 |
+| `RDPlot` | `rd_plot` | 断点回归结果 | 分箱均值、左右局部多项式、断点线与处理效应区间 |
+| `PropensityOverlapPlot` | `propensity_overlap_plot` | 倾向得分与处理组标记 | 两组密度分布、共同支撑区间与支撑内样本比例 |
+| `BalancePlot` | `balance_plot` | 匹配前后平衡性表 | 各协变量标准化均值差点图与±0.1阈值线 |
+| `CATEPlot` | `cate_plot` | CATE模型与协变量或CATE数组 | 左图CATE分布，右图按协变量分箱的组间均值与标准误 |
+| `SyntheticControlPlot` | `synthetic_control_plot` | 合成控制结果 | 处理单位与合成单位轨迹、差距序列、处理后阴影与ATT标注 |
+
+Demo 在真实模板数据上拟合OLS、事件研究、断点回归、倾向得分匹配、最近邻匹配、DRLearner与合成控制，对应写出 `zh_coef_plot.png`、`zh_event_study.png`、`zh_rd_plot.png`、`zh_propensity_overlap.png`、`zh_balance_plot.png`、`zh_cate_plot.png`、`zh_synthetic_control.png` 及对应英文版本。
 
 ### K寻优与交叉验证
 

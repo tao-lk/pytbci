@@ -143,26 +143,82 @@ _PALETTES = {
 }
 
 _BASE_TOKENS = {
-    "canvas": "#f4f8fb",
+    "canvas": "#ffffff",
     "surface": "#ffffff",
-    "surface_alt": "#f8fbfd",
-    "ink": "#0f2438",
-    "ink_soft": "#334a60",
-    "muted": "#607286",
-    "subtle": "#96a5b5",
-    "grid": "#e4ecf3",
-    "grid_soft": "#eef3f7",
-    "border": "#d9e4ed",
-    "shadow": "#0f2438",
+    "surface_alt": "#f7f7f5",
+    "ink": "#141414",
+    "ink_soft": "#2e2e2e",
+    "muted": "#5c5c5c",
+    "subtle": "#8a8a8a",
+    "grid": "#e7e7e7",
+    "grid_soft": "#f1f1f1",
+    "border": "#bdbdbd",
+    "shadow": "#000000",
 }
 
 _current = _DEFAULT
 _cmap_cache = {}
+_lang = "en"
+_LANGS = ("en", "zh")
+
+
+def available_languages():
+    """Language codes accepted by :func:`set_language`."""
+    return list(_LANGS)
+
+
+def get_language():
+    """The active visualization language, ``en`` or ``zh``."""
+    return _lang
+
+
+def set_language(lang):
+    """Set one language for every panel, Plotly view and dashboard.
+
+    All user-visible text is rendered in the active language at draw time, so a
+    single call keeps a whole document consistently Chinese or English.
+    """
+    global _lang
+    key = str(lang).strip().lower()
+    aliases = {"english": "en", "en-us": "en", "chinese": "zh", "zh-cn": "zh", "中文": "zh"}
+    key = aliases.get(key, key)
+    if key not in _LANGS:
+        raise ValueError(
+            f"unknown language {lang!r}; choose from {available_languages()}"
+        )
+    _lang = key
+    return key
+
+
+def tr(en, zh, **fmt):
+    """Pick the active-language string and fill format fields."""
+    text = zh if _lang == "zh" else en
+    return text.format(**fmt) if fmt else text
 
 
 def available_palettes():
     """Names accepted by :func:`set_palette`, in design order."""
     return list(_PALETTES)
+
+
+_PALETTE_EN = {
+    "dawn": "Morning Sea",
+    "autumn": "Autumn Gold",
+    "ggstyle": "Autumn Editor",
+    "ocean": "Ocean Clear",
+}
+
+
+def palette_label(name=None):
+    """Human-readable palette name in the active language."""
+    key = _current if name is None else str(name).lower()
+    if key not in _PALETTES:
+        raise ValueError(
+            f"unknown palette {key!r}; choose from {available_palettes()}"
+        )
+    if _lang == "zh":
+        return _PALETTES[key]["label"]
+    return _PALETTE_EN.get(key, key)
 
 
 def palette(name=None):
@@ -352,29 +408,29 @@ def apply_matplotlib(plt):
         "savefig.edgecolor": t["surface"],
         "axes.facecolor": t["surface"],
         "axes.edgecolor": t["border"],
-        "axes.linewidth": 0.8,
+        "axes.linewidth": 0.7,
         "axes.labelcolor": t["ink_soft"],
-        "axes.labelsize": 9.5,
-        "axes.labelpad": 6,
-        "axes.titlesize": 11.0,
+        "axes.labelsize": 8.8,
+        "axes.labelpad": 4,
+        "axes.titlesize": 9.8,
         "axes.titlecolor": t["ink"],
         "xtick.color": t["muted"],
         "ytick.color": t["muted"],
-        "xtick.labelsize": 8.6,
-        "ytick.labelsize": 8.6,
+        "xtick.labelsize": 8.0,
+        "ytick.labelsize": 8.0,
         "xtick.major.size": 0,
         "ytick.major.size": 0,
-        "xtick.major.pad": 6,
-        "ytick.major.pad": 6,
+        "xtick.major.pad": 4,
+        "ytick.major.pad": 4,
         "text.color": t["ink"],
         "legend.frameon": False,
-        "legend.fontsize": 8.2,
-        "legend.title_fontsize": 8.2,
-        "legend.handlelength": 1.2,
-        "lines.solid_capstyle": "round",
-        "lines.linewidth": 1.8,
+        "legend.fontsize": 7.6,
+        "legend.title_fontsize": 7.6,
+        "legend.handlelength": 1.1,
+        "lines.solid_capstyle": "butt",
+        "lines.linewidth": 1.35,
         "patch.linewidth": 0.0,
-        "figure.dpi": 150,
+        "figure.dpi": 200,
     })
 
 
@@ -389,27 +445,27 @@ def style_axes(ax, *, grid="y", spines=("top", "right"), facecolor=None):
     for name in ("left", "bottom"):
         if name in ax.spines:
             ax.spines[name].set_color(t["border"])
-            ax.spines[name].set_linewidth(0.8)
-    ax.tick_params(colors=t["muted"], labelsize=8.6, length=0, pad=6)
+            ax.spines[name].set_linewidth(0.7)
+    ax.tick_params(colors=t["muted"], labelsize=8.0, length=0, pad=4)
     if grid:
-        ax.grid(True, axis=grid, color=t["grid"], lw=0.75, alpha=1.0, zorder=0)
+        ax.grid(True, axis=grid, color=t["grid"], lw=0.65, alpha=1.0, zorder=0)
     else:
         ax.grid(False)
     ax.set_axisbelow(True)
     return ax
 
 
-def left_title(ax, title, subtitle=None, *, pad=None, fontsize=11.4):
+def left_title(ax, title, subtitle=None, *, pad=None, fontsize=9.8):
     """Left-aligned title with an optional smaller subtitle beneath it."""
     t = tokens()
     ax.set_title(
         title, loc="left", fontsize=fontsize, fontweight=600,
-        color=t["ink"], pad=(pad if pad is not None else (27 if subtitle else 10)),
+        color=t["ink"], pad=(pad if pad is not None else (21 if subtitle else 8)),
     )
     if subtitle:
         ax.text(
-            0.0, 1.018, subtitle, transform=ax.transAxes, ha="left", va="bottom",
-            fontsize=8.5, color=t["muted"], clip_on=False,
+            0.0, 1.015, subtitle, transform=ax.transAxes, ha="left", va="bottom",
+            fontsize=7.7, color=t["muted"], clip_on=False,
         )
 
 
@@ -465,22 +521,21 @@ def style_colorbar(cbar, label=None, *, label_size=8.2):
 
 def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
                   margin=None, subtitle=None):
-    """Apply the palette and typography to a Plotly figure in place."""
-    from plotly import graph_objects as go
-
+    """Apply the compact academic style to a Plotly figure in place."""
     t = tokens()
     title_text = title
     if title and subtitle:
         title_text = (
-            f"<span style='font-size:17px;font-weight:650;color:{t['ink']}'>{title}</span>"
-            f"<br><span style='font-size:11.5px;font-weight:400;color:{t['muted']}'>{subtitle}</span>"
+            f"<span style='font-size:15px;font-weight:600;color:{t['ink']}'>{title}</span>"
+            f"<br><span style='font-size:10.5px;font-weight:400;color:{t['muted']}'>{subtitle}</span>"
         )
     axis = dict(
-        showgrid=True, gridcolor=t["grid"], gridwidth=1,
-        zeroline=True, zerolinecolor=t["border"], zerolinewidth=1,
-        showline=False, ticks="outside", ticklen=4, tickcolor=t["border"],
-        tickfont=dict(size=11, color=t["muted"]),
-        title_font=dict(size=12, color=t["ink_soft"]),
+        showgrid=True, gridcolor=t["grid"], gridwidth=0.8,
+        zeroline=False,
+        showline=True, linecolor=t["border"], linewidth=0.8,
+        mirror=False, ticks="outside", ticklen=3, tickcolor=t["border"],
+        tickfont=dict(size=10, color=t["muted"]),
+        title_font=dict(size=10.5, color=t["ink_soft"]),
         automargin=True,
     )
     layout = dict(
@@ -488,27 +543,27 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
         paper_bgcolor=t["surface"],
         plot_bgcolor=t["surface"],
         font=dict(
-            family="'Segoe UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', Arial, sans-serif",
-            size=12, color=t["ink"],
+            family="'Helvetica Neue', Helvetica, Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif",
+            size=11, color=t["ink"],
         ),
         colorway=t["sequence"],
         title=dict(
-            text=title_text, x=0.015, xanchor="left", y=0.975, yanchor="top",
-            font=dict(size=17, color=t["ink"]),
+            text=title_text, x=0.01, xanchor="left", y=0.98, yanchor="top",
+            font=dict(size=15, color=t["ink"]),
         ),
         legend=dict(
-            bgcolor="rgba(255,255,255,0.92)", bordercolor=t["border"], borderwidth=1,
-            font=dict(size=11, color=t["ink_soft"]),
+            bgcolor="rgba(255,255,255,0.9)", bordercolor=t["border"], borderwidth=0,
+            font=dict(size=10, color=t["ink_soft"]),
             orientation="h", yanchor="bottom", y=1.01, xanchor="right", x=1.0,
         ),
         xaxis=axis,
         yaxis=axis,
         hoverlabel=dict(
-            bgcolor=t["ink"], bordercolor=t["ink"],
-            font=dict(color="#ffffff", size=11),
+            bgcolor="#ffffff", bordercolor=t["border"],
+            font=dict(color=t["ink"], size=10),
         ),
         showlegend=showlegend,
-        margin=margin or dict(l=72, r=36, t=96 if (title and subtitle) else 76, b=64),
+        margin=margin or dict(l=58, r=20, t=72 if (title and subtitle) else 52, b=48),
     )
     if height is not None:
         layout["height"] = height

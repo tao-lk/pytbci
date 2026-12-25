@@ -87,7 +87,7 @@ class CoherenceFrontier(Panel):
             ax.axvline(mx, color=t["zero"], lw=0.9, ls=(0, (3, 3)), zorder=1, alpha=0.75)
             ax.axhline(my, color=t["zero"], lw=0.9, ls=(0, (3, 3)), zorder=1, alpha=0.75)
             ax.text(
-                0.985, 0.975, "higher coherence · higher exclusivity",
+                0.985, 0.975, theme.tr("higher coherence · higher exclusivity", "一致性更高 · 排他性更高"),
                 transform=ax.transAxes, ha="right", va="top",
                 fontsize=7.4, color=t["muted"], alpha=0.9,
             )
@@ -119,22 +119,22 @@ class CoherenceFrontier(Panel):
             for f in (0.25, 0.5, 1.0)
         ]
         legend = ax.legend(
-            handles=handles, title="Prevalence", fontsize=7.2, title_fontsize=7.6,
+            handles=handles, title=theme.tr("Prevalence", "流行率"), fontsize=7.2, title_fontsize=7.6,
             loc=legend_loc, labelspacing=1.35, borderpad=0.9, frameon=True,
             facecolor=t["surface"], edgecolor=t["border"], framealpha=0.94,
             handletextpad=0.9,
         )
         legend.get_title().set_color(t["ink_soft"])
-        ax.set_xlabel(f"Semantic coherence · {self.metric}")
-        ax.set_ylabel("Exclusivity")
+        ax.set_xlabel(theme.tr("Semantic coherence · {m}", "语义一致性 · {m}", m=self.metric))
+        ax.set_ylabel(theme.tr("Exclusivity", "排他性"))
         ax.ticklabel_format(useOffset=False, style="plain")
         ex = np.asarray(df["exclusivity"], dtype=float)
         lo, hi = float(ex.min()), float(ex.max())
         if hi - lo < 0.02 and hi > 0.9:
             pad = max((hi - lo), 1e-3)
             ax.set_ylim(lo - 3 * pad, min(1.0 + pad, 1.001))
-        note = "bubble area tracks prevalence; dashed crosshairs mark medians"
-        theme.left_title(ax, "Topic quality", note)
+        note = theme.tr("bubble area tracks prevalence; dashed crosshairs mark medians", "气泡面积表示流行率；虚线十字为中位数")
+        theme.left_title(ax, theme.tr("Topic quality", "主题质量"), note)
 
 
 class SearchK(Panel):
@@ -181,11 +181,11 @@ class SearchK(Panel):
 
     def _metrics(self, df):
         rows = [
-            ("coherence", "Coherence", "higher is better", "o"),
-            ("exclusivity", "Exclusivity", "higher is better", "s"),
+            ("coherence", theme.tr("Coherence", "一致性"), theme.tr("higher is better", "越高越好"), "o"),
+            ("exclusivity", theme.tr("Exclusivity", "排他性"), theme.tr("higher is better", "越高越好"), "s"),
         ]
         if "perplexity" in df.columns and df["perplexity"].notna().any():
-            rows.append(("perplexity", "Held-out perplexity", "lower is better", "D"))
+            rows.append(("perplexity", theme.tr("Held-out perplexity", "留出困惑度"), theme.tr("lower is better", "越低越好"), "D"))
         return rows
 
     def _figsize(self):
@@ -283,15 +283,15 @@ class SearchK(Panel):
                 color=t["muted"], pad=8,
             )
 
-        axes[-1].set_xlabel("Number of topics · K")
+        axes[-1].set_xlabel(theme.tr("Number of topics · K", "主题数 · K"))
         tick_k = [int(value) for value in df["k"]]
         axes[-1].set_xticks(tick_k)
         axes[-1].set_xticklabels([str(value) for value in tick_k], fontsize=8.2)
         metric = self._rows[0].get("coherence_metric", "u_mass")
         theme.figure_title(
-            fig, "Choosing K",
-            f"Coherence = {metric} · highlighted column marks the composite frontier "
-            f"pick at K = {best_k}",
+            fig, theme.tr("Choosing K", "主题数选择"),
+            theme.tr("Coherence = {m} · highlighted column marks the composite frontier pick at K = {k}",
+                     "一致性指标 = {m} · 高亮列标记综合前沿选择K = {k}", m=metric, k=best_k),
         )
 
 

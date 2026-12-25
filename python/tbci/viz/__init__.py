@@ -17,7 +17,14 @@ there is no posterior to draw it from.
 from __future__ import annotations
 
 from .base import Panel
-from .theme import available_palettes, get_palette, set_palette
+from .theme import (
+    available_languages,
+    available_palettes,
+    get_language,
+    get_palette,
+    set_language,
+    set_palette,
+)
 from .capability import Capabilities, capabilities
 from .quality import CoherenceFrontier, SearchK
 from .effect import EffectPlot
@@ -33,6 +40,22 @@ from .content import ContentCovariate
 from .dashboard import Dashboard, dashboard
 from .permtest import PermutationTestPlot
 from .crossval import CrossValidationPlot
+from .causal import (
+    BalancePlot,
+    CATEPlot,
+    CoefPlot,
+    EventStudyPlot,
+    PropensityOverlapPlot,
+    RDPlot,
+    SyntheticControlPlot,
+    balance_plot,
+    cate_plot,
+    coef_plot,
+    event_study_plot,
+    propensity_overlap_plot,
+    rd_plot,
+    synthetic_control_plot,
+)
 
 
 def coherence_frontier(model, texts=None, *, n=10, coherence_type=None) -> CoherenceFrontier:
@@ -134,6 +157,9 @@ def plot_cv(result) -> CrossValidationPlot:
 
 __all__ = [
     "Panel",
+    "available_languages",
+    "get_language",
+    "set_language",
     "available_palettes",
     "get_palette",
     "set_palette",
@@ -172,4 +198,18 @@ __all__ = [
     "permutation_test_plot",
     "CrossValidationPlot",
     "plot_cv",
+    "CoefPlot",
+    "EventStudyPlot",
+    "RDPlot",
+    "PropensityOverlapPlot",
+    "BalancePlot",
+    "CATEPlot",
+    "SyntheticControlPlot",
+    "coef_plot",
+    "event_study_plot",
+    "rd_plot",
+    "propensity_overlap_plot",
+    "balance_plot",
+    "cate_plot",
+    "synthetic_control_plot",
 ]

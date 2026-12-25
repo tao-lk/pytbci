@@ -133,11 +133,11 @@ class TermBarchart(Panel):
             overlay = np.asarray(self._overlay[::-1], dtype=float)
             ax.barh(
                 y, overlay, height=0.66, color=t["primary_soft"],
-                edgecolor="none", zorder=1, label="Corpus frequency",
+                edgecolor="none", zorder=1, label=theme.tr("Corpus frequency", "语料频率"),
             )
         ax.barh(
             y, vals, height=0.5, color=color, edgecolor="none", zorder=2,
-            label="Topic weight",
+            label=theme.tr("Topic weight", "主题权重"),
         )
         if self._inclusion is not None:
             inc = [cell for cell in self._inclusion[::-1] if cell is not None]
@@ -162,7 +162,7 @@ class TermBarchart(Panel):
                 val + span * 0.025, i, _fmt_weight(val), va="center", ha="left",
                 fontsize=7.8, color=t["muted"], zorder=5,
             )
-        ax.set_xlabel(self.cap.word_weight_label if self.mode == "prob" else self.mode)
+        ax.set_xlabel(theme.tr("P(w | topic)", "P(词 | 主题)") if self.mode == "prob" else self.mode)
         ax.xaxis.grid(True, color=t["grid"], lw=0.75, zorder=0)
         if self._overlay is not None or self._inclusion is not None:
             handles, labels = ax.get_legend_handles_labels()
@@ -172,15 +172,21 @@ class TermBarchart(Panel):
                 borderpad=0.6, handlelength=1.0, fontsize=7.6,
             )
         if theme.is_default_topic_label(self.topic, self._label):
-            title = f"Topic {self.topic}"
+            title = theme.tr("Topic {t}", "主题 {t}", t=self.topic)
         else:
-            title = f"Topic {self.topic} · {_fig_text(self._label, 46)}"
-        subtitle = (
-            f"{self.cap.name} · {self.mode} weights · prevalence "
-            f"{self._prevalence:.1%} · top {len(words)}"
+            title = theme.tr("Topic {t} · {label}", "主题 {t} · {label}",
+                             t=self.topic, label=_fig_text(self._label, 46))
+        mode_label = theme.tr(
+            self.mode, {"prob": "概率", "frex": "FREX", "lift": "提升度",
+                        "score": "得分", "relevance": "相关度"}.get(self.mode, self.mode),
+        ) if theme.get_language() == "zh" else self.mode
+        subtitle = theme.tr(
+            "{model} · {mode} weights · prevalence {prev:.1%} · top {n}",
+            "{model} · {mode}权重 · 流行率{prev:.1%} · 前{n}词",
+            model=self.cap.name, mode=mode_label, prev=self._prevalence, n=len(words),
         )
         if self.mode == "prob":
-            subtitle += " · pale bars = corpus frequency"
+            subtitle += theme.tr(" · pale bars = corpus frequency", " · 浅色条为语料频率")
         theme.left_title(ax, title, subtitle)
 
 
@@ -323,15 +329,16 @@ class TopicSimilarity(Panel):
         ax.set_xticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
         ax.set_yticklabels([str(x) for x in order], fontsize=tick_font, color=t["muted"])
         ax.tick_params(length=0, pad=6)
-        ax.set_xlabel("topic", fontsize=8.6, color=t["muted"])
-        ax.set_ylabel("topic", fontsize=8.6, color=t["muted"])
+        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
+        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
         )
-        theme.style_colorbar(cbar, "similarity")
+        theme.style_colorbar(cbar, theme.tr("similarity", "相似度"))
         theme.left_title(
-            ax, "Topic similarity",
-            f"1 − {self.metric} · seriated by hierarchical clustering · anchored at 0",
+            ax, theme.tr("Topic similarity", "主题相似度"),
+            theme.tr("1 − {metric} · seriated by hierarchical clustering · anchored at 0",
+                     "1 − {metric} · 层次聚类排序 · 下界固定为0", metric=self.metric),
         )
 
 
@@ -351,7 +358,7 @@ class _InteractiveFigure:
         return getattr(self.figure, name)
 
 
-def term_topic_browser(model, *, n=10, mode="prob"):
+def term_topic_browser(model, *, n=10, mode="prob", show_header=True):
     """Interactive topic overview: seriated heatmap plus a term browser."""
     go = _require("plotly.graph_objects", "viz")
     from plotly.subplots import make_subplots
@@ -365,22 +372,26 @@ def term_topic_browser(model, *, n=10, mode="prob"):
     tick = [str(x) for x in order]
     phi = _topic_word(model)
     topics = list(range(phi.shape[0]))
-    weight_label = cap.word_weight_label if mode == "prob" else mode
+    weight_label = theme.tr("P(w | topic)", "P(词 | 主题)") if mode == "prob" else mode
+    mode_label = theme.tr(
+        mode, {"prob": "概率", "frex": "FREX", "lift": "提升度",
+               "score": "得分", "relevance": "相关度"}.get(mode, mode),
+    ) if theme.get_language() == "zh" else mode
 
     fig = make_subplots(
         rows=1, cols=2, column_widths=[0.5, 0.5], horizontal_spacing=0.14,
-        subplot_titles=("Seriated topic similarity", f"Leading words · {mode}"),
+        subplot_titles=(theme.tr("Topic similarity", "主题相似度"), theme.tr("Leading words · {mode}", "主题词项 · {mode}", mode=mode_label)),
     )
     fig.add_trace(
         go.Heatmap(
             z=sim, x=tick, y=tick, colorscale=theme.plotly_scale("seq"),
             zmin=0.0, zmax=1.0, xgap=2, ygap=2,
             colorbar=dict(
-                title=dict(text="similarity", font=dict(size=11, color=t["muted"])),
+                title=dict(text=theme.tr("similarity", "相似度"), font=dict(size=11, color=t["muted"])),
                 thickness=10, len=0.62, x=0.455, y=0.42,
                 outlinewidth=0, tickfont=dict(size=10, color=t["muted"]),
             ),
-            hovertemplate="topic %{x} vs topic %{y}<br>similarity %{z:.3f}<extra></extra>",
+            hovertemplate=theme.tr("topic %{x} vs topic %{y}<br>similarity %{z:.3f}<extra></extra>", "主题 %{x} 与主题 %{y}<br>相似度 %{z:.3f}<extra></extra>"),
         ),
         row=1, col=1,
     )
@@ -393,7 +404,7 @@ def term_topic_browser(model, *, n=10, mode="prob"):
                 x=vs, y=ws, orientation="h",
                 marker=dict(color=theme.topic_color(topic, n=len(topics)), line=dict(width=0)),
                 visible=(topic == topics[0]), name=f"topic {topic}", showlegend=False,
-                hovertemplate="%{y}<br>" + weight_label + " %{x:.4g}<extra></extra>",
+                hovertemplate="%{y}<br>" + theme.tr("P(w | topic)", "P(词 | 主题)") + " %{x:.4g}<extra></extra>",
             ),
             row=1, col=2,
         )
@@ -401,30 +412,35 @@ def term_topic_browser(model, *, n=10, mode="prob"):
     for i, topic in enumerate(topics):
         visible = [True] + [j == i for j in range(len(topics))]
         steps.append(dict(
-            label=f"Topic {topic}", method="update", args=[{"visible": visible}],
+            label=theme.tr("Topic {t}", "主题 {t}", t=topic), method="update", args=[{"visible": visible}],
         ))
     theme.plotly_layout(
         fig,
-        title=f"{cap.name} · topics and their words",
-        subtitle="Select a topic to inspect its leading words; the matrix stays ordered",
-        height=540, width=1080, showlegend=False,
-        margin=dict(l=76, r=44, t=132, b=68),
+        title=theme.tr("{model} · topics and their words", "{model} · 主题与代表词", model=cap.name)
+        if show_header else None,
+        subtitle=theme.tr(
+            "Select a topic to inspect its leading words; the matrix stays ordered",
+            "切换主题查看代表词，相似度矩阵保持聚类顺序",
+        ) if show_header else None,
+        height=500, width=1080, showlegend=False,
+        margin=dict(l=66, r=36, t=58 if not show_header else 124, b=56),
     )
     fig.update_layout(
         updatemenus=[dict(
-            buttons=steps, x=0.985, xanchor="right", y=1.115, yanchor="top",
+            buttons=steps, x=0.985, xanchor="right",
+            y=1.16 if show_header else 1.08, yanchor="top",
             showactive=True, bgcolor=t["surface"], bordercolor=t["border"],
             borderwidth=1, font=dict(size=11, color=t["ink_soft"]),
             active=0, direction="down",
         )],
         bargap=0.3,
     )
-    fig.update_annotations(font=dict(size=12, color=t["ink_soft"]), y=0.91)
+    fig.update_annotations(font=dict(size=11.5, color=t["ink_soft"]))
     axis = dict(showgrid=False, showline=False, ticks="", automargin=True,
                 tickfont=dict(size=11, color=t["muted"]),
                 title_font=dict(size=11.5, color=t["muted"]))
-    fig.update_xaxes(title_text="topic", autorange="reversed", row=1, col=1, **axis)
-    fig.update_yaxes(title_text="topic", autorange="reversed", row=1, col=1, **axis)
+    fig.update_xaxes(title_text=theme.tr("topic", "主题"), row=1, col=1, **axis)
+    fig.update_yaxes(title_text=theme.tr("topic", "主题"), row=1, col=1, **axis)
     fig.update_xaxes(
         title_text=weight_label, showgrid=True, gridcolor=t["grid"],
         zeroline=False, showline=False, row=1, col=2

@@ -7,11 +7,22 @@ from .base import Panel
 from .capability import capabilities
 
 _POSTERIOR_LABEL = {
-    "posterior": "model posterior · method of composition",
-    "logistic_normal": "logistic-normal posterior · method of composition",
-    "dirichlet": "Dirichlet-conditional · within-document · method of composition",
-    "none": "bootstrap · refit intervals",
+    "posterior": "模型后验 · 合成法",
+    "logistic_normal": "逻辑正态后验 · 合成法",
+    "dirichlet": "Dirichlet条件分布 · 文档内 · 合成法",
+    "none": "自助法 · 重拟合区间",
 }
+
+
+def _posterior_label(kind, lang):
+    if lang == "zh":
+        return _POSTERIOR_LABEL.get(kind, kind)
+    return {
+        "posterior": "model posterior · method of composition",
+        "logistic_normal": "logistic-normal posterior · method of composition",
+        "dirichlet": "Dirichlet-conditional · within-document · method of composition",
+        "none": "bootstrap · refit intervals",
+    }.get(kind, kind)
 
 
 def _short(text, limit=44):
@@ -171,18 +182,28 @@ class EffectPlot(Panel):
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_ylim(-0.6, k - 0.4)
-        ax.set_xlabel(f"Effect of {self.feature} on topic proportion")
+        ax.set_xlabel(theme.tr("Effect of {f} on topic proportion", "{f}对主题占比的效应", f=self.feature))
         pct = int(round(self.ci_level * 100))
         if self.has_ci:
-            unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
-            title = f"Effect of {self.feature} on topic prevalence"
-            subtitle = f"{pct}% CI · {unc}"
+            unc = _posterior_label(self.uncertainty, theme.get_language())
+            title = theme.tr("Effect of {f} on topic prevalence", "{f}对主题流行率的效应", f=self.feature)
+            subtitle = theme.tr("{pct}% CI · {unc}", "{pct}%置信区间 · {unc}", pct=pct, unc=unc)
             if not bool(df["reliable"].all()):
-                subtitle += " · hollow markers have unreliable intervals"
+                subtitle += theme.tr(
+                    " · hollow markers have unreliable intervals",
+                    " · 空心点表示区间不可靠",
+                )
         else:
-            title = f"Effect of {self.feature} on topic prevalence"
+            title = theme.tr("Effect of {f} on topic prevalence", "{f}对主题流行率的效应", f=self.feature)
             subtitle = (
-                f"Point estimates only · {self.cap.name} exposes no theta posterior"
-                " · pass method='bootstrap' for intervals"
+                theme.tr(
+                    "Point estimates only · {m} exposes no theta posterior",
+                    "仅点估计 · {m}不提供θ后验",
+                    m=self.cap.name,
+                )
+                + theme.tr(
+                    " · pass method='bootstrap' for intervals",
+                    " · 传入method='bootstrap'可获得区间",
+                )
             )
         theme.left_title(ax, title, subtitle)

@@ -18,7 +18,7 @@ class PermutationTestPlot(Panel):
 
     def __init__(self, results, *, covariate_name=None):
         self._results = results
-        self._covariate_name = covariate_name or "covariate effect"
+        self._covariate_name = covariate_name or theme.tr("covariate effect", "协变量效应")
 
     def to_frame(self):
         try:
@@ -45,7 +45,7 @@ class PermutationTestPlot(Panel):
         if k == 0:
             ax = fig.subplots()
             ax.text(
-                0.5, 0.5, "No permutation results to display",
+                0.5, 0.5, theme.tr("No permutation results to display", "没有可显示的置换结果"),
                 ha="center", va="center", fontsize=10, color=t["muted"],
             )
             ax.set_axis_off()
@@ -85,7 +85,7 @@ class PermutationTestPlot(Panel):
                 ),
             )
             ax.text(
-                0.025, 0.955, f"obs {observed:+.3f}", transform=ax.transAxes,
+                0.025, 0.955, theme.tr("obs {v:+.3f}", "观测 {v:+.3f}", v=observed), transform=ax.transAxes,
                 ha="left", va="top", fontsize=7.8, color=color_obs, zorder=5,
             )
             if theme.is_default_topic_label(result.topic, result.topic_name):
@@ -99,7 +99,7 @@ class PermutationTestPlot(Panel):
             if row == nrows - 1:
                 ax.set_xlabel(self._covariate_name, fontsize=8.4, color=t["muted"])
             if col == 0:
-                ax.set_ylabel("Permutation count", fontsize=8.4, color=t["muted"])
+                ax.set_ylabel(theme.tr("Permutation count", "置换次数"), fontsize=8.4, color=t["muted"])
             ax.margins(y=0.18)
             from matplotlib.ticker import MaxNLocator
             ax.yaxis.set_major_locator(MaxNLocator(integer=True))
@@ -109,8 +109,8 @@ class PermutationTestPlot(Panel):
             axes[row][col].set_visible(False)
 
         theme.figure_title(
-            fig, self.title,
-            "Bars show the permutation null · vertical rule marks the observed effect"
-            " · dashed line at zero",
+            fig, theme.tr(self.title, "置换检验"),
+            theme.tr("Bars show the permutation null · vertical rule marks the observed effect · dashed line at zero",
+                     "条形为置换零分布 · 实线标记观测效应 · 虚线为零"),
             fontsize=10.6,
         )

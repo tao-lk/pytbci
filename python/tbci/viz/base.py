@@ -82,7 +82,7 @@ class Panel:
         )
 
     # --- public renderers ---------------------------------------------------
-    def to_png(self, path: str | None = None, *, dpi: int = 150, **kwargs):
+    def to_png(self, path: str | None = None, *, dpi: int = 200, **kwargs):
         """Render to matplotlib and optionally save by extension."""
         fig = self._figure(**kwargs)
         if path is not None:

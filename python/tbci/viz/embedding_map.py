@@ -173,14 +173,29 @@ class DocumentMap(Panel):
         return (7.1, 5.5)
 
     def _subtitle(self):
-        parts = [self.source, self._projection_label]
+        source = theme.tr("topic proportions", "主题比例") \
+            if self.source == "topic proportions" else theme.tr("document embeddings", "文档嵌入")
+        proj = self._projection_label
+        if proj == "CLR-PCA":
+            proj = "CLR-PCA"
+        elif proj.startswith("UMAP"):
+            proj = theme.tr("UMAP, non-metric", "UMAP，非度量")
+        elif proj.startswith("t-SNE"):
+            proj = theme.tr("t-SNE, non-metric", "t-SNE，非度量")
+        elif proj == "custom projection":
+            proj = theme.tr("custom projection", "自定义投影")
+        elif proj == "PCA":
+            proj = "PCA"
+        parts = [source, proj]
         if self.var_explained is not None:
-            parts.append(f"{self.var_explained:.0%} of variance in 2 axes")
+            parts.append(theme.tr("{p:.0%} of variance in 2 axes", "两轴解释{p:.0%}方差",
+                                  p=self.var_explained))
         elif self._projection_label in ("UMAP, non-metric", "t-SNE, non-metric"):
-            parts.append("distances are not meaningful")
+            parts.append(theme.tr("distances are not meaningful", "距离不可直接解释"))
         if self.sampled:
-            parts.append(f"showing {len(self._sample):,} of {self.n_total:,} documents")
-        parts.append("each point is one document")
+            parts.append(theme.tr("showing {s:,} of {n:,} documents", "显示{n:,}篇中的{s:,}篇",
+                                  s=len(self._sample), n=self.n_total))
+        parts.append(theme.tr("each point is one document", "每点为一篇文档"))
         return " · ".join(parts)
 
     def _caption(self):
@@ -198,13 +213,13 @@ class DocumentMap(Panel):
             hit = dom == self.highlight_topic
             ax.scatter(
                 xy[other, 0], xy[other, 1], s=10, c=t["dead"], alpha=0.28,
-                linewidths=0, zorder=2, label="Other documents",
+                linewidths=0, zorder=2, label=theme.tr("Other documents", "其他文档"),
             )
             color = theme.topic_color(self.highlight_topic, n=self._n_topics)
             ax.scatter(
                 xy[hit, 0], xy[hit, 1], s=18, c=color, alpha=0.86,
                 edgecolors=t["surface"], linewidths=0.35, zorder=3,
-                label=f"Topic {self.highlight_topic}",
+                label=theme.tr("Topic {t}", "主题 {t}", t=self.highlight_topic),
             )
             if hit.any():
                 cx, cy = float(np.median(xy[hit, 0])), float(np.median(xy[hit, 1]))
@@ -229,7 +244,7 @@ class DocumentMap(Panel):
                 ax.scatter(
                     xy[mask, 0], xy[mask, 1], s=16, c=color, alpha=0.72,
                     edgecolors=t["surface"], linewidths=0.25, zorder=2,
-                    label=f"Topic {topic}",
+                    label=theme.tr("Topic {t}", "主题 {t}", t=topic),
                 )
                 if mask.any():
                     cx, cy = float(np.median(xy[mask, 0])), float(np.median(xy[mask, 1]))
@@ -245,7 +260,7 @@ class DocumentMap(Panel):
             ax.legend(
                 loc="upper left", bbox_to_anchor=(1.01, 1.0), frameon=False,
                 fontsize=7.8, markerscale=1.7, handletextpad=0.4, labelspacing=0.65,
-                title="Dominant topic", title_fontsize=8.2,
+                title=theme.tr("Dominant topic", "主导主题"), title_fontsize=8.2,
             )
         else:
             hb = ax.hexbin(
@@ -253,10 +268,10 @@ class DocumentMap(Panel):
                 mincnt=1, linewidths=0, zorder=2,
             )
             cbar = fig.colorbar(hb, ax=ax, fraction=0.046, pad=0.035)
-            theme.style_colorbar(cbar, "Documents per cell")
+            theme.style_colorbar(cbar, theme.tr("Documents per cell", "每格文档数"))
             ax.text(
                 0.985, 0.02,
-                f"{len(topics)} topics · pass highlight_topic= to isolate one",
+                theme.tr("{n} topics · pass highlight_topic= to isolate one", "{n}个主题 · 传入highlight_topic可单独高亮", n=len(topics)),
                 transform=ax.transAxes, fontsize=7.4, ha="right", va="bottom",
                 color=t["muted"], zorder=5,
                 bbox=dict(
@@ -266,9 +281,9 @@ class DocumentMap(Panel):
             )
 
         ax.tick_params(labelbottom=False, labelleft=False, length=0)
-        ax.set_xlabel("Dimension 1", fontsize=8.4, color=t["muted"])
-        ax.set_ylabel("Dimension 2", fontsize=8.4, color=t["muted"])
-        theme.left_title(ax, self.title, self._subtitle())
+        ax.set_xlabel(theme.tr("Dimension 1", "维度1"), fontsize=8.4, color=t["muted"])
+        ax.set_ylabel(theme.tr("Dimension 2", "维度2"), fontsize=8.4, color=t["muted"])
+        theme.left_title(ax, theme.tr(self.title, "文档地图"), self._subtitle())
 
     def to_html(self, path=None, **kwargs):
         """An interactive Plotly scatter colored by dominant topic."""
@@ -278,9 +293,9 @@ class DocumentMap(Panel):
         xy, dom = self._xy, self._dom
         topics, categorical = self._palette_topics()
         fig = go.Figure()
-        base_hover = (
-            "document %{customdata[0]}<br>topic %{customdata[1]}"
-            "<br>dimension 1 %{x:.2f}<br>dimension 2 %{y:.2f}<extra></extra>"
+        base_hover = theme.tr(
+            "document %{customdata[0]}<br>topic %{customdata[1]}<br>dimension 1 %{x:.2f}<br>dimension 2 %{y:.2f}<extra></extra>",
+            "文档%{customdata[0]}<br>主题%{customdata[1]}<br>维度1 %{x:.2f}<br>维度2 %{y:.2f}<extra></extra>",
         )
         if self.highlight_topic is not None:
             other = dom != self.highlight_topic
@@ -288,7 +303,7 @@ class DocumentMap(Panel):
             if other.any():
                 fig.add_trace(go.Scattergl(
                     x=xy[other, 0], y=xy[other, 1], mode="markers",
-                    name="Other documents",
+                    name=theme.tr("Other documents", "其他文档"),
                     customdata=np.column_stack([self._sample[other], dom[other]]),
                     marker=dict(size=5, color=t["dead"], opacity=0.3),
                     hovertemplate=base_hover,
@@ -297,7 +312,7 @@ class DocumentMap(Panel):
                 color = theme.topic_color(self.highlight_topic, n=self._n_topics)
                 fig.add_trace(go.Scattergl(
                     x=xy[hit, 0], y=xy[hit, 1], mode="markers",
-                    name=f"Topic {self.highlight_topic}",
+                    name=theme.tr("Topic {t}", "主题 {t}", t=self.highlight_topic),
                     customdata=np.column_stack([self._sample[hit], dom[hit]]),
                     marker=dict(size=7, color=color, opacity=0.88,
                                 line=dict(width=0.6, color=t["surface"])),
@@ -309,7 +324,7 @@ class DocumentMap(Panel):
                 color = theme.topic_color(topic, n=self._n_topics)
                 fig.add_trace(go.Scattergl(
                     x=xy[mask, 0], y=xy[mask, 1], mode="markers",
-                    name=f"Topic {topic}",
+                    name=theme.tr("Topic {t}", "主题 {t}", t=topic),
                     customdata=np.column_stack([self._sample[mask], dom[mask]]),
                     marker=dict(size=6, color=color, opacity=0.76),
                     hovertemplate=base_hover,
@@ -317,13 +332,13 @@ class DocumentMap(Panel):
         else:
             fig.add_trace(go.Scattergl(
                 x=xy[:, 0], y=xy[:, 1], mode="markers",
-                name="Documents",
+                name=theme.tr("Documents", "文档"),
                 customdata=np.column_stack([self._sample, dom]),
                 marker=dict(
                     size=5.5, color=dom.astype(float), opacity=0.74,
                     colorscale=theme.plotly_scale("seq"), showscale=True,
                     colorbar=dict(
-                        title=dict(text="Dominant topic",
+                        title=dict(text=theme.tr("Dominant topic", "主导主题"),
                                    font=dict(size=11, color=t["muted"])),
                         thickness=10, len=0.62, outlinewidth=0,
                         tickfont=dict(size=10, color=t["muted"]),
@@ -332,17 +347,17 @@ class DocumentMap(Panel):
                 hovertemplate=base_hover,
             ))
         theme.plotly_layout(
-            fig, title=self.title, subtitle=self._subtitle(),
+            fig, title=theme.tr(self.title, "文档地图"), subtitle=self._subtitle(),
             height=590, width=980,
             showlegend=self.highlight_topic is not None or categorical,
             margin=dict(l=76, r=44, t=112, b=64),
         )
         fig.update_xaxes(
-            title_text="Dimension 1", showticklabels=False, ticks="",
+            title_text=theme.tr("Dimension 1", "维度1"), showticklabels=False, ticks="",
             zeroline=False, showgrid=True, gridcolor=t["grid_soft"],
         )
         fig.update_yaxes(
-            title_text="Dimension 2", showticklabels=False, ticks="",
+            title_text=theme.tr("Dimension 2", "维度2"), showticklabels=False, ticks="",
             zeroline=False, showgrid=True, gridcolor=t["grid_soft"],
         )
         fig.update_traces(hoverlabel=dict(bgcolor=t["ink"], font=dict(color="#ffffff")))

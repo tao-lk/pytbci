@@ -7,10 +7,20 @@ from .base import Panel
 from .capability import capabilities
 
 _POSTERIOR_LABEL = {
-    "logistic_normal": "logistic-normal posterior · method of composition",
-    "dirichlet": "Dirichlet-conditional · within-document · method of composition",
-    "none": "no posterior · point estimates only",
+    "logistic_normal": "逻辑正态后验 · 合成法",
+    "dirichlet": "Dirichlet条件分布 · 文档内 · 合成法",
+    "none": "无后验 · 仅点估计",
 }
+
+
+def _posterior_label(kind):
+    if theme.get_language() == "zh":
+        return _POSTERIOR_LABEL.get(kind, kind)
+    return {
+        "logistic_normal": "logistic-normal posterior · method of composition",
+        "dirichlet": "Dirichlet-conditional · within-document · method of composition",
+        "none": "no posterior · point estimates only",
+    }.get(kind, kind)
 
 
 class PrevalencePlot(Panel):
@@ -106,15 +116,15 @@ class PrevalencePlot(Panel):
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_ylim(-0.6, k - 0.4)
-        mode_label = "difference" if self._mode == "contrast" else "predicted prevalence"
+        mode_label = theme.tr("difference", "差值") if self._mode == "contrast" else theme.tr("predicted prevalence", "预测流行率")
         ax.set_xlabel(mode_label)
         pct = int(round(self.ci_level * 100))
-        unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
+        unc = _posterior_label(self.uncertainty)
         if self._use_interval:
-            subtitle = f"{pct}% CI · {unc}"
+            subtitle = theme.tr("{pct}% CI · {unc}", "{pct}%置信区间 · {unc}", pct=pct, unc=unc)
         else:
-            subtitle = f"Point estimates only · {unc}"
-        theme.left_title(ax, self.title, subtitle)
+            subtitle = theme.tr("Point estimates only · {unc}", "仅点估计 · {unc}", unc=unc)
+        theme.left_title(ax, theme.tr(self.title, "预测主题流行率"), subtitle)
 
     def _draw_curves(self, fig):
         import numpy as np
@@ -127,7 +137,7 @@ class PrevalencePlot(Panel):
             nrows, ncols, squeeze=False,
             gridspec_kw={"hspace": 0.42, "wspace": 0.26},
         )
-        cov = self._results[0].covariate or "covariate"
+        cov = self._results[0].covariate or theme.tr("covariate", "协变量")
         for idx, result in enumerate(self._results):
             row, col = divmod(idx, ncols)
             ax = axes[row][col]
@@ -168,15 +178,15 @@ class PrevalencePlot(Panel):
             if row == nrows - 1:
                 ax.set_xlabel(cov, fontsize=8.4, color=t["muted"])
             if col == 0:
-                ax.set_ylabel("Prevalence", fontsize=8.4, color=t["muted"])
+                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=8.4, color=t["muted"])
             ax.margins(y=0.16)
         for idx in range(k, nrows * ncols):
             row, col = divmod(idx, ncols)
             axes[row][col].set_visible(False)
         pct = int(round(self.ci_level * 100))
-        unc = _POSTERIOR_LABEL.get(self.uncertainty, self.uncertainty)
+        unc = _posterior_label(self.uncertainty)
         if self._use_interval:
-            tail = f"{pct}% CI · {unc}"
+            tail = theme.tr("{pct}% CI · {unc}", "{pct}%置信区间 · {unc}", pct=pct, unc=unc)
         else:
-            tail = f"Point estimates only · {unc}"
-        theme.figure_title(fig, self.title, f"{cov} · {tail}", fontsize=10.6)
+            tail = theme.tr("Point estimates only · {unc}", "仅点估计 · {unc}", unc=unc)
+        theme.figure_title(fig, theme.tr(self.title, "预测主题流行率"), f"{cov} · {tail}", fontsize=10.6)

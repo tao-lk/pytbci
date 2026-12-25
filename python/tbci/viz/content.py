@@ -147,19 +147,19 @@ class ContentCovariate(Panel):
                         ),
                         fontweight=600 if wi in topn[gi] else 400,
                     )
-        ax.set_xlabel("Content group", fontsize=8.6, color=t["muted"], labelpad=8)
+        ax.set_xlabel(theme.tr("Content group", "内容分组"), fontsize=8.6, color=t["muted"], labelpad=8)
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=30,
         )
-        theme.style_colorbar(cbar, "P(word | topic, group)")
-        subtitle = (
-            "P(word | topic, group) · bold marks each group's leading words"
-            f" · top {self.n} union"
-        )
+        theme.style_colorbar(cbar, theme.tr("P(word | topic, group)", "P(词 | 主题, 分组)"))
+        subtitle = theme.tr(
+            "P(word | topic, group) · bold marks each group's leading words · top {n} union",
+            "P(词 | 主题, 分组) · 粗体标记各组代表词 · 前{n}词并集", n=self.n)
         if theme.is_default_topic_label(self.topic, self.label):
-            heading = f"Topic {self.topic}"
+            heading = theme.tr("Topic {t}", "主题 {t}", t=self.topic)
         else:
-            heading = f"Topic {self.topic} · {_short(self.label, 42)}"
+            heading = theme.tr("Topic {t} · {label}", "主题 {t} · {label}",
+                               t=self.topic, label=_short(self.label, 42))
         theme.left_title(ax, heading, subtitle)
 
     def contrast(self, model, group_a, group_b, *, n=10):

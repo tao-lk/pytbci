@@ -2,12 +2,12 @@
   "language": "en",
   "rows": 480,
   "topic_rows": 96,
-  "elapsed_seconds": 25.855,
+  "elapsed_seconds": 29.221,
   "topic_models": [
     {
       "name": "LDA",
       "status": "pass",
-      "seconds": 0.072,
+      "seconds": 0.073,
       "shape": [
         96,
         3
@@ -34,7 +34,7 @@
     {
       "name": "CTM",
       "status": "pass",
-      "seconds": 0.03,
+      "seconds": 0.032,
       "shape": [
         96,
         3
@@ -61,7 +61,7 @@
     {
       "name": "STM",
       "status": "pass",
-      "seconds": 0.041,
+      "seconds": 0.039,
       "shape": [
         96,
         3
@@ -88,7 +88,7 @@
     {
       "name": "KeyATM",
       "status": "pass",
-      "seconds": 0.066,
+      "seconds": 0.065,
       "shape": [
         96,
         3
@@ -115,7 +115,7 @@
     {
       "name": "STS",
       "status": "pass",
-      "seconds": 18.321,
+      "seconds": 18.453,
       "shape": [
         96,
         3
@@ -196,7 +196,7 @@
     {
       "name": "SAGE",
       "status": "pass",
-      "seconds": 0.046,
+      "seconds": 0.047,
       "shape": [
         96,
         3
@@ -223,7 +223,7 @@
     {
       "name": "DTM",
       "status": "pass",
-      "seconds": 0.092,
+      "seconds": 0.102,
       "shape": [
         96,
         3
@@ -261,7 +261,7 @@
     {
       "name": "SupervisedLDA",
       "status": "pass",
-      "seconds": 0.212,
+      "seconds": 0.182,
       "shape": [
         96,
         3
@@ -288,7 +288,7 @@
     {
       "name": "Scholar",
       "status": "pass",
-      "seconds": 0.19,
+      "seconds": 0.188,
       "shape": [
         96,
         3
@@ -315,7 +315,7 @@
     {
       "name": "DETM",
       "status": "pass",
-      "seconds": 0.189,
+      "seconds": 0.184,
       "shape": [
         96,
         3
@@ -368,7 +368,7 @@
     {
       "name": "causal.blind_topics",
       "status": "pass",
-      "seconds": 0.0,
+      "seconds": 0.001,
       "result": {
         "type": "TopicMeasurement"
       }
@@ -389,7 +389,7 @@
     {
       "name": "causal.wording_contrast",
       "status": "pass",
-      "seconds": 0.001,
+      "seconds": 0.0,
       "result": {
         "keys": [
           "group",
@@ -410,7 +410,7 @@
     {
       "name": "causal.cross_fit_folds",
       "status": "pass",
-      "seconds": 0.0,
+      "seconds": 0.001,
       "result": {
         "type": "ndarray"
       }
@@ -440,7 +440,7 @@
     {
       "name": "WLS",
       "status": "pass",
-      "seconds": 0.001,
+      "seconds": 0.0,
       "result": {
         "nobs": 480.0
       }
@@ -448,7 +448,7 @@
     {
       "name": "IV2SLS",
       "status": "pass",
-      "seconds": 0.0,
+      "seconds": 0.001,
       "result": {
         "nobs": 480.0
       }
@@ -473,7 +473,7 @@
     {
       "name": "event_study",
       "status": "pass",
-      "seconds": 0.002,
+      "seconds": 0.001,
       "result": {
         "nobs": 480.0
       }
@@ -489,7 +489,7 @@
     {
       "name": "callaway_santanna",
       "status": "pass",
-      "seconds": 0.004,
+      "seconds": 0.003,
       "result": {
         "estimate": 1.6409513392857142,
         "se": 0.17214948465946328,
@@ -523,7 +523,7 @@
     {
       "name": "goodman_bacon",
       "status": "pass",
-      "seconds": 0.002,
+      "seconds": 0.003,
       "result": {
         "estimate": 1.4026588526785715
       }
@@ -531,7 +531,7 @@
     {
       "name": "synthetic_control",
       "status": "pass",
-      "seconds": 0.18,
+      "seconds": 0.181,
       "result": {
         "estimate": 2.029744601806834,
         "att": 2.029744601806834,
@@ -543,7 +543,7 @@
     {
       "name": "rdbwselect",
       "status": "pass",
-      "seconds": 0.004,
+      "seconds": 0.005,
       "result": {
         "n_obs": 480.0
       }
@@ -551,7 +551,7 @@
     {
       "name": "rdrobust",
       "status": "pass",
-      "seconds": 0.006,
+      "seconds": 0.005,
       "result": {
         "estimate": 1.0412941557983642,
         "se": 0.12949411924536483,
@@ -590,7 +590,7 @@
     {
       "name": "nearest_neighbor_match",
       "status": "pass",
-      "seconds": 0.004,
+      "seconds": 0.005,
       "result": {
         "estimate": 1.5771474716312057,
         "att": 1.5771474716312057,
@@ -601,7 +601,7 @@
     {
       "name": "overlap_diagnostics",
       "status": "pass",
-      "seconds": 0.002,
+      "seconds": 0.001,
       "result": {
         "n_obs": 480.0
       }
@@ -621,7 +621,7 @@
     {
       "name": "balance_table",
       "status": "pass",
-      "seconds": 0.0,
+      "seconds": 0.001,
       "result": {
         "keys": [
           "text_score",
@@ -655,7 +655,7 @@
     {
       "name": "condition_number",
       "status": "pass",
-      "seconds": 0.0,
+      "seconds": 0.001,
       "result": {
         "type": "float"
       }
@@ -683,7 +683,7 @@
     {
       "name": "DoubleMLPLIV",
       "status": "pass",
-      "seconds": 0.002,
+      "seconds": 0.001,
       "result": {
         "coef": 1.5672583046495965,
         "se": 0.11133720555009187,
@@ -693,7 +693,7 @@
     {
       "name": "DoubleMLIIVM",
       "status": "pass",
-      "seconds": 0.009,
+      "seconds": 0.01,
       "result": {
         "coef": 0.3994920786720563,
         "se": 0.13194434727753465,
@@ -703,7 +703,7 @@
     {
       "name": "TLearner",
       "status": "pass",
-      "seconds": 0.001,
+      "seconds": 0.0,
       "result": {
         "effect_mean": 1.5981763403625615
       }
@@ -727,7 +727,7 @@
     {
       "name": "DRLearner",
       "status": "pass",
-      "seconds": 0.003,
+      "seconds": 0.002,
       "result": {
         "effect_mean": 1.6084772664580338
       }
@@ -735,7 +735,7 @@
     {
       "name": "CausalForest",
       "status": "pass",
-      "seconds": 0.044,
+      "seconds": 0.045,
       "result": {
         "effect_mean": 1.6110329612166014
       }
@@ -743,7 +743,7 @@
     {
       "name": "LinearMomentForest",
       "status": "pass",
-      "seconds": 0.38,
+      "seconds": 0.379,
       "result": {
         "effect_mean": 0.12204958788519665
       }
@@ -751,7 +751,7 @@
     {
       "name": "pc_algorithm",
       "status": "pass",
-      "seconds": 0.003,
+      "seconds": 0.004,
       "result": {
         "n_obs": 480.0,
         "edges": 7
@@ -789,7 +789,7 @@
     {
       "name": "lda_terms",
       "status": "pass",
-      "seconds": 0.462,
+      "seconds": 0.501,
       "artifacts": [
         "examples\\output\\figures\\en_lda_terms_topic0.png"
       ]
@@ -797,7 +797,7 @@
     {
       "name": "lda_topic_similarity",
       "status": "pass",
-      "seconds": 0.363,
+      "seconds": 0.494,
       "artifacts": [
         "examples\\output\\figures\\en_lda_topic_similarity.png"
       ]
@@ -805,7 +805,7 @@
     {
       "name": "lda_topic_health",
       "status": "pass",
-      "seconds": 0.355,
+      "seconds": 0.402,
       "artifacts": [
         "examples\\output\\figures\\en_lda_topic_health.png"
       ]
@@ -813,7 +813,7 @@
     {
       "name": "lda_coherence_frontier",
       "status": "pass",
-      "seconds": 0.13,
+      "seconds": 0.175,
       "artifacts": [
         "examples\\output\\figures\\en_lda_coherence_frontier.png"
       ]
@@ -821,7 +821,7 @@
     {
       "name": "lda_prevalence_heatmap",
       "status": "pass",
-      "seconds": 0.101,
+      "seconds": 0.164,
       "artifacts": [
         "examples\\output\\figures\\en_lda_prevalence_heatmap.png"
       ]
@@ -829,7 +829,7 @@
     {
       "name": "lda_topics_over_time",
       "status": "pass",
-      "seconds": 0.169,
+      "seconds": 0.246,
       "artifacts": [
         "examples\\output\\figures\\en_lda_topics_over_time.png"
       ]
@@ -837,7 +837,7 @@
     {
       "name": "lda_topic_correlation",
       "status": "pass",
-      "seconds": 0.088,
+      "seconds": 0.159,
       "artifacts": [
         "examples\\output\\figures\\en_lda_topic_correlation.png"
       ]
@@ -845,16 +845,32 @@
     {
       "name": "lda_document_map",
       "status": "pass",
-      "seconds": 0.869,
+      "seconds": 0.522,
       "artifacts": [
         "examples\\output\\figures\\en_lda_document_map.png",
         "examples\\output\\figures\\en_lda_document_map.html"
       ]
     },
     {
+      "name": "lda_document_inspector",
+      "status": "pass",
+      "seconds": 0.308,
+      "artifacts": [
+        "examples\\output\\figures\\en_lda_document_inspector.png"
+      ]
+    },
+    {
+      "name": "lda_permutation_test",
+      "status": "pass",
+      "seconds": 0.89,
+      "artifacts": [
+        "examples\\output\\figures\\en_lda_permutation_test.png"
+      ]
+    },
+    {
       "name": "lda_dashboard_html",
       "status": "pass",
-      "seconds": 0.955,
+      "seconds": 0.962,
       "artifacts": [
         "examples\\output\\figures\\en_lda_dashboard.html"
       ]
@@ -862,7 +878,7 @@
     {
       "name": "search_k_curve",
       "status": "pass",
-      "seconds": 0.269,
+      "seconds": 0.487,
       "artifacts": [
         "examples\\output\\figures\\en_search_k.png",
         "examples\\output\\figures\\en_search_k.csv"
@@ -878,7 +894,7 @@
     {
       "name": "crossval_topic_lda",
       "status": "pass",
-      "seconds": 0.346,
+      "seconds": 0.376,
       "artifacts": [
         "examples\\output\\figures\\en_crossval_lda.png"
       ],
@@ -904,7 +920,7 @@
     {
       "name": "crossval_supervised_lda",
       "status": "pass",
-      "seconds": 0.383,
+      "seconds": 0.481,
       "artifacts": [
         "examples\\output\\figures\\en_crossval_supervised_lda.png"
       ],
@@ -920,7 +936,7 @@
     {
       "name": "stm_effect_x1",
       "status": "pass",
-      "seconds": 0.063,
+      "seconds": 0.082,
       "artifacts": [
         "examples\\output\\figures\\en_stm_effect_x1.png"
       ]
@@ -928,17 +944,89 @@
     {
       "name": "stm_content_covariate",
       "status": "pass",
-      "seconds": 0.136,
+      "seconds": 0.261,
       "artifacts": [
         "examples\\output\\figures\\en_stm_content_covariate_topic0.png"
       ]
     },
     {
+      "name": "stm_predicted_prevalence_contrast",
+      "status": "pass",
+      "seconds": 0.08,
+      "artifacts": [
+        "examples\\output\\figures\\en_stm_predicted_prevalence_contrast.png"
+      ]
+    },
+    {
+      "name": "stm_predicted_prevalence_curve",
+      "status": "pass",
+      "seconds": 0.29,
+      "artifacts": [
+        "examples\\output\\figures\\en_stm_predicted_prevalence_curve.png"
+      ]
+    },
+    {
       "name": "tot_topics_over_time",
       "status": "pass",
-      "seconds": 0.246,
+      "seconds": 0.207,
       "artifacts": [
         "examples\\output\\figures\\en_tot_topics_over_time.png"
+      ]
+    },
+    {
+      "name": "viz_coef_plot",
+      "status": "pass",
+      "seconds": 0.076,
+      "artifacts": [
+        "examples\\output\\figures\\en_coef_plot.png"
+      ]
+    },
+    {
+      "name": "viz_event_study",
+      "status": "pass",
+      "seconds": 0.114,
+      "artifacts": [
+        "examples\\output\\figures\\en_event_study.png"
+      ]
+    },
+    {
+      "name": "viz_rd_plot",
+      "status": "pass",
+      "seconds": 0.108,
+      "artifacts": [
+        "examples\\output\\figures\\en_rd_plot.png"
+      ]
+    },
+    {
+      "name": "viz_propensity_overlap",
+      "status": "pass",
+      "seconds": 0.127,
+      "artifacts": [
+        "examples\\output\\figures\\en_propensity_overlap.png"
+      ]
+    },
+    {
+      "name": "viz_balance_plot",
+      "status": "pass",
+      "seconds": 0.166,
+      "artifacts": [
+        "examples\\output\\figures\\en_balance_plot.png"
+      ]
+    },
+    {
+      "name": "viz_cate_plot",
+      "status": "pass",
+      "seconds": 0.223,
+      "artifacts": [
+        "examples\\output\\figures\\en_cate_plot.png"
+      ]
+    },
+    {
+      "name": "viz_synthetic_control",
+      "status": "pass",
+      "seconds": 0.19,
+      "artifacts": [
+        "examples\\output\\figures\\en_synthetic_control.png"
       ]
     }
   ],
@@ -959,8 +1047,8 @@
       "failed": 0
     },
     "visualizations": {
-      "total": 15,
-      "passed": 15,
+      "total": 26,
+      "passed": 26,
       "failed": 0
     }
   }

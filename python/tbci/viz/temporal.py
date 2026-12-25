@@ -157,9 +157,9 @@ class TopicsOverTime(Panel):
                 fontsize=8.6, color=t["ink_soft"], pad=7,
             )
             if topic % ncols == 0:
-                ax.set_ylabel("Prevalence", fontsize=8.2, color=t["muted"])
+                ax.set_ylabel(theme.tr("Prevalence", "流行率"), fontsize=8.2, color=t["muted"])
             if topic // ncols == nrows - 1:
-                ax.set_xlabel("Time", fontsize=8.2, color=t["muted"])
+                ax.set_xlabel(theme.tr("Time", "时间"), fontsize=8.2, color=t["muted"])
             ax.margins(y=0.16)
             if shared_y:
                 ax.set_ylim(0, ymax * 1.14)
@@ -180,9 +180,11 @@ class TopicsOverTime(Panel):
                         rotation=35, ha="right", fontsize=7.2,
                     )
         if self.has_ci:
-            source = "HMM posterior intervals" if _is_dynamic_keyatm(self._model_ref) \
-                else "composition intervals"
-            subtitle = f"Mean topic share in each period · ribbons show {source}"
+            source = theme.tr("HMM posterior intervals", "HMM后验区间") \
+                if _is_dynamic_keyatm(self._model_ref) else theme.tr("composition intervals", "合成区间")
+            subtitle = theme.tr("Mean topic share in each period · ribbons show {s}",
+                                "各期平均主题占比 · 色带为{s}", s=source)
         else:
-            subtitle = "Mean topic share in each period · peak marked on each trajectory"
-        theme.figure_title(fig, self.title, subtitle, fontsize=10.6)
+            subtitle = theme.tr("Mean topic share in each period · peak marked on each trajectory",
+                                "各期平均主题占比 · 峰值已标记")
+        theme.figure_title(fig, theme.tr(self.title, "主题随时间变化"), subtitle, fontsize=10.6)

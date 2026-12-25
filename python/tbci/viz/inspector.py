@@ -166,15 +166,14 @@ class DocumentInspector(Panel):
         self._draw_text(fig.add_subplot(gs[1]))
         self._draw_neighbors(fig.add_subplot(gs[2]))
         if theme.is_default_topic_label(self.dominant, self._label(self.dominant)):
-            dominant_text = f"dominant topic {self.dominant}"
+            dominant_text = theme.tr("dominant topic {t}", "主导主题{t}", t=self.dominant)
         else:
-            dominant_text = (
-                f"dominant topic {self.dominant}"
-                f" · {_short(self._label(self.dominant), 36)}"
-            )
+            dominant_text = theme.tr(
+                "dominant topic {t} · {label}", "主导主题{t} · {label}",
+                t=self.dominant, label=_short(self._label(self.dominant), 36))
         theme.figure_title(
-            fig, self.title,
-            f"Document {self.doc} · {dominant_text}",
+            fig, theme.tr(self.title, "文档细读"),
+            theme.tr("Document {d} · {dom}", "文档{d} · {dom}", d=self.doc, dom=dominant_text),
             fontsize=10.4,
         )
 
@@ -205,11 +204,12 @@ class DocumentInspector(Panel):
         )
         ax.tick_params(axis="y", length=0, pad=8)
         ax.invert_yaxis()
-        ax.set_xlabel("Topic proportion · θ", fontsize=8.4, color=t["muted"])
+        ax.set_xlabel(theme.tr("Topic proportion · θ", "主题占比 · θ"), fontsize=8.4, color=t["muted"])
         ax.margins(y=0.14)
         theme.left_title(
-            ax, "Topic mixture",
-            "Leading topics in this document; bars are θ and values are shown beside them",
+            ax, theme.tr("Topic mixture", "主题构成"),
+            theme.tr("Leading topics in this document; bars are θ and values are shown beside them",
+                     "本篇文档的主导主题；条形长度为θ，数值标于右侧"),
             fontsize=9.8, pad=25,
         )
 
@@ -223,12 +223,12 @@ class DocumentInspector(Panel):
         ax.set_xlim(0, 1)
         ax.set_ylim(0, 1)
         if not self._tokens:
-            ax.text(0.0, 0.82, "No tokens available for this document",
+            ax.text(0.0, 0.82, theme.tr("No tokens available for this document", "本篇文档没有可用词项"),
                     transform=ax.transAxes, fontsize=9, color=t["muted"])
             theme.left_title(
-                ax, "Words shaded by attributed topic",
-                "Each token takes the topic with the largest θ · φ contribution"
-                " · grey tokens fall outside the vocabulary",
+                ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
+                theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
+                         "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
                 fontsize=9.8, pad=25,
             )
             return
@@ -294,14 +294,14 @@ class DocumentInspector(Panel):
         if self._truncated:
             _, y_trunc = inverse.transform((bbox.x0 + 2.0, top_px - len(lines) * line_h - 5.0))
             ax.text(
-                0.0, max(0.015, y_trunc), "… truncated",
+                0.0, max(0.015, y_trunc), theme.tr("… truncated", "… 已截断"),
                 transform=ax.transAxes, fontsize=7.4,
                 style="italic", color=t["subtle"], va="top",
             )
         theme.left_title(
-            ax, "Words shaded by attributed topic",
-            "Each token takes the topic with the largest θ · φ contribution"
-            " · grey tokens fall outside the vocabulary",
+            ax, theme.tr("Words shaded by attributed topic", "词项按归属主题着色"),
+            theme.tr("Each token takes the topic with the largest θ · φ contribution · grey tokens fall outside the vocabulary",
+                     "每个词项归入θ · φ贡献最大的主题 · 灰色词在词表之外"),
             fontsize=9.8, pad=25,
         )
 
@@ -317,7 +317,7 @@ class DocumentInspector(Panel):
         neighbors = self._neighbors
         dominant_color = theme.topic_color(self.dominant, n=self._n_topics)
         if not neighbors:
-            ax.text(0.0, 0.55, "No neighbor documents available",
+            ax.text(0.0, 0.55, theme.tr("No neighbor documents available", "没有近邻文档"),
                     transform=ax.transAxes, fontsize=9, color=t["muted"])
         else:
             slots = len(neighbors)
@@ -359,12 +359,14 @@ class DocumentInspector(Panel):
                     va="center", ha="left", zorder=2,
                 )
         if theme.is_default_topic_label(self.dominant, self._label(self.dominant)):
-            neighbor_note = f"Documents most associated with dominant topic {self.dominant}"
+            neighbor_note = theme.tr(
+                "Documents most associated with dominant topic {t}",
+                "与主导主题{t}关联最强的文档", t=self.dominant)
         else:
-            neighbor_note = (
-                f"Documents most associated with dominant topic {self.dominant}"
-                f" · {_short(self._label(self.dominant), 40)}"
-            )
+            neighbor_note = theme.tr(
+                "Documents most associated with dominant topic {t} · {label}",
+                "与主导主题{t}关联最强的文档 · {label}",
+                t=self.dominant, label=_short(self._label(self.dominant), 40))
         theme.left_title(
-            ax, "Neighbors", neighbor_note, fontsize=9.8, pad=25,
+            ax, theme.tr("Neighbors", "近邻文档"), neighbor_note, fontsize=9.8, pad=25,
         )

@@ -112,9 +112,9 @@ class TopicHealth(Panel):
         for i, row in df.iterrows():
             suffix = f"{row['mass_frac']:.1%}"
             if row["flag"] == "duplicate":
-                suffix += f"  near topic {int(row['nearest_topic'])}"
+                suffix += theme.tr("  near topic {t}", "  接近主题{t}", t=int(row["nearest_topic"]))
             elif row["flag"] == "dead":
-                suffix += "  low mass"
+                suffix += theme.tr("  low mass", "  低质量")
             ax.text(
                 float(row["mass_frac"]) + xmax * 0.018, i, suffix,
                 va="center", ha="left", fontsize=7.4, color=t["muted"], zorder=4,
@@ -135,30 +135,30 @@ class TopicHealth(Panel):
         # Put the largest share at the top so the eye lands on the strong topics.
         ax.invert_yaxis()
         ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:.0%}"))
-        ax.set_xlabel("Expected mass share")
-        ax.set_ylabel("topic")
+        ax.set_xlabel(theme.tr("Expected mass share", "期望质量占比"))
+        ax.set_ylabel(theme.tr("topic", "主题"))
         n_dead = int((df["flag"] == "dead").sum())
         n_dup = int((df["flag"] == "duplicate").sum())
-        counts = [f"{n_dead} below floor", f"{n_dup} near-duplicate"]
+        counts = [theme.tr("{n} below floor", "{n}个低于下限", n=n_dead), theme.tr("{n} near-duplicate", "{n}个近重复", n=n_dup)]
         if self.outliers:
-            counts.append(f"{self.outliers} outlier documents")
+            counts.append(theme.tr("{n} outlier documents", "{n}篇离群文档", n=self.outliers))
         subtitle = (
             " · ".join(counts)
-            + f" · dashed rule marks floor {self.min_mass_frac:.0%}"
-            + f" · duplicates flagged at phi-cosine ≥ {self.dup_threshold:g}"
+            + theme.tr(" · dashed rule marks floor {v:.0%}", " · 虚线为下限{v:.0%}", v=self.min_mass_frac)
+            + theme.tr(" · duplicates flagged at phi-cosine ≥ {v:g}", " · 近重复阈值：φ余弦≥{v:g}", v=self.dup_threshold)
         )
         legend = ax.legend(
             handles=[
-                Patch(facecolor=t["primary"], label="healthy"),
-                Patch(facecolor=t["dead"], label="dead"),
-                Patch(facecolor=t["duplicate"], label="duplicate"),
+                Patch(facecolor=t["primary"], label=theme.tr("healthy", "正常")),
+                Patch(facecolor=t["dead"], label=theme.tr("dead", "低质量")),
+                Patch(facecolor=t["duplicate"], label=theme.tr("duplicate", "近重复")),
             ],
             loc="lower right", frameon=True, facecolor=t["surface"],
             edgecolor=t["border"], framealpha=0.94, fontsize=7.4,
             borderpad=0.6, handlelength=0.9,
         )
         legend.get_frame().set_linewidth(0.6)
-        theme.left_title(ax, "Topic health", subtitle)
+        theme.left_title(ax, theme.tr("Topic health", "主题健康度"), subtitle)
 
     def duplicates(self):
         """Near-duplicate topic pairs as ``[(a, b, cosine), ...]``."""

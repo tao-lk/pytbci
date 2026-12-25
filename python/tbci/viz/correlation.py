@@ -18,11 +18,22 @@ from .capability import capabilities
 from .terms import _seriate
 
 _METHOD_LABEL = {
-    "clr": "clr-transformed correlation · closure-corrected",
-    "partial": "clr partial correlation · other topics held fixed",
-    "eta": "logistic-normal eta-space correlation · model-implied",
-    "raw": "raw theta correlation · compositionally biased",
+    "clr": "clr变换相关 · 闭合校正",
+    "partial": "clr偏相关 · 固定其余主题",
+    "eta": "逻辑正态η空间相关 · 模型隐含",
+    "raw": "原始θ相关 · 存在闭合偏误",
 }
+
+
+def _method_label(method):
+    if theme.get_language() == "zh":
+        return _METHOD_LABEL.get(method, method)
+    return {
+        "clr": "clr-transformed correlation · closure-corrected",
+        "partial": "clr partial correlation · other topics held fixed",
+        "eta": "logistic-normal eta-space correlation · model-implied",
+        "raw": "raw theta correlation · compositionally biased",
+    }.get(method, method)
 
 
 def _clr(theta):
@@ -152,13 +163,13 @@ class TopicCorrelation(Panel):
         ax.set_xticklabels(tick, fontsize=font, color=t["muted"])
         ax.set_yticklabels(tick, fontsize=font, color=t["muted"])
         ax.tick_params(length=0, pad=6)
-        ax.set_xlabel("topic", fontsize=8.6, color=t["muted"])
-        ax.set_ylabel("topic", fontsize=8.6, color=t["muted"])
+        ax.set_xlabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
+        ax.set_ylabel(theme.tr("topic", "主题"), fontsize=8.6, color=t["muted"])
         cbar = fig.colorbar(
             im, ax=ax, orientation="horizontal", fraction=0.05, pad=0.05, aspect=32,
         )
-        theme.style_colorbar(cbar, "correlation")
-        note = _METHOD_LABEL[self.method]
+        theme.style_colorbar(cbar, theme.tr("correlation", "相关系数"))
+        note = _method_label(self.method)
         if self.reference is not None:
-            note += f" · topic {self.reference} is the reference"
-        theme.left_title(ax, self.title, note)
+            note += theme.tr(" · topic {t} is the reference", " · 主题{t}为参照", t=self.reference)
+        theme.left_title(ax, theme.tr(self.title, "主题相关结构"), note)

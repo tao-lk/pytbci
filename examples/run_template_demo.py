@@ -706,11 +706,107 @@ def _holdout_split(docs):
     return docs[:-holdout], docs[-holdout:]
 
 
+def run_causal_visualizations(rows, language, out_dir):
+    """Render one academic figure for every empirical result family."""
+    import tbci.viz as viz
+
+    viz.set_language(language)
+    out_path = Path(out_dir)
+    out_path.mkdir(parents=True, exist_ok=True)
+    prefix = language + "_"
+    unit = int_column(rows, "unit_id")
+    period = int_column(rows, "time")
+    x1 = numeric(rows, "x1")
+    x2 = numeric(rows, "x2")
+    score = numeric(rows, "text_score")
+    x = np.column_stack([x1, x2, score])
+    columns = ["x1", "x2", "text_score"]
+    y = numeric(rows, "y_continuous")
+    y_binary = numeric(rows, "y_binary")
+    y_panel = numeric(rows, "y_panel")
+    y_rd = numeric(rows, "y_rd")
+    y_scm = numeric(rows, "y_scm")
+    treatment = numeric(rows, "treatment")
+    event_time = numeric(rows, "event_time")
+    running = numeric(rows, "running")
+    checks = []
+
+    def record(name, build):
+        started = time.time()
+        try:
+            artifacts = build()
+            checks.append({
+                "name": name,
+                "status": "pass",
+                "seconds": round(time.time() - started, 3),
+                "artifacts": [_artifact_label(path) for path in artifacts],
+            })
+        except Exception as exc:
+            checks.append({
+                "name": name,
+                "status": "fail",
+                "seconds": round(time.time() - started, 3),
+                "error": "%s: %s" % (type(exc).__name__, exc),
+                "traceback": traceback.format_exc(limit=4),
+            })
+
+    ols = emp.OLS(y, x, add_constant=True, columns=columns).fit(cov_type="robust")
+    record("viz_coef_plot", lambda: [_save_png(
+        viz.coef_plot(ols), out_path / (prefix + "coef_plot.png"),
+    )])
+
+    event = emp.event_study(y_panel, unit, period, event_time, window=(-3, 3))
+    record("viz_event_study", lambda: [_save_png(
+        viz.event_study_plot(event), out_path / (prefix + "event_study.png"),
+    )])
+
+    rd = emp.rdrobust(y_rd, running, cutoff=0.0)
+    record("viz_rd_plot", lambda: [_save_png(
+        viz.rd_plot(rd, y_rd, running), out_path / (prefix + "rd_plot.png"),
+    )])
+
+    propensity = emp.propensity_score(x, treatment, columns=columns)
+    record("viz_propensity_overlap", lambda: [_save_png(
+        viz.propensity_overlap_plot(propensity, treatment),
+        out_path / (prefix + "propensity_overlap.png"),
+    )])
+
+    match = emp.nearest_neighbor_match(
+        y, treatment, propensity.scores, covariates=x, columns=columns,
+    )
+    before = emp.standardized_mean_differences(x, treatment, columns=columns)
+    record("viz_balance_plot", lambda: [_save_png(
+        viz.balance_plot(match, before=before, names=columns),
+        out_path / (prefix + "balance_plot.png"),
+    )])
+
+    learner = emp.DRLearner(
+        model_propensity="logistic", model_regression="linear",
+        model_final="linear", n_folds=3, random_state=7,
+    ).fit(y, treatment, x)
+    record("viz_cate_plot", lambda: [_save_png(
+        viz.cate_plot(learner, X=x, covariate=x1, covariate_name="x1"),
+        out_path / (prefix + "cate_plot.png"),
+    )])
+
+    scm = emp.synthetic_control(
+        y_scm, unit, period, treated_unit=0, treatment_time=3,
+        placebo=False, max_iter=80,
+    )
+    record("viz_synthetic_control", lambda: [_save_png(
+        viz.synthetic_control_plot(scm),
+        out_path / (prefix + "synthetic_control.png"),
+    )])
+    _ = y_binary
+    return checks
+
+
 def run_visualizations(topic_data, fitted, language, out_dir, quick=False):
     """Render native topic, K-selection, and cross-validation panels."""
     import tbci.viz as viz
     from tbci.shared import permutation_test, predicted_prevalence
 
+    viz.set_language(language)
     out_path = Path(out_dir)
     out_path.mkdir(parents=True, exist_ok=True)
     checks = []
@@ -1017,7 +1113,8 @@ def main(argv=None):
     empirical_checks = run_empirical_suite(rows, args.lang)
     external_topic = run_external_topic_demo(topic_data)
     if not args.no_viz:
-        from tbci.viz import available_palettes, set_palette
+        from tbci.viz import available_palettes, set_language, set_palette
+        set_language(args.lang)
         if args.palette:
             known = available_palettes()
             if args.palette not in known:
@@ -1029,6 +1126,8 @@ def main(argv=None):
     viz_checks = [] if args.no_viz else run_visualizations(
         topic_data, fitted, args.lang, args.viz_dir, quick=args.quick,
     )
+    if not args.no_viz:
+        viz_checks.extend(run_causal_visualizations(rows, args.lang, args.viz_dir))
 
     report = {
         "language": args.lang,
