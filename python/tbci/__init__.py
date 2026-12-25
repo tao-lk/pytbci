@@ -13,6 +13,13 @@ from .core import STM, KeyATM, STS
 from .design import DMR, GDMR, SAGE, DTM, DETM, TopicsOverTime
 from .measure import LDA, CTM, Scholar, SupervisedLDA
 
+# 随包分发的 skill 在导入时按版本同步到用户目录，写盘失败不能影响建模
+try:
+    from ._skill_install import install as _install_skill
+    _install_skill(__version__)
+except Exception:  # noqa: BLE001
+    pass
+
 
 def tokenize(text, *, lowercase=True, stopwords=None, token_regex=None,
              min_length=1, keep_words=None, custom_stopwords=None,

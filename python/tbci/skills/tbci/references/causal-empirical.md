@@ -1,0 +1,196 @@
+# 因果适配层与计量估计器参考
+
+## 一、五角色因果适配层 `tbci.causal`
+
+`tbci.causal` 只整理主题测量产物与设计矩阵，不拟合外部因果估计器。所有入口默认接受 `nsims` 与 `seed`，便于复现抽样。先调用 `causal.extract` 或任一角色函数检查 `measurement.uncertainty`，再决定能否报告区间。
+
+### 1. 核心入口
+
+```python
+import tbci
+from tbci import causal
+
+m = tbci.LDA(num_topics=3, seed=13).fit(docs)
+measurement = causal.extract(m, corpus=docs, nsims=25, seed=0)
+assert measurement.uncertainty in {"posterior", "external_bootstrap", "none"}
+```
+
+| 函数 | 用途 | 关键输入 |
+|---|---|---|
+| `extract` | 归一化 `doc_topic` 并标记不确定性 | `model, corpus=None, nsims=25, seed=0, external_draws=None` |
+| `uncertainty_level` | 返回 `posterior`、`external_bootstrap` 或 `none` | `model` |
+| `require_draws` | 无抽样时抛出带指引的 `ValueError` | `measurement, purpose` |
+| `topic_outcome` | 把主题作为结果，返回流行率表与协变量效应 | `model, X=None, formula=None, data=None, feature_names=None, nsims=25` |
+| `topic_mediator` | 主题作为中介候选，返回内容词与措辞对比 | `model, anchor_words=None, groups=None` |
+| `topic_exposure` | 主题作为暴露，返回结局、设计矩阵与设计名 | `model, outcome=None, covariates=None` |
+| `blind_topics` | 把主题测量作为处理盲混杂控制 | `model`，外置模型须 `treatment_blind=True` |
+| `cross_fit_folds` | 生成交叉拟合折编号 | `n_docs, k=5, seed=0` |
+| `adjusted_design` | 构造协变量设计矩阵 | `covariates, formula=None, data=None` |
+| `sentiment_profile` | 主题与情感话语剖面 | `model, strata=None` |
+| `wording_contrast` | 主题措辞对比 | `model, topic=None, n=10` |
+| `stratified_effects` | 分主题或分层效应 | `model, strata, X=None, formula=None` |
+| `content_trajectory` | 词项内容随分组变化 | `model, words, groups=None` |
+| `content_divergence` | 分组内容散度 | `model, groups=None, measure='hellinger'` |
+| `time_trajectory` | 主题时间轨迹 | `model, timestamps, normalize=True` |
+| `estimate_effect` | 主题比例对协变量的线性或链接效应 | `doc_topic, X=None, formula=None, topics=None, ci=0.95` |
+| `standard_errors` | 基于方法合成或 bootstrap 的标准误 | `model, corpus=None, of='effect', method='composition'` |
+
+### 2. 不确定性三态
+
+| 状态 | 触发条件 | 允许的报告 |
+|---|---|---|
+| `posterior` | `model_family` 为 `dirichlet` 或 `logistic_normal` | 主题比例后验抽样、方法合成区间 |
+| `external_bootstrap` | 显式传 `external_draws`，或外置模型带 `theta_draws` | 外部重抽样区间，记录来源 |
+| `none` | `DTM`、`DETM`、`TopicsOverTime`、`Scholar` 未提供抽样，或外置模型无抽样 | 点估计；不画置信带 |
+
+`external_draws` 形状必须为 `S × D × K`，全部有限、非负、每行和为 1。形状或数值不合法时抛出 `ValueError`。
+
+### 3. 外置主题模型适配
+
+```python
+from tbci.causal.adapters import ExternalTopicModel, from_external_topic_model
+
+external = ExternalTopicModel.from_sklearn(
+    fitted_model, X, vocabulary=vocab, display_name="external_nmf",
+)
+m = causal.extract(external, nsims=25, seed=0)
+```
+
+| 工厂 | 输入 |
+|---|---|
+| `from_matrices` | `doc_topic`、可选 `topic_word` 与 `vocabulary` |
+| `from_sklearn` | 拟合对象、特征矩阵 `X`、词表 |
+| `from_gensim` | gensim 风格模型与词表 |
+| `from_bertopic` | BERTopic 风格对象与词表 |
+| `from_external_topic_model` | 自动识别或指定 `adapter` |
+
+- `doc_topic` 必填并自动按行归一化；`topic_word` 与 `vocabulary` 成对提供。
+- `theta_draws` 传入时标记 `external_bootstrap`；未传时 `none`。
+- BERTopic 的 `-1` 离群文档默认丢弃，数量记录在 `source["dropped_outliers"]`；`skip_outliers=False` 时遇到 `-1` 抛 `ValueError`。
+- 外置模型作为混杂控制必须设置 `treatment_blind=True`。
+- 可用 `register_topic_adapter`、`unregister_topic_adapter`、`list_topic_adapters` 注册自定义适配器。
+
+## 二、`tbci.empirical` 估计器参考
+
+`tbci.empirical` 不依赖 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。所有估计器接受 NumPy 数组或可转数组对象，结果以 `EmpiricalResult` 或模型专属结果对象返回。模型能力不支持时返回 `UnsupportedOperation`，不是异常。
+
+### 1. 线性模型与工具变量
+
+```python
+import numpy as np
+from tbci.empirical import OLS, WLS, IV2SLS
+
+fit = OLS(y, X, columns=["const", "x1", "x2"]).fit(cov_type="HC3")
+wfit = WLS(y, X, weights=w).fit(cov_type="cluster", groups=g)
+iv = IV2SLS(y, exog, endog, instruments, columns=names).fit(cov_type="robust")
+print(fit.summary())
+print(iv.first_stage_diagnostics())
+```
+
+- `OLS`、`WLS` 支持 `nonrobust`、`HC0` 至 `HC3`、`cluster` 与 `clustered`；聚类可单向或双向。
+- `IV2SLS` 支持 `unadjusted`、`robust`、`HC0` 至 `HC3` 与 `cluster`；求解支持 `method="pinv"` 与 `method="qr"`。
+- `IV2SLS.predict` 按 `[exog, endog]` 顺序接收新数据。
+- `cov_type` 取 `kernel`、`driscoll_kraay`、`dk`、`ac`、`autocorrelated` 在 IV 中返回 `UnsupportedOperation`。
+
+### 2. 面板与双重差分
+
+```python
+from tbci.empirical import PanelOLS, twfe_did, event_study, pretrend_test
+
+panel = PanelOLS(y, X, entity, time, entity_effects=True, time_effects=True).fit(
+    cov_type="clustered", cluster_entity=True,
+)
+did = twfe_did(y, policy, entity, time, cluster_entity=True)
+es = event_study(y, entity, time, event_time, window=(-3, 3))
+test = pretrend_test(es)
+```
+
+`PanelOLS` 支持平衡与非平衡面板、实体与时间固定效应、稳健方差、单向与双向聚类、Driscoll-Kraay 与实体自相关协方差。`twfe_did` 的 `cov_type`、`clusters`、`cluster_entity`、`cluster_time`、`group_debias`、`debiased` 控制方差口径。
+
+### 3. 断点回归
+
+```python
+from tbci.empirical import rdrobust, rdbwselect
+
+res = rdrobust(y, x, cutoff=0.0, kernel="triangular", bwselect="mserd")
+bw = rdbwselect(y, x, bwselect="msetwo")
+print(res.estimate, res.se, res.ci)
+```
+
+支持 `mserd`、`msetwo`、`msesum`、`msecomb1`、`msecomb2` 及其 CER 对应选择器；支持三角、均匀与 Epanechnikov 核，协变量、聚类、权重、donut、fuzzy 与 `vce` 取值 `nn`、`hc0` 至 `hc3`、`cr1` 至 `cr3`。返回对象同时给出常规估计与偏差校正后的稳健估计、标准误与区间。
+
+### 4. 倾向得分、匹配与诊断
+
+```python
+from tbci.empirical import propensity_score, aipw, nearest_neighbor_match, overlap_diagnostics
+
+ps = propensity_score(X, treat)
+effect = aipw(y, treat, X, estimand="ATE", cross_fit=True, seed=7)
+match = nearest_neighbor_match(y, treat, ps.propensity, k=1, caliper=0.1)
+overlap = overlap_diagnostics(ps.propensity, treat)
+```
+
+- `propensity_score` 返回 `PropensityScoreResult`；`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重。
+- `aipw` 默认交叉拟合与影响函数标准误；`outcome_model` 可选 `linear`、`logit`、`probit`、`poisson`，`ps_model` 可选 `logit`、`probit`。
+- `nearest_neighbor_match` 支持有放回、无放回、卡尺、精确匹配与多近邻。
+- `overlap_diagnostics` 报告共同支撑、越界比例、极端得分比例、直方图重叠系数与预警标记；`balance_table` 与 `standardized_mean_differences` 报告平衡性。
+
+### 5. 双重机器学习与元学习器
+
+```python
+from tbci.empirical import DoubleMLPLR, DoubleMLIRM, TLearner, DRLearner
+
+plr = DoubleMLPLR(y, d, X, n_folds=5, random_state=7).fit()
+irm = DoubleMLIRM(y, binary_d, X, n_folds=5, random_state=7).fit()
+t_model = TLearner().fit(y, binary_t, X)
+dr_model = DRLearner(n_folds=3, random_state=7).fit(y, binary_t, X)
+```
+
+- `DoubleMLPLR` 支持 `partialling out` 与 `IV-type`；`DoubleMLIRM` 支持 `ATE` 与 `ATTE`、`normalize_ipw`、数组或字典权重；`DoubleMLPLIV` 支持 `partial_x`、`partial_z`、`partial_xz` 与单工具或多工具；`DoubleMLIIVM` 估计 LATE。
+- 四个 DML 模型均支持 `dml_procedure` 取 `dml1` 或 `dml2`、`n_folds`、`n_rep`、显式 `smpls` 与 `random_state`。
+- 默认学习器为纯 NumPy 实现：`linear`、`ridge`、`logistic` 或 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传 scikit-learn 协议估计器。
+- 元学习器 `TLearner`、`SLearner`、`XLearner`、`DRLearner` 支持 `effect(X)`、`predict(X)`、`ate(X)`、`score(Y, T, X)`；二值处理标签按升序编码，不要求为 0 和 1。
+- 多类别处理、连续处理元学习器与多维结局返回 `UnsupportedOperation`。
+
+### 6. 交错 DiD、合成控制、因果发现与因果森林
+
+```python
+from tbci.empirical import callaway_santanna, synthetic_control, pc_algorithm, CausalForest
+
+cs = callaway_santanna(y, entity, time, cohort, control_group="nevertreated")
+sc = synthetic_control(y_panel, units, times, treated_unit=0, treatment_time=12.0)
+pc = pc_algorithm(data, alpha=0.05)
+forest = CausalForest(n_estimators=50, min_samples_leaf=10, random_state=7).fit(y, binary_t, X)
+cate = forest.effect(X_new)
+```
+
+- `callaway_santanna`、`sun_abraham`、`goodman_bacon`：组别时期 ATT、事件研究与 TWFE 分解诊断；协变量、抽样权重、重复截面与不平衡面板等不支持分支返回 `UnsupportedOperation`。
+- `synthetic_control`：支持 `equal`、`regression`、`nested` 与 `auto` 的 V 选择，默认开启安慰剂或留一推断；有效供体少于 2 时返回 `UnsupportedOperation`。
+- `pc_algorithm`：PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则；非 Fisher-z、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+- `CausalForest` 与 `LinearMomentForest`：honest 森林、矩损失分裂、交叉拟合局部中心化；当前叶子方差为稳健三明治加树间方差，未宣称与 EconML GRF 逐值等价。
+
+### 7. 外部对接与能力协商
+
+```python
+from tbci.empirical import is_unsupported
+from tbci.empirical.interop import as_arrays, to_dataframe, to_result_dict
+from tbci.empirical.adapters import register_causal_estimator, fit_causal_estimator
+from tbci.empirical.capabilities import list_capabilities, capability_matrix
+
+result = fit_causal_estimator("my_estimator", y, d)
+if is_unsupported(result):
+    print(result.summary())
+```
+
+- `as_arrays` 接受数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 只在调用时导入 pandas。
+- `from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` 使用鸭子类型读取外部结果，不使外部库成为运行期依赖。
+- `register_causal_estimator` 支持装饰器、`overwrite`、`result_adapter` 与 `metadata`；`fit_causal_estimator` 调用注册入口。
+- `list_capabilities`、`get_capability`、`capability_matrix` 集中列出能力、入口、支持选项与拒绝边界。
+
+## 三、解读顺序
+
+1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否能报告区间。
+2. 再确认估计目标与识别假设：OLS 系数、ATE、ATT、CATE、LATE、RD 跳跃、SCM ATT 不能互相替代。
+3. 检查诊断：第一阶段 F、预趋势检验、重叠性、平衡性、VIF、条件数、DML 交叉拟合折叠。
+4. 检查拒绝对象：`UnsupportedOperation` 出现时不要读数值字段，改读 `supported_options` 与 `alternatives`。
+5. 最后报告效应与不确定性，并写清模型、协变量设定、聚类层级、随机种子与识别边界。
