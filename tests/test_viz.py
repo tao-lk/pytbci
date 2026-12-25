@@ -639,3 +639,121 @@ def test_document_inspector_tokens_and_neighbors_stay_in_their_panels(lda, docs)
         if box.y0 <= neigh_box.y1:
             assert box.x1 <= neigh_box.x1 + 1.0
     plt.close(fig)
+
+def test_style_custom_title_subtitle_caption_and_font(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    panel = viz.TermBarchart(
+        lda, topic=0, n=4, title="自定义标题", subtitle="自定义副标题",
+        caption="自定义图注", font="SimSun",
+    )
+    fig = panel.to_png(None)
+    fig.canvas.draw()
+    from matplotlib.text import Text
+    texts = {t.get_text(): t for t in fig.findobj(Text) if t.get_text()}
+    assert "自定义标题" in texts
+    assert "自定义副标题" in texts
+    assert "自定义图注" in texts
+    for key in ("自定义标题", "自定义副标题", "自定义图注"):
+        assert "SimSun" in texts[key].get_fontfamily()
+    plt.close(fig)
+
+
+def test_title_none_reclaims_header_height_and_hides_default_caption(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    from tbci.viz.captions import caption_for
+    default_panel = viz.TermBarchart(lda, topic=0, n=4)
+    hidden_panel = viz.TermBarchart(lda, topic=0, n=4, title=None, subtitle=None)
+    fig_default = default_panel.to_png(None)
+    fig_hidden = hidden_panel.to_png(None)
+    fig_default.canvas.draw()
+    fig_hidden.canvas.draw()
+    height_default = fig_default.axes[0].get_position().height
+    height_hidden = fig_hidden.axes[0].get_position().height
+    assert height_hidden > height_default + 0.04
+    default_caption = caption_for(default_panel)
+    hidden_texts = [t.get_text() for t in fig_hidden.texts]
+    assert default_caption not in hidden_texts
+    assert not any(str(t).strip() for t in hidden_texts)
+    plt.close(fig_default)
+    plt.close(fig_hidden)
+
+
+def test_caption_none_removes_note_and_custom_caption_survives_hidden_title(lda):
+    plt = pytest.importorskip("matplotlib.pyplot")
+    from tbci.viz.captions import caption_for
+    base = viz.TermBarchart(lda, topic=0, n=4)
+    plain = viz.TermBarchart(lda, topic=0, n=4, caption=None)
+    explicit = viz.TermBarchart(lda, topic=0, n=4, title=None, caption="保留的图注")
+    fig_plain = plain.to_png(None)
+    fig_explicit = explicit.to_png(None)
+    assert caption_for(base) not in [t.get_text() for t in fig_plain.texts]
+    assert "保留的图注" in [t.get_text() for t in fig_explicit.texts]
+    plt.close(fig_plain)
+    plt.close(fig_explicit)
+
+
+def test_plotly_document_map_style_override_and_hidden_header(lda):
+    panel = viz.DocumentMap(
+        lda, method="pca", title="地图标题", subtitle="地图副标题",
+        caption="地图图注", font="SimSun",
+    )
+    fig = panel.to_html()
+    assert fig.layout.title.text is not None
+    assert "地图标题" in fig.layout.title.text
+    assert "地图副标题" in fig.layout.title.text
+    assert any("地图图注" in (a.text or "") for a in fig.layout.annotations)
+    assert "SimSun" in fig.layout.font.family
+
+    hidden = viz.DocumentMap(lda, method="pca", title=None, subtitle=None, caption=None)
+    fig_hidden = hidden.to_html()
+    assert not (fig_hidden.layout.title.text or "").strip()
+    assert not any("图注" in (a.text or "") for a in fig_hidden.layout.annotations)
+    assert fig_hidden.layout.margin.t <= 34
+
+
+def test_palette_extension_has_perceptual_separation_at_sixteen_topics():
+    original = viz.get_palette()
+    try:
+        for name in viz.available_palettes():
+            viz.set_palette(name)
+            colors = theme.topic_colors(16)
+            assert len(colors) == 16
+            assert len(set(colors)) == 16
+            labs = [
+                theme._srgb_to_lab(theme._hex_to_rgb01(color)) for color in colors
+            ]
+            distances = [
+                theme._lab_distance(labs[i], labs[j])
+                for i in range(len(labs)) for j in range(i + 1, len(labs))
+            ]
+            assert min(distances) >= 10.0
+    finally:
+        viz.set_palette(original)
+
+
+def test_dashboard_style_overrides_and_no_duplicate_html_caption(lda, tmp_path):
+    original_lang = viz.get_language()
+    try:
+        viz.set_language("zh")
+        path = tmp_path / "styled.html"
+        dash = viz.Dashboard(
+            lda, font="SimSun", title="自定义图版", subtitle="自定义图版副标题",
+            caption="自定义图版图注",
+        )
+        dash.to_html(str(path))
+        text = path.read_text(encoding="utf-8")
+        assert "自定义图版" in text
+        assert "自定义图版副标题" in text
+        assert "自定义图版图注" in text
+        assert "SimSun" in text
+        assert text.count("自定义图版图注") == 1
+
+        hidden_path = tmp_path / "hidden.html"
+        viz.Dashboard(lda, title=None, subtitle=None, caption=None).to_html(str(hidden_path))
+        hidden_text = hidden_path.read_text(encoding="utf-8")
+        assert "topic model diagnostic plate" not in hidden_text
+        assert "主题模型诊断图版" not in hidden_text
+        assert "<header class='running-head'" not in hidden_text
+        assert "class='footer'" not in hidden_text
+    finally:
+        viz.set_language(original_lang)

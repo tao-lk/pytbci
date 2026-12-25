@@ -287,6 +287,14 @@ class DocumentMap(Panel):
 
     def to_html(self, path=None, **kwargs):
         """An interactive Plotly scatter colored by dominant topic."""
+        with self._style_scope():
+            fig = self._to_html_body(**kwargs)
+            self._finish_plotly(fig)
+            if path is not None:
+                fig.write_html(path)
+        return fig
+
+    def _to_html_body(self, **kwargs):
         go = _require("plotly.graph_objects", "viz")
         t = theme.tokens()
         df = self.to_frame()
@@ -361,6 +369,4 @@ class DocumentMap(Panel):
             zeroline=False, showgrid=True, gridcolor=t["grid_soft"],
         )
         fig.update_traces(hoverlabel=dict(bgcolor=t["ink"], font=dict(color="#ffffff")))
-        if path is not None:
-            fig.write_html(path)
         return fig

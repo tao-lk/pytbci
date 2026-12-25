@@ -162,12 +162,11 @@ class TopicTimeDensity(Panel):
             ax.set_xlabel(theme.tr("Time", "时间"))
             if i == 0:
                 ax.set_ylabel(theme.tr("Density", "密度"))
-        fig.suptitle(theme.tr("Topic time density", "主题时间密度"), fontsize=16.0,
-                     fontweight=700, color=t["ink"])
-        theme.note_text(fig, theme.tr(
-            "TopicsOverTime Beta densities over the observed time range.",
-            "TopicsOverTime在观测时间范围内的Beta时间密度。",
-        ))
+        theme.figure_title(
+            fig,
+            theme.tr("Topic time density", "主题时间密度"),
+            fontsize=16.0,
+        )
 
 
 class EffectHeatmap(Panel):
@@ -550,15 +549,15 @@ class DynamicPrevalence(Panel):
         )
 
 
-def dynamic_term_evolution(model, *, topic=0, n=6) -> DynamicTermEvolution:
-    return DynamicTermEvolution(model, topic=topic, n=n)
+def dynamic_term_evolution(model, *, topic=0, n=6, **kwargs) -> DynamicTermEvolution:
+    return DynamicTermEvolution(model, topic=topic, n=n, **kwargs)
 
 
-def topic_time_density(model, *, topics=None, points=160) -> TopicTimeDensity:
-    return TopicTimeDensity(model, topics=topics, points=points)
+def topic_time_density(model, *, topics=None, points=160, **kwargs) -> TopicTimeDensity:
+    return TopicTimeDensity(model, topics=topics, points=points, **kwargs)
 
 
-def effect_heatmap(model, *, kind="prevalence") -> Panel:
+def effect_heatmap(model, *, kind="prevalence", **kwargs) -> Panel:
     """Dispatch one model-specific coefficient view from the fitted object."""
     name = type(model).__name__
     topics = _topic_names(model)
@@ -571,6 +570,7 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
                 title_en="Sentiment effects", title_zh="情感效应",
                 subtitle_en="Regression coefficients on topic sentiment",
                 subtitle_zh="协变量对主题情感维度的回归系数",
+                **kwargs,
             )
         mat = np.asarray(model.prevalence_effects, dtype=np.float64).T
         feats = _names(model, "feature_names", mat.shape[1], "feature")
@@ -580,6 +580,7 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
             title_en="Prevalence effects", title_zh="流行率效应",
             subtitle_en="Covariate coefficients on topic prevalence",
             subtitle_zh="协变量对主题流行率的回归系数",
+            **kwargs,
         )
     if name in ("DMR", "GDMR"):
         mat = np.asarray(model.feature_effects, dtype=np.float64)
@@ -589,6 +590,7 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
             title_en="Covariate effects", title_zh="协变量效应",
             subtitle_en="Learned topic prevalence coefficients",
             subtitle_zh="学习到的主题流行率系数",
+            **kwargs,
         )
     if name == "KeyATM":
         mat = np.asarray(model.feature_effects, dtype=np.float64)
@@ -600,6 +602,7 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
             title_en="KeyATM covariate effects", title_zh="KeyATM协变量效应",
             subtitle_en="Log-alpha regression coefficients",
             subtitle_zh="对数主题先验回归系数",
+            **kwargs,
         )
     if name == "Scholar":
         mat = np.asarray(model.covariate_effects, dtype=np.float64).T
@@ -609,6 +612,7 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
             title_en="Scholar covariate effects", title_zh="Scholar协变量效应",
             subtitle_en="Covariate-by-topic prevalence effects",
             subtitle_zh="协变量对主题流行率的影响",
+            **kwargs,
         )
     if name == "SupervisedLDA":
         values = np.asarray(model.coefficients, dtype=np.float64)
@@ -618,24 +622,25 @@ def effect_heatmap(model, *, kind="prevalence") -> Panel:
             title_en="Topic-outcome coefficients", title_zh="主题结局回归系数",
             subtitle_en="SupervisedLDA coefficients with 95% intervals",
             subtitle_zh="SupervisedLDA主题系数与95%区间",
+            **kwargs,
         )
     raise RuntimeError(f"{name} has no registered model-specific effect view")
 
 
-def content_variation(model, *, topic=0, n=8) -> ContentVariation:
-    return ContentVariation(model, topic=topic, n=n)
+def content_variation(model, *, topic=0, n=8, **kwargs) -> ContentVariation:
+    return ContentVariation(model, topic=topic, n=n, **kwargs)
 
 
-def sentiment_wording(model, *, topic=0, n=8) -> SentimentWording:
-    return SentimentWording(model, topic=topic, n=n)
+def sentiment_wording(model, *, topic=0, n=8, **kwargs) -> SentimentWording:
+    return SentimentWording(model, topic=topic, n=n, **kwargs)
 
 
-def gdmr_response(model, *, covariate=None, points=40) -> GDMRResponse:
-    return GDMRResponse(model, covariate=covariate, points=points)
+def gdmr_response(model, *, covariate=None, points=40, **kwargs) -> GDMRResponse:
+    return GDMRResponse(model, covariate=covariate, points=points, **kwargs)
 
 
-def dynamic_prevalence(model) -> DynamicPrevalence:
-    return DynamicPrevalence(model)
+def dynamic_prevalence(model, **kwargs) -> DynamicPrevalence:
+    return DynamicPrevalence(model, **kwargs)
 
 
 __all__ = [

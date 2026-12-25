@@ -385,20 +385,20 @@ class TopicDocumentHistogram(Panel):
         )
 
 
-def word_cloud(model, *, topic=0, n=70) -> WordCloud:
-    return WordCloud(model, topic=topic, n=n)
+def word_cloud(model, *, topic=0, n=70, **kwargs) -> WordCloud:
+    return WordCloud(model, topic=topic, n=n, **kwargs)
 
 
-def word_probability_histogram(model, *, topic=0, n=80) -> WordProbabilityHistogram:
-    return WordProbabilityHistogram(model, topic=topic, n=n)
+def word_probability_histogram(model, *, topic=0, n=80, **kwargs) -> WordProbabilityHistogram:
+    return WordProbabilityHistogram(model, topic=topic, n=n, **kwargs)
 
 
-def topic_bubble(model, *, topn=10) -> TopicBubble:
-    return TopicBubble(model, topn=topn)
+def topic_bubble(model, *, topn=10, **kwargs) -> TopicBubble:
+    return TopicBubble(model, topn=topn, **kwargs)
 
 
-def topic_document_histogram(model) -> TopicDocumentHistogram:
-    return TopicDocumentHistogram(model)
+def topic_document_histogram(model, **kwargs) -> TopicDocumentHistogram:
+    return TopicDocumentHistogram(model, **kwargs)
 
 
 __all__ = [

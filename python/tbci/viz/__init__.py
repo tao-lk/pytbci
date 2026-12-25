@@ -85,18 +85,18 @@ from .causal import (
 )
 
 
-def coherence_frontier(model, texts=None, *, n=10, coherence_type=None) -> CoherenceFrontier:
+def coherence_frontier(model, texts=None, *, n=10, coherence_type=None, **kwargs) -> CoherenceFrontier:
     """Per-topic coherence vs exclusivity (size = prevalence)."""
-    return CoherenceFrontier(model, texts, n=n, coherence_type=coherence_type)
+    return CoherenceFrontier(model, texts, n=n, coherence_type=coherence_type, **kwargs)
 
 
-def search_k(rows) -> SearchK:
+def search_k(rows, **kwargs) -> SearchK:
     """Coherence / exclusivity / perplexity across K.
 
     Pass the rows from :func:`tbci.select.search_k` or any iterable of rows with a
     ``k`` column.
     """
-    return SearchK(rows)
+    return SearchK(rows, **kwargs)
 
 
 def effect_plot(model, corpus=None, **kwargs) -> EffectPlot:
@@ -104,14 +104,14 @@ def effect_plot(model, corpus=None, **kwargs) -> EffectPlot:
     return EffectPlot(model, corpus, **kwargs)
 
 
-def predicted_prevalence_plot(model, *, results, ci_level=0.95) -> PrevalencePlot:
+def predicted_prevalence_plot(model, *, results, ci_level=0.95, **kwargs) -> PrevalencePlot:
     """Predicted topic prevalence at covariate values, with simulation-based CIs.
 
     Pass the output of :func:`tbci.predicted_prevalence` as ``results``.
     Renders a forest plot for ``at`` / ``contrast`` mode and a curve-and-band
     plot for ``continuous`` mode.
     """
-    return PrevalencePlot(model, results=results, ci_level=ci_level)
+    return PrevalencePlot(model, results=results, ci_level=ci_level, **kwargs)
 
 
 def term_barchart(model, *, topic, mode="prob", n=10, texts=None, error_bars=False, **kwargs) -> TermBarchart:
@@ -125,9 +125,10 @@ def topic_similarity(model, **kwargs) -> TopicSimilarity:
     return TopicSimilarity(model, **kwargs)
 
 
-def topic_health(model, *, min_mass_frac=0.01, dup_threshold=0.9) -> TopicHealth:
+def topic_health(model, *, min_mass_frac=0.01, dup_threshold=0.9, **kwargs) -> TopicHealth:
     """Dead (near-zero-mass) and duplicate (near-identical φ) topics, flagged."""
-    return TopicHealth(model, min_mass_frac=min_mass_frac, dup_threshold=dup_threshold)
+    return TopicHealth(model, min_mass_frac=min_mass_frac,
+                       dup_threshold=dup_threshold, **kwargs)
 
 
 def prevalence_heatmap(model, groups, **kwargs) -> PrevalenceHeatmap:
@@ -159,27 +160,27 @@ def document_inspector(model, texts, *, doc, **kwargs) -> DocumentInspector:
     return DocumentInspector(model, texts, doc=doc, **kwargs)
 
 
-def content_covariate(model, *, topic, n=10) -> ContentCovariate:
+def content_covariate(model, *, topic, n=10, **kwargs) -> ContentCovariate:
     """One topic's wording across STM/SAGE content-covariate groups, p(w|topic,group)."""
-    return ContentCovariate(model, topic=topic, n=n)
+    return ContentCovariate(model, topic=topic, n=n, **kwargs)
 
 
-def permutation_test_plot(results, *, covariate_name=None) -> PermutationTestPlot:
+def permutation_test_plot(results, *, covariate_name=None, **kwargs) -> PermutationTestPlot:
     """Observed effect vs permutation null, one subplot per topic.
 
     Pass the output of :func:`tbci.permutation_test` as ``results``.
     """
-    return PermutationTestPlot(results, covariate_name=covariate_name)
+    return PermutationTestPlot(results, covariate_name=covariate_name, **kwargs)
 
 
-def plot_cv(result) -> CrossValidationPlot:
+def plot_cv(result, **kwargs) -> CrossValidationPlot:
     """Cross-validation results as a figure.
 
     Pass the output of :func:`tbci.validation.cross_validate`. Renders per-fold
     quality metrics for the topic path, or out-of-fold calibration plus per-fold
     RMSE and R2 spread for the supervised path.
     """
-    return CrossValidationPlot(result)
+    return CrossValidationPlot(result, **kwargs)
 
 
 __all__ = [

@@ -778,5 +778,5 @@ def cate_plot(source, **kwargs) -> CATEPlot:
     return CATEPlot(source, **kwargs)
 
 
-def synthetic_control_plot(result) -> SyntheticControlPlot:
-    return SyntheticControlPlot(result)
+def synthetic_control_plot(result, **kwargs) -> SyntheticControlPlot:
+    return SyntheticControlPlot(result, **kwargs)

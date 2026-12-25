@@ -14,6 +14,9 @@ pulls matplotlib through this file.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+
 _DEFAULT = "dawn"
 
 _PALETTES = {
@@ -161,6 +164,51 @@ _cmap_cache = {}
 _lang = "en"
 _LANGS = ("en", "zh")
 
+#: Sentinel distinguishing an omitted style argument from an explicit ``None``.
+UNSET = object()
+_STYLE = ContextVar("tbci_viz_style", default=None)
+
+
+def push_style(font=UNSET, title=UNSET, subtitle=UNSET, caption=UNSET):
+    """Activate per-panel text overrides for the duration of one render."""
+    state = {
+        "font": font,
+        "title": title,
+        "subtitle": subtitle,
+        "caption": caption,
+        "main_title_drawn": False,
+    }
+    return _STYLE.set(state)
+
+
+def pop_style(token):
+    """Restore the previous panel style after a render finishes."""
+    _STYLE.reset(token)
+
+
+def active_style():
+    """Return the active panel style state or ``None``."""
+    return _STYLE.get()
+
+
+def _resolve_heading(default_title, default_subtitle, *, consume=True):
+    state = _STYLE.get()
+    if state is None or not consume:
+        return default_title, default_subtitle
+    if state["main_title_drawn"]:
+        return default_title, default_subtitle
+    state["main_title_drawn"] = True
+    title = default_title if state["title"] is UNSET else state["title"]
+    subtitle = default_subtitle if state["subtitle"] is UNSET else state["subtitle"]
+    if title is None or not str(title).strip():
+        # An explicit empty title removes the complete heading block so no
+        # reserved title or subtitle strip remains above the plotting area.
+        return None, None
+    title = str(title)
+    if subtitle is None or not str(subtitle).strip():
+        return title, None
+    return title, str(subtitle)
+
 
 def available_languages():
     """Language codes accepted by :func:`set_language`."""
@@ -267,26 +315,117 @@ def tokens():
     return palette(_current)
 
 
-def topic_colors(n=None, name=None):
-    """Categorical colors for topics, cycling through the palette's topic order.
+def _hex_to_rgb01(color):
+    value = str(color).lstrip("#")
+    return tuple(int(value[i:i + 2], 16) / 255.0 for i in (0, 2, 4))
 
-    Each palette declares a ``cats`` order that puts saturated hues first and
-    near-white swatches last, so a two- or three-topic model never maps a topic
-    onto a tint that disappears on a white panel.
+
+def _rgb01_to_hex(rgb):
+    channels = [int(round(max(0.0, min(1.0, value)) * 255.0)) for value in rgb]
+    return "#%02x%02x%02x" % tuple(channels)
+
+
+def _srgb_to_lab(rgb):
+    linear = [
+        value / 12.92 if value <= 0.04045 else ((value + 0.055) / 1.055) ** 2.4
+        for value in rgb
+    ]
+    x = (0.4124564 * linear[0] + 0.3575761 * linear[1] + 0.1804375 * linear[2]) / 0.95047
+    y = (0.2126729 * linear[0] + 0.7151522 * linear[1] + 0.0721750 * linear[2]) / 1.00000
+    z = (0.0193339 * linear[0] + 0.1191920 * linear[1] + 0.9503041 * linear[2]) / 1.08883
+    eps = 0.008856
+    kappa = 903.3
+
+    def f(value):
+        return value ** (1.0 / 3.0) if value > eps else (kappa * value + 16.0) / 116.0
+
+    fx, fy, fz = f(x), f(y), f(z)
+    return (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+
+
+def _lab_distance(first, second):
+    return sum((a - b) ** 2 for a, b in zip(first, second)) ** 0.5
+
+
+def _extended_categorical(base, n):
+    import colorsys
+
+    base = list(base)
+    selected = []
+    selected_lab = []
+    for color in base:
+        if _relative_luminance(color) > 0.82:
+            continue
+        lab = _srgb_to_lab(_hex_to_rgb01(color))
+        if not selected_lab or min(_lab_distance(lab, other) for other in selected_lab) >= 18.0:
+            selected.append(color)
+            selected_lab.append(lab)
+        if len(selected) >= n:
+            return selected[:n]
+    candidates = []
+    seen = set(selected)
+    for step in range(48):
+        hue = step / 48.0
+        for lightness in (0.42, 0.50, 0.58, 0.66):
+            for saturation in (0.30, 0.40, 0.50):
+                rgb = colorsys.hls_to_rgb(hue, lightness, saturation)
+                hex_color = _rgb01_to_hex(rgb)
+                if hex_color in seen or _relative_luminance(hex_color) > 0.78:
+                    continue
+                seen.add(hex_color)
+                candidates.append(hex_color)
+    for color in base:
+        rgb = _hex_to_rgb01(color)
+        hue, lightness, saturation = colorsys.rgb_to_hls(*rgb)
+        for delta in (-0.10, 0.10):
+            shifted = colorsys.hls_to_rgb(
+                (hue + delta) % 1.0, max(0.34, min(0.66, lightness)),
+                max(0.34, min(0.52, saturation * 0.8)),
+            )
+            hex_color = _rgb01_to_hex(shifted)
+            if hex_color in seen or _relative_luminance(hex_color) > 0.76:
+                continue
+            seen.add(hex_color)
+            candidates.append(hex_color)
+    candidate_labs = [_srgb_to_lab(_hex_to_rgb01(color)) for color in candidates]
+    while len(selected) < n and candidates:
+        best_index = 0
+        best_score = -1.0
+        for index, lab in enumerate(candidate_labs):
+            nearest = min(
+                (_lab_distance(lab, other) for other in selected_lab),
+                default=_lab_distance(lab, (50.0, 0.0, 0.0)),
+            )
+            if nearest > best_score:
+                best_score = nearest
+                best_index = index
+        selected.append(candidates.pop(best_index))
+        selected_lab.append(candidate_labs.pop(best_index))
+    return selected[:n]
+
+
+def topic_colors(n=None, name=None):
+    """Categorical colors for topics, extending the palette for large K.
+
+    Small topic counts keep the palette's declared categorical order. Once a
+    figure needs more colors than the palette defines, additional colors are
+    chosen by maximum perceptual distance so adjacent topics stay separable.
     """
     colors = list(palette(name)["categorical"])
     if n is None:
         return colors
+    n = int(n)
     if n <= len(colors):
         return colors[:n]
-    return [colors[i % len(colors)] for i in range(n)]
+    extended = _extended_categorical(colors, n)
+    while len(extended) < n:
+        extended.append(colors[len(extended) % len(colors)])
+    return extended
 
 
 def topic_color(topic, n=None, name=None):
     """One categorical color keyed by topic index."""
-    colors = palette(name)["categorical"]
-    if n is not None and n <= len(colors):
-        return colors[int(topic) % int(n)]
+    colors = topic_colors(n, name) if n is not None else palette(name)["categorical"]
     return colors[int(topic) % len(colors)]
 
 
@@ -379,29 +518,61 @@ def readable_ink(background, *, dark=None, light="#ffffff"):
 # matplotlib styling
 
 
-def apply_matplotlib(plt):
-    """Install fonts and a quiet technical style on the pyplot rcParams."""
-    from matplotlib import font_manager
+_CJK_FONTS = [
+    "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
+    "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei",
+    "WenQuanYi Zen Hei", "SimHei", "Heiti SC", "Arial Unicode MS",
+]
+_INSTALLED_FONTS = None
 
+
+def _installed_font_names():
+    global _INSTALLED_FONTS
+    if _INSTALLED_FONTS is None:
+        from matplotlib import font_manager
+
+        _INSTALLED_FONTS = {font.name for font in font_manager.fontManager.ttflist}
+    return _INSTALLED_FONTS
+
+
+def _custom_font_chain(font):
+    if font is None:
+        return []
+    if isinstance(font, str):
+        values = [font]
+    else:
+        values = [str(item) for item in font]
+    return [value.strip() for value in values if value and value.strip()]
+
+
+def resolve_font(font=None):
+    """Resolve a user font into a fallback-safe matplotlib family list."""
+    installed = _installed_font_names()
+    cjk = [name for name in _CJK_FONTS if name in installed]
+    custom = _custom_font_chain(font)
+    merged = []
+    for name in custom + cjk + ["DejaVu Sans", "Arial"]:
+        if name not in merged:
+            merged.append(name)
+    return merged
+
+
+def matplotlib_rc(font=None, *, existing=None):
+    """Build the complete rcParams mapping for the active visual language."""
     t = tokens()
-    cjk = [
-        "Microsoft YaHei", "PingFang SC", "Hiragino Sans GB", "Noto Sans CJK SC",
-        "Noto Sans SC", "Source Han Sans SC", "WenQuanYi Micro Hei",
-        "WenQuanYi Zen Hei", "SimHei", "Heiti SC", "Arial Unicode MS",
-    ]
-    installed = {font.name for font in font_manager.fontManager.ttflist}
-    chosen = [name for name in cjk if name in installed]
-    existing = list(plt.rcParams.get("font.sans-serif", []))
-    merged = chosen + [name for name in existing if name not in chosen]
-    for fallback in ("DejaVu Sans", "Arial"):
-        if fallback not in merged:
-            merged.append(fallback)
-    plt.rcParams.update({
+    installed = _installed_font_names()
+    cjk = [name for name in _CJK_FONTS if name in installed]
+    custom = _custom_font_chain(font)
+    merged = []
+    for name in custom + cjk + list(existing or []) + ["DejaVu Sans", "Arial"]:
+        if name not in merged:
+            merged.append(name)
+    return {
         "font.family": "sans-serif",
         "font.sans-serif": merged,
         # DejaVu Mono lacks CJK glyphs; the trailing CJK faces let matplotlib
         # fall back per glyph so Chinese tokens render as text, not tofu boxes.
-        "font.monospace": ["DejaVu Sans Mono", "Consolas", "Courier New"] + chosen,
+        "font.monospace": (["DejaVu Sans Mono", "Consolas", "Courier New"] + cjk),
         "axes.unicode_minus": False,
         "figure.facecolor": t["surface"],
         "savefig.facecolor": t["surface"],
@@ -432,7 +603,42 @@ def apply_matplotlib(plt):
         "lines.linewidth": 1.45,
         "patch.linewidth": 0.0,
         "figure.dpi": 200,
-    })
+    }
+
+
+def apply_matplotlib(plt, font=None):
+    """Install fonts and a quiet technical style on the pyplot rcParams."""
+    existing = list(plt.rcParams.get("font.sans-serif", []))
+    plt.rcParams.update(matplotlib_rc(font, existing=existing))
+
+
+def apply_figure_font(fig, font=None):
+    """Stamp the resolved font on every text artist already present in a figure."""
+    family = resolve_font(font)
+    try:
+        from matplotlib.text import Text
+    except Exception:
+        return fig
+    for text in fig.findobj(Text):
+        text.set_fontfamily(family)
+    for ax in fig.axes:
+        for labels in (ax.get_xticklabels(), ax.get_yticklabels()):
+            for label in labels:
+                label.set_fontfamily(family)
+        if ax.title is not None:
+            ax.title.set_fontfamily(family)
+    return fig
+
+
+def plotly_font_family(font=None):
+    """CSS font-family chain for Plotly figures."""
+    custom = _custom_font_chain(font)
+    base = ["Helvetica Neue", "Helvetica", "Arial"] + _CJK_FONTS + ["sans-serif"]
+    merged = []
+    for name in custom + base:
+        if name not in merged:
+            merged.append(name)
+    return ", ".join("'%s'" % name if " " in name else name for name in merged)
 
 
 def style_axes(ax, *, grid="y", spines=("top", "right"), facecolor=None):
@@ -468,6 +674,10 @@ def header_reserve_in(fontsize=16.0, subtitle=True):
 def left_title(ax, title, subtitle=None, *, pad=None, fontsize=14.5):
     """Centered bold title with an optional subtitle beneath it."""
     t = tokens()
+    title, subtitle = _resolve_heading(title, subtitle)
+    if not title:
+        ax.set_title("")
+        return
     fontsize = max(float(fontsize), 14.5)
     if subtitle:
         # Offset the subtitle in points so its gap to the title is independent
@@ -496,6 +706,9 @@ def left_title(ax, title, subtitle=None, *, pad=None, fontsize=14.5):
 def figure_title(fig, title, subtitle=None, *, fontsize=16.0):
     """Centered figure header with an optional subtitle beneath it."""
     t = tokens()
+    title, subtitle = _resolve_heading(title, subtitle)
+    if not title:
+        return
     fontsize = max(float(fontsize), 16.0)
     height = float(fig.get_size_inches()[1])
     if height <= 0:
@@ -531,10 +744,31 @@ def figure_title(fig, title, subtitle=None, *, fontsize=16.0):
         pass
 
 
+def _resolve_caption(text):
+    state = _STYLE.get()
+    if state is not None:
+        if state["caption"] is not UNSET:
+            text = state["caption"]
+        elif state["title"] is None or (
+            state["title"] is not UNSET and not str(state["title"]).strip()
+        ):
+            # Without a title the complete heading and default footnote block
+            # collapses; a caller-supplied caption still renders.
+            return None
+    if text is None or not str(text).strip():
+        return None
+    return str(text)
+
+
 def note_text(fig, text, *, y=-0.01, fontsize=9.2):
     """Quiet footnote at the bottom of a figure."""
     t = tokens()
-    fig.text(0.012, y, text, ha="left", va="top", fontsize=fontsize,
+    resolved = _resolve_caption(text)
+    fig._tbci_caption_drawn = True
+    if resolved is None:
+        return
+    fig._tbci_caption_text = resolved
+    fig.text(0.012, y, resolved, ha="left", va="top", fontsize=fontsize,
              color=t["muted"])
 
 
@@ -716,10 +950,29 @@ def auto_legend(ax, *args, **kwargs):
 
 
 def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
-                  margin=None, subtitle=None):
+                  margin=None, subtitle=None, caption=None, font=None):
     """Apply the academic plate style to a Plotly figure in place."""
     t = tokens()
-    title_text = title
+    state = _STYLE.get()
+    if state is not None:
+        if title is not None and not state["main_title_drawn"]:
+            state["main_title_drawn"] = True
+            if state["title"] is not UNSET:
+                title = state["title"]
+            if state["subtitle"] is not UNSET:
+                subtitle = state["subtitle"]
+        if state["caption"] is not UNSET:
+            caption = state["caption"]
+        if font is None and state["font"] is not UNSET:
+            font = state["font"]
+    if title is not None and not str(title).strip():
+        title = None
+        subtitle = None
+    if title is None:
+        subtitle = None
+    elif subtitle is not None and not str(subtitle).strip():
+        subtitle = None
+    title_text = title or ""
     if title and subtitle:
         title_text = (
             f"<span style='font-size:19px;font-weight:700;color:{t['ink']}'>{title}</span>"
@@ -734,15 +987,22 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
         title_font=dict(size=12.5, color=t["ink_soft"]),
         automargin=True,
     )
+    resolved_margin = dict(margin or dict(
+        l=64, r=22, t=84 if (title and subtitle) else (62 if title else 34), b=54,
+    ))
+    if title is None:
+        resolved_margin["t"] = min(resolved_margin.get("t", 34), 34)
+    if caption is not None and str(caption).strip():
+        resolved_margin["b"] = max(resolved_margin.get("b", 54), 88)
     layout = dict(
         template="plotly_white",
         paper_bgcolor=t["surface"],
         plot_bgcolor=t["surface"],
         font=dict(
-            family="'Helvetica Neue', Helvetica, Arial, 'Microsoft YaHei', 'PingFang SC', 'Noto Sans CJK SC', sans-serif",
+            family=plotly_font_family(font),
             size=12.5, color=t["ink"],
         ),
-        colorway=t["sequence"],
+        colorway=topic_colors(max(len(t["sequence"]), 16)),
         title=dict(
             text=title_text, x=0.5, xanchor="center", y=0.98, yanchor="top",
             font=dict(size=19, color=t["ink"]),
@@ -759,11 +1019,32 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
             font=dict(color=t["ink"], size=11.5),
         ),
         showlegend=showlegend,
-        margin=margin or dict(l=64, r=22, t=84 if (title and subtitle) else 62, b=54),
+        margin=resolved_margin,
     )
     if height is not None:
         layout["height"] = height
     if width is not None:
         layout["width"] = width
     fig.update_layout(**layout)
+    if caption is not None and str(caption).strip():
+        add_plotly_caption(fig, caption)
+    return fig
+
+
+def add_plotly_caption(fig, text, *, y=-0.145):
+    """Attach a footnote below a Plotly panel and reserve bottom margin."""
+    if text is None or not str(text).strip():
+        return fig
+    t = tokens()
+    try:
+        current = fig.layout.margin.b
+        bottom = max(int(current) if current is not None else 54, 88)
+    except Exception:
+        bottom = 88
+    fig.update_layout(margin=dict(b=bottom))
+    fig.add_annotation(
+        x=0.0, y=y, xref="paper", yref="paper",
+        text=str(text), showarrow=False, xanchor="left", yanchor="top",
+        align="left", font=dict(size=10.8, color=t["muted"]),
+    )
     return fig

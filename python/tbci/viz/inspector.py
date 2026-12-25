@@ -155,27 +155,35 @@ class DocumentInspector(Panel):
 
     def _figure(self, *, figsize=None, **kwargs):
         plt = _require("matplotlib.pyplot", "viz")
-        theme.apply_matplotlib(plt)
-        width = float(figsize[0]) if figsize else 8.6
-        # This panel places chips and cards from renderer-measured pixel widths,
-        # so the final canvas height is derived before drawing the axes.
-        probe = plt.figure(figsize=(width, 6.0))
-        lines, line_h = self._measure(probe)
-        plt.close(probe)
-        n_lines = len(lines)
-        text_extra = 1 if self._truncated else 0
-        text_h = max(0.38, (n_lines + text_extra) * line_h / probe.dpi + 0.10)
-        theta_h = max(0.95, 0.25 * len(self._top) + 0.45)
-        neigh_h = 0.56 * max(len(self._neighbors), 1) + 0.06
-        header = theme.header_reserve_in(16.0, subtitle=True)
-        section = 0.72
-        needed = (header + section + theta_h + 0.36 + 0.12
-                  + section + text_h + 0.12 + section + neigh_h + 0.10)
-        height = max(needed, float(figsize[1])) if figsize else needed
-        fig = plt.figure(figsize=(width, height))
-        self._draw(fig, lines=lines, line_h=line_h, theta_h=theta_h,
-                   text_h=text_h, neigh_h=neigh_h, header=header,
-                   section=section, fig_width=width)
+        with self._style_scope():
+            with self._rc_context(plt):
+                theme.apply_matplotlib(plt, font=self._font_value())
+                width = float(figsize[0]) if figsize else 8.6
+                # This panel places chips and cards from renderer-measured pixel widths,
+                # so the final canvas height is derived before drawing the axes.
+                probe = plt.figure(figsize=(width, 6.0))
+                lines, line_h = self._measure(probe)
+                plt.close(probe)
+                n_lines = len(lines)
+                text_extra = 1 if self._truncated else 0
+                text_h = max(0.38, (n_lines + text_extra) * line_h / probe.dpi + 0.10)
+                theta_h = max(0.95, 0.25 * len(self._top) + 0.45)
+                neigh_h = 0.56 * max(len(self._neighbors), 1) + 0.06
+                if self._title_hidden():
+                    header = 0.0
+                else:
+                    header = theme.header_reserve_in(
+                        16.0, subtitle=not self._subtitle_hidden(),
+                    )
+                section = 0.72
+                needed = (header + section + theta_h + 0.36 + 0.12
+                          + section + text_h + 0.12 + section + neigh_h + 0.10)
+                height = max(needed, float(figsize[1])) if figsize else needed
+                fig = plt.figure(figsize=(width, height))
+                self._draw(fig, lines=lines, line_h=line_h, theta_h=theta_h,
+                           text_h=text_h, neigh_h=neigh_h, header=header,
+                           section=section, fig_width=width)
+                self._finish_figure(fig)
         return fig
 
     def _figsize(self):

@@ -358,7 +358,9 @@ class _InteractiveFigure:
         return getattr(self.figure, name)
 
 
-def term_topic_browser(model, *, n=10, mode="prob", show_header=True):
+def term_topic_browser(model, *, n=10, mode="prob", show_header=True, font=None,
+                       title=theme.UNSET, subtitle=theme.UNSET,
+                       caption=theme.UNSET):
     """Interactive topic overview: seriated heatmap plus a term browser."""
     go = _require("plotly.graph_objects", "viz")
     from plotly.subplots import make_subplots
@@ -414,16 +416,25 @@ def term_topic_browser(model, *, n=10, mode="prob", show_header=True):
         steps.append(dict(
             label=theme.tr("Topic {t}", "主题 {t}", t=topic), method="update", args=[{"visible": visible}],
         ))
+    default_title = theme.tr(
+        "{model} · topics and their words", "{model} · 主题与代表词",
+        model=cap.name,
+    ) if show_header else None
+    default_subtitle = theme.tr(
+        "Select a topic to inspect its leading words; the matrix stays ordered",
+        "切换主题查看代表词，相似度矩阵保持聚类顺序",
+    ) if show_header else None
+    resolved_title = default_title if title is theme.UNSET else title
+    resolved_subtitle = default_subtitle if subtitle is theme.UNSET else subtitle
+    resolved_caption = None if caption is theme.UNSET else caption
     theme.plotly_layout(
         fig,
-        title=theme.tr("{model} · topics and their words", "{model} · 主题与代表词", model=cap.name)
-        if show_header else None,
-        subtitle=theme.tr(
-            "Select a topic to inspect its leading words; the matrix stays ordered",
-            "切换主题查看代表词，相似度矩阵保持聚类顺序",
-        ) if show_header else None,
+        title=resolved_title,
+        subtitle=resolved_subtitle,
+        caption=resolved_caption,
         height=500, width=1080, showlegend=False,
-        margin=dict(l=66, r=36, t=58 if not show_header else 124, b=56),
+        margin=dict(l=66, r=36, t=58 if not resolved_title else 124, b=56),
+        font=font,
     )
     fig.update_layout(
         updatemenus=[dict(
