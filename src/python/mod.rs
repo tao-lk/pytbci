@@ -1,14 +1,4 @@
-//! PyO3 bindings: a Pythonic `LDA` + `Corpus` surface over the SparseLDA core.
-//!
-//! The compiled module is exposed to Python as `topica._topica`
-//! (see pyproject.toml). A thin pure-Python package re-exports it.
-//!
-//! Design notes:
-//!  * The heavy Gibbs sampling runs inside `Python::allow_threads`, so other
-//!    Python threads keep running during training.
-//!  * `LDA.fit` ports the averaging loop from `src/bin/train.rs` (the only
-//!    pipeline logic that lived in the binary rather than the library), so the
-//!    Python results match the `train` CLI exactly for a given seed.
+//! PyO3 bindings for the retained topic-model classes and shared helpers.
 
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
@@ -22,29 +12,13 @@ use pyo3::types::{PyDict, PyList, PyTuple};
 use numpy::ndarray::{Array1, Array2, Array3};
 use numpy::{PyArray1, PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
 
-use crate::bertopic;
-use crate::cvb0_ext::Cvb0ToModel; // re-adds Cvb0::to_topic_model (TopicModel lives in topica)
-use crate::detm;
+use crate::cvb0_ext::Cvb0ToModel;
 use crate::dmr;
 use crate::dtm;
-use crate::etm;
-use crate::etm_vae;
-use crate::fastopic;
-use crate::gsdmm;
-use crate::hdp;
-use crate::hlda;
-use crate::infoctm;
 use crate::keyatm;
-use crate::labeled;
-use crate::lsa;
-use crate::nmf;
-use crate::pa;
 use crate::prodlda;
-use crate::pt;
 use crate::sage;
-use crate::seeded;
 use crate::slda;
-use crate::top2vec;
 use crate::variational::LogisticNormalModel;
 
 use rand::{Rng, SeedableRng};
@@ -55,86 +29,181 @@ use regex::Regex;
 
 use crate::corpus;
 use crate::model::TopicModel;
-use crate::{
-    coherence as coh, ctm, cvb0, lightlda, optimize, output, sampler, spectral, sts, warplda,
-};
+use crate::{ctm, cvb0, lightlda, optimize, output, sampler, spectral, sts, warplda};
 
-// Binding submodules carved out of the original monolithic python.rs:
-//   arrays — ndarray <-> serializable-state adapters
-//   error  — argument validation + finite-ness guards + count `from_py_with` hooks
-//   save   — model tag table + write_state/read_state over crate::saveformat
-//   corpus — the `Corpus` pyclass (bound as `py_corpus` to avoid clashing with
-//            the `crate::corpus` import; the file is corpus.rs)
 mod arrays;
+mod detm;
 mod error;
-// Model legs (one pyclass family per file; each does `use super::*`).
-mod author_topic;
-mod btm;
-mod cor_ex;
-mod csatm;
-mod disclda;
-mod embedding_cluster;
-mod factorial_lda;
-mod gaussian_lda;
-mod guided_nmf;
-mod hierarchical;
-mod idealpoint;
-mod keynmf;
-mod mg_lda;
-mod neural;
-mod nmf_lsa;
-mod online_lda;
-mod party_embeddings;
-mod pltm;
 #[path = "corpus.rs"]
 mod py_corpus;
-mod rtm;
 mod save;
 mod scholar;
-mod semantic_signal_separation;
-mod sentence_ideal;
-mod sits;
-mod tbip;
-mod thread_tm;
-mod tlda;
-mod topical_ngrams;
 mod topics_over_time;
-mod wordfish;
-mod wordshoal;
 use arrays::*;
-use author_topic::AuthorTopic;
-use btm::BTM;
-use cor_ex::CorEx;
-use csatm::CSATM;
-use disclda::DiscLDA;
-use embedding_cluster::{BERTopic, Top2Vec};
+use detm::DETM;
 use error::*;
-use factorial_lda::FactorialLDA;
-use gaussian_lda::GaussianLDA;
-use guided_nmf::GuidedNMF;
-use hierarchical::{HLDA, PA};
-use idealpoint::IdealPointTM;
-use keynmf::KeyNMF;
-use mg_lda::MGLDA;
-use neural::{CombinedTM, InfoCTM, ProdLDA, ZeroShotTM, DETM, ETM};
-use nmf_lsa::{LSA, NMF};
-use online_lda::OnlineLDA;
-use party_embeddings::PartyEmbeddings;
-use pltm::PolylingualLDA;
 use py_corpus::Corpus;
-use rtm::RTM;
 use save::*;
 use scholar::Scholar;
-use semantic_signal_separation::SemanticSignalSeparation;
-use sentence_ideal::IdealPointSentenceTM;
-use sits::SITS;
-use tbip::TBIP;
-use thread_tm::TreeFieldTM;
-use tlda::TensorLDA;
-use topical_ngrams::TopicalNGrams;
 use topics_over_time::TopicsOverTime;
-use wordfish::Wordfish;
-use wordshoal::Wordshoal;
+
+mod coh {
+    use super::HashMap;
+
+pub const SENTINEL: u32 = u32::MAX;
+
+fn merged_starts(positions: &[u32], w: u32, s_max: u32) -> Vec<(u32, u32)> {
+    let mut out: Vec<(u32, u32)> = Vec::with_capacity(positions.len());
+    for &p in positions {
+        let lo = p.saturating_sub(w - 1);
+        let hi = p.min(s_max);
+        if lo > hi {
+            continue;
+        }
+        if let Some(last) = out.last_mut() {
+            if lo <= last.1 + 1 {
+                // Overlapping or adjacent: extend the current run.
+                if hi > last.1 {
+                    last.1 = hi;
+                }
+                continue;
+            }
+        }
+        out.push((lo, hi));
+    }
+    out
+}
+
+fn interval_len(merged: &[(u32, u32)]) -> u64 {
+    merged.iter().map(|&(lo, hi)| (hi - lo + 1) as u64).sum()
+}
+
+fn intersect_len(a: &[(u32, u32)], b: &[(u32, u32)]) -> u64 {
+    let (mut i, mut j) = (0usize, 0usize);
+    let mut total = 0u64;
+    while i < a.len() && j < b.len() {
+        let lo = a[i].0.max(b[j].0);
+        let hi = a[i].1.min(b[j].1);
+        if lo <= hi {
+            total += (hi - lo + 1) as u64;
+        }
+        if a[i].1 < b[j].1 {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    total
+}
+
+pub fn cooccurrence(
+    docs: &[Vec<u32>],
+    num_relevant: usize,
+    pairs: &[(u32, u32)],
+    window: u32,
+) -> (Vec<f64>, Vec<f64>, f64) {
+    let mut occ = vec![0.0f64; num_relevant];
+    let mut co = vec![0.0f64; pairs.len()];
+    let mut n_windows = 0.0f64;
+
+    // Adjacency keyed on the smaller endpoint, so each pair is visited once.
+    let mut adj: Vec<Vec<(u32, u32)>> = vec![Vec::new(); num_relevant];
+    for (pidx, &(a, b)) in pairs.iter().enumerate() {
+        adj[a as usize].push((b, pidx as u32));
+    }
+
+    let mut posmap: HashMap<u32, Vec<u32>> = HashMap::new();
+    let mut merged: HashMap<u32, Vec<(u32, u32)>> = HashMap::new();
+
+    for doc in docs {
+        let l = doc.len();
+        if l == 0 {
+            continue;
+        }
+        let w = if window > 0 { window as usize } else { l };
+        let num_win = if l <= w { 1 } else { l - w + 1 };
+        n_windows += num_win as f64;
+
+        // Group the relevant tokens by word; positions stay ascending.
+        posmap.clear();
+        for (i, &id) in doc.iter().enumerate() {
+            if id != SENTINEL {
+                posmap.entry(id).or_default().push(i as u32);
+            }
+        }
+        if posmap.is_empty() {
+            continue;
+        }
+
+        if l <= w {
+            // One whole-document window: boolean presence per word / pair.
+            for &a in posmap.keys() {
+                occ[a as usize] += 1.0;
+                for &(b, pidx) in &adj[a as usize] {
+                    if posmap.contains_key(&b) {
+                        co[pidx as usize] += 1.0;
+                    }
+                }
+            }
+        } else {
+            let s_max = (l - w) as u32; // valid starts: [0, s_max], count l - w + 1
+            merged.clear();
+            for (&a, positions) in posmap.iter() {
+                let m = merged_starts(positions, w as u32, s_max);
+                occ[a as usize] += interval_len(&m) as f64;
+                merged.insert(a, m);
+            }
+            for &a in posmap.keys() {
+                let ma = &merged[&a];
+                for &(b, pidx) in &adj[a as usize] {
+                    if let Some(mb) = merged.get(&b) {
+                        co[pidx as usize] += intersect_len(ma, mb) as f64;
+                    }
+                }
+            }
+        }
+    }
+    (occ, co, n_windows)
+}
+}
+
+mod hdp {
+    use rand::Rng;
+
+// Divergence backstop for resampled concentrations.
+pub(crate) const DEFAULT_CONCENTRATION_MAX: f64 = 1e6;
+
+fn sample_normal<R: Rng>(rng: &mut R) -> f64 {
+    // Box-Muller.
+    let u1: f64 = rng.gen::<f64>().max(1e-300);
+    let u2: f64 = rng.gen::<f64>();
+    (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+}
+
+pub fn sample_gamma<R: Rng>(shape: f64, rng: &mut R) -> f64 {
+    if shape < 1.0 {
+        let g = sample_gamma(shape + 1.0, rng);
+        let u: f64 = rng.gen::<f64>().max(1e-300);
+        return g * u.powf(1.0 / shape);
+    }
+    let d = shape - 1.0 / 3.0;
+    let c = 1.0 / (9.0 * d).sqrt();
+    loop {
+        let x = sample_normal(rng);
+        let v = (1.0 + c * x).powi(3);
+        if v <= 0.0 {
+            continue;
+        }
+        let u: f64 = rng.gen::<f64>();
+        if u < 1.0 - 0.0331 * x * x * x * x {
+            return d * v;
+        }
+        if u.ln() < 0.5 * x * x + d * (1.0 - v + v.ln()) {
+            return d * v;
+        }
+    }
+}
+}
 
 /// Run `f` on a rayon pool of `num_threads` workers, or on the global pool (all
 /// cores) when `num_threads` is `None`/0. The variational fits are deterministic
@@ -150,7 +219,6 @@ fn run_with_threads<T: Send, F: FnOnce() -> T + Send>(num_threads: Option<usize>
     }
 }
 
-// Per-model serializable snapshots (ndarray fields stored as Arr2/Arr3/Vec).
 #[derive(serde::Serialize, serde::Deserialize)]
 struct LdaState {
     num_topics: usize,
@@ -186,12 +254,14 @@ struct LdaState {
     #[serde(default)]
     theta_draws: Option<Arr3f32>,
 }
+
 /// Legacy DMR saves predate the baseline-α prior (#563); they were fit with an
 /// implicit symmetric prior of 1.0, so a missing `alpha` deserializes to 1.0 (see
 /// the field note below on the bincode `serde(default)` limitation).
 fn dmr_legacy_alpha() -> f64 {
     1.0
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct DmrState {
     num_topics: usize,
@@ -229,27 +299,7 @@ struct DmrState {
     #[serde(default)]
     alpha_epsilon: f64,
 }
-#[derive(serde::Serialize, serde::Deserialize)]
-struct LabeledState {
-    alpha: f64,
-    beta: f64,
-    seed: u64,
-    fitted: bool,
-    num_topics: usize,
-    phi: Option<Arr2>,
-    theta: Option<Arr2>,
-    label_vocab: Vec<String>,
-    corpus: Option<corpus::Corpus>,
-    #[serde(default)]
-    topic_names: Vec<String>,
-    #[serde(default)]
-    log_likelihood_history: Vec<(usize, f64)>,
-    #[serde(default)]
-    converged: bool,
-    // Thinned MCMC theta draws (num_draws, num_docs, num_topics), f32.
-    #[serde(default)]
-    theta_draws: Option<Arr3f32>,
-}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SageState {
     num_topics: usize,
@@ -289,28 +339,33 @@ struct SageState {
     #[serde(default)]
     kappa_i: Vec<Vec<f64>>,
 }
+
 /// serde default for the bound of a model saved before convergence tracking
 /// existed: NaN signals "unknown", distinct from a real bound of 0.
 fn nan() -> f64 {
     f64::NAN
 }
+
 /// serde default value for `SageState::prior` — the pre-sparse behaviour was the
 /// Gaussian ridge, so that is the correct default value. (This does not itself
 /// migrate old files; see the note on the field.)
 fn default_gaussian_prior() -> String {
     "gaussian".to_string()
 }
+
 /// serde default for the variational-covariance mode on models saved before the
 /// `variational` field existed: "laplace" (the original full-covariance E-step).
 fn default_variational() -> String {
     "laplace".to_string()
 }
+
 /// serde default for `init_spectral` on models saved before the field existed.
 /// Those predate the spectral base (issue #220), so they were fit with a random
 /// base β; default to `false` to describe how they were actually fit.
 fn default_false() -> bool {
     false
 }
+
 /// Serde default for `concentration_max`. NOTE: `HdpState` is positional bincode,
 /// so `#[serde(default)]` never actually runs for an old save — the field was
 /// inserted mid-struct, so a pre-#433 save fails to load (misaligned fields / EOF)
@@ -319,6 +374,7 @@ fn default_false() -> bool {
 fn default_concentration_max() -> f64 {
     hdp::DEFAULT_CONCENTRATION_MAX
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct CtmState {
     num_topics: usize,
@@ -349,6 +405,7 @@ struct CtmState {
     #[serde(default)]
     initialization: Option<String>,
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct StmState {
     num_topics: usize,
@@ -394,6 +451,7 @@ struct StmState {
     #[serde(default)]
     groups: Vec<usize>,
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct StsState {
     num_topics: usize,
@@ -423,27 +481,7 @@ struct StsState {
     #[serde(default)]
     initialization: Option<String>,
 }
-#[derive(serde::Serialize, serde::Deserialize)]
-struct HdpState {
-    alpha: f64,
-    gamma: f64,
-    eta: f64,
-    seed: u64,
-    resample_conc: bool,
-    #[serde(default = "default_concentration_max")]
-    concentration_max: f64,
-    fitted: bool,
-    num_topics: usize,
-    learned_alpha: f64,
-    learned_gamma: f64,
-    beta: Option<Arr2>,
-    theta: Option<Arr2>,
-    corpus: Option<corpus::Corpus>,
-    #[serde(default)]
-    trace: Vec<(usize, usize, f64, f64, f64)>,
-    #[serde(default)]
-    topic_names: Vec<String>,
-}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct DtmState {
     num_topics: usize,
@@ -471,6 +509,7 @@ struct DtmState {
     #[serde(default)]
     doc_topic: Option<Arr2>,
 }
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct SldaState {
     num_topics: usize,
@@ -496,113 +535,15 @@ struct SldaState {
     #[serde(default = "default_slda_inference")]
     inference: String,
 }
+
 fn default_slda_inference() -> String {
     "variational".to_string()
 }
+
 fn default_pseudo_doc_prior() -> f64 {
     0.1
 }
-#[derive(serde::Serialize, serde::Deserialize)]
-struct PtState {
-    num_topics: usize,
-    num_pseudo: usize,
-    alpha: f64,
-    beta: f64,
-    // Added mid-struct (#491). The state is positional bincode, so serde(default)
-    // does NOT migrate a pre-#491 PT save — those simply fail to load rather than
-    // defaulting to 0.1. Accepted pre-v1.0 (only local saves exist); the default
-    // fn covers forward-compatible formats and fresh in-memory construction.
-    #[serde(default = "default_pseudo_doc_prior")]
-    pseudo_doc_prior: f64,
-    seed: u64,
-    fitted: bool,
-    phi: Option<Arr2>,
-    theta: Option<Arr2>,
-    corpus: Option<corpus::Corpus>,
-    #[serde(default)]
-    topic_names: Vec<String>,
-    #[serde(default)]
-    log_likelihood_history: Vec<(usize, f64)>,
-    #[serde(default)]
-    converged: bool,
-    // Appended last with a default so older self-describing saves still load; the
-    // positional bincode format cannot round-trip a genuine pre-threading save
-    // regardless (see the `pseudo_doc_prior` note above), so this is only a soft
-    // default.
-    #[serde(default = "default_num_threads")]
-    num_threads: usize,
-}
-#[derive(serde::Serialize, serde::Deserialize)]
-struct GsdmmState {
-    k_max: usize,
-    alpha: f64,
-    beta: f64,
-    seed: u64,
-    fitted: bool,
-    num_used: usize,
-    phi: Option<Arr2>,
-    theta: Option<Arr2>,
-    doc_cluster: Vec<usize>,
-    corpus: Option<corpus::Corpus>,
-    #[serde(default)]
-    trace: Vec<(usize, usize, f64)>,
-    #[serde(default)]
-    topic_names: Vec<String>,
-    // Retained Gibbs state for held-out `transform`. `serde(default)` -> None on
-    // pre-transform saves, which `transform` reports with a clear "refit" error.
-    #[serde(default)]
-    model: Option<gsdmm::GsdmmModel>,
-}
-#[derive(serde::Serialize, serde::Deserialize)]
-struct SeededState {
-    num_topics: usize,
-    alpha: f64,
-    beta: f64,
-    weight: f64,
-    seed: u64,
-    fitted: bool,
-    topic_names: Vec<String>,
-    phi: Option<Arr2>,
-    theta: Option<Arr2>,
-    corpus: Option<corpus::Corpus>,
-    #[serde(default)]
-    log_likelihood_history: Vec<(usize, f64)>,
-    #[serde(default)]
-    converged: bool,
-    // Seed metadata: persisted so load() restores the model faithfully.
-    // seed_names / seed_words allow re-fit without re-supplying the keyword dict;
-    // residual is the count of unseeded fallback topics.
-    #[serde(default)]
-    seed_names: Vec<String>,
-    #[serde(default)]
-    seed_words: Vec<Vec<String>>,
-    #[serde(default)]
-    residual: usize,
-    // Seed-prior construction ("frequency" | "uniform"). An older save predates
-    // this field and used the uniform fixed-mass scheme, so default to "uniform".
-    #[serde(default = "seeded_prior_legacy_default")]
-    seed_prior: String,
-    // Seed-to-vocabulary matcher. Older saves predate these and used exact literal,
-    // case-sensitive matching, so default to "fixed" / case-sensitive.
-    #[serde(default = "seeded_match_legacy_default")]
-    seed_match: String,
-    #[serde(default)]
-    case_insensitive: bool,
-    // Sampler backend flags.
-    #[serde(default)]
-    warp: bool,
-    #[serde(default)]
-    cvb0: bool,
-    // Thinned MCMC theta draws (num_draws, num_docs, num_topics), f32.
-    #[serde(default)]
-    theta_draws: Option<Arr3f32>,
-}
-fn seeded_prior_legacy_default() -> String {
-    "uniform".to_string()
-}
-fn seeded_match_legacy_default() -> String {
-    "fixed".to_string()
-}
+
 #[derive(serde::Serialize, serde::Deserialize)]
 struct KeyAtmState {
     num_topics: usize,
@@ -634,13 +575,10 @@ struct KeyAtmState {
     #[serde(default)]
     theta_draws: Option<Arr3f32>,
 }
+
 fn default_num_threads() -> usize {
     1
 }
-
-// ---------------------------------------------------------------------------
-// Corpus building from in-memory tokenised documents
-// ---------------------------------------------------------------------------
 
 /// Build a `corpus::Corpus` from already-tokenised documents.
 ///
@@ -1015,14 +953,6 @@ fn build_with_fixed_vocab(
     Ok((corpus, kept_indices))
 }
 
-// ---------------------------------------------------------------------------
-// Corpus pyclass
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// LDA pyclass
-// ---------------------------------------------------------------------------
-
 /// Deliver one progress tick to `cb` and report whether the fit should keep
 /// going. Returns `true` to continue, `false` to abort.
 ///
@@ -1180,7 +1110,7 @@ fn resolve_progress(
     let kwargs = PyDict::new_bound(py);
     let _ = kwargs.set_item("label", label);
     Ok(py
-        .import_bound("topica")
+        .import_bound("tbci")
         .and_then(|t| t.getattr("progress"))
         .and_then(|p| p.call((), Some(&kwargs)))
         .ok()
@@ -1208,7 +1138,7 @@ fn emit_progress_ll_ppl(
 /// :class:`Corpus` or a list of token lists. After fitting, the estimated
 /// distributions are available as :attr:`topic_word` (φ) and
 /// :attr:`doc_topic` (θ).
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct LDA {
     num_topics: usize,
     alpha_sum: Option<f64>,
@@ -2876,10 +2806,6 @@ impl LDA {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Averaging helpers (ported from src/bin/train.rs)
-// ---------------------------------------------------------------------------
-
 /// Snapshot the current smoothed topic-word distribution into `acc[word][topic]`.
 fn accumulate_phi(m: &TopicModel, acc: &mut [Vec<f64>]) {
     for word_id in 0..m.num_types {
@@ -2908,16 +2834,6 @@ fn accumulate_theta(m: &TopicModel, c: &corpus::Corpus, acc: &mut [Vec<f64>]) {
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// Thinned MCMC theta-draw retention (issue #31)
-// ---------------------------------------------------------------------------
-//
-// A single normalized θ snapshot from the current sampler state, kept as f32 to
-// halve the (num_draws × D × K) store. Collected on a ring buffer during the
-// main sweep loop so the retained draws are the converged tail of the chain;
-// `composition_theta` then propagates real cross-sweep variance instead of the
-// within-document Dirichlet approximation.
 
 /// Thinning period given the run length and how many draws we want to keep:
 /// take ~`2·cap` snapshots over the run so the kept `cap` (ring-buffered) sit in
@@ -3122,10 +3038,6 @@ fn draws_to_array3(
     }
     Some(arr)
 }
-
-// ---------------------------------------------------------------------------
-// Parallel Gibbs sampling (MALLET-style approximate distributed sampling)
-// ---------------------------------------------------------------------------
 
 /// Split `n` items into up to `parts` contiguous, balanced ranges.
 fn partition_ranges(n: usize, parts: usize) -> Vec<(usize, usize)> {
@@ -3374,87 +3286,6 @@ fn parallel_sweep_dmr_batched(
     reconcile_worker_outs(model, outs, &original_ttc, &original_tpt);
 }
 
-/// One approximate-parallel restricted Gibbs sweep for **Labeled LDA**. Same
-/// AD-LDA partition-and-merge as [`parallel_sweep_dmr_batched`], but the workers
-/// sample with [`labeled::run_sweep_labeled`], which restricts each token to its
-/// document's allowed-topic set. `run_sweep_labeled` operates on a whole
-/// `TopicModel` (via its packed-table methods) and indexes `model.doc_topics[d]`,
-/// so each worker is handed a lightweight `TopicModel` carrying a clone of the
-/// shared count tables and only its *slice* of `doc_topics` — indices then line
-/// up with `docs[start..end]` / `allowed[start..end]`. The additive merge stays
-/// exact: a worker touches only its own documents' tokens relative to the shared
-/// snapshot, and a topic disallowed for every doc in the slice contributes a zero
-/// net delta. Deterministic for a fixed `num_threads`/`batch`/`sweep_seed`.
-fn parallel_sweep_labeled_batched(
-    model: &mut TopicModel,
-    docs: &[Vec<u32>],
-    allowed: &[Vec<usize>],
-    num_threads: usize,
-    sweep_seed: u64,
-    batch: usize,
-) {
-    let batch = batch.max(1);
-    let k = model.num_topics;
-    let v = model.num_types;
-    let mask = model.topic_mask;
-    let bits = model.topic_bits;
-    let alpha = model.alpha.clone();
-    let alpha_sum = model.alpha_sum;
-    let beta = model.beta;
-    let beta_sum = model.beta_sum;
-    let ranges = partition_ranges(docs.len(), num_threads);
-
-    let original_ttc = model.type_topic_counts.clone();
-    let original_tpt = model.tokens_per_topic.clone();
-    let dt_all = &model.doc_topics;
-
-    let outs: Vec<WorkerOut> = ranges
-        .par_iter()
-        .enumerate()
-        .map(|(wid, &(start, end))| {
-            // A per-worker model that shares the global count tables but carries
-            // only this partition's doc_topics, so run_sweep_labeled's 0-based
-            // document loop aligns with docs[start..end] / allowed[start..end].
-            let mut wm = TopicModel {
-                num_topics: k,
-                num_types: v,
-                topic_mask: mask,
-                topic_bits: bits,
-                alpha: alpha.clone(),
-                alpha_sum,
-                beta,
-                beta_sum,
-                type_topic_counts: original_ttc.clone(),
-                tokens_per_topic: original_tpt.clone(),
-                doc_topics: dt_all[start..end].to_vec(),
-            };
-            let mut rng = Pcg64Mcg::seed_from_u64(
-                sweep_seed ^ (wid as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15),
-            );
-            for _ in 0..batch {
-                labeled::run_sweep_labeled(
-                    &mut wm,
-                    &docs[start..end],
-                    &allowed[start..end],
-                    &mut rng,
-                );
-            }
-            WorkerOut {
-                ttc: wm.type_topic_counts,
-                tpt: wm.tokens_per_topic,
-                start,
-                dt: wm.doc_topics,
-            }
-        })
-        .collect();
-
-    reconcile_worker_outs(model, outs, &original_ttc, &original_tpt);
-}
-
-// ---------------------------------------------------------------------------
-// Held-out evaluation: Wallach et al. (2009) left-to-right estimator
-// ---------------------------------------------------------------------------
-
 /// Dense per-topic φ(word | topic) vectors for each distinct word in `doc`,
 /// under the fixed trained model. Decoding each word's packed sparse entries
 /// once removes the repeated O(K) linear scans of `get_type_topic_count` from
@@ -3678,7 +3509,7 @@ pub(crate) fn coherence_dispatch<'py>(
     let kwargs = pyo3::types::PyDict::new_bound(py);
     kwargs.set_item("coherence_type", coherence_type)?;
     kwargs.set_item("n", n)?;
-    let coh = py.import_bound("topica")?.getattr("coherence")?;
+    let coh = py.import_bound("tbci")?.getattr("coherence")?;
     let result = match texts {
         Some(t) => coh.call((topics, t.clone()), Some(&kwargs))?,
         None => {
@@ -3956,10 +3787,6 @@ fn js_divergence(p: &[f64], q: &[f64]) -> f64 {
     }
     d.max(0.0)
 }
-
-// ---------------------------------------------------------------------------
-// DMR: Dirichlet-Multinomial Regression topic model
-// ---------------------------------------------------------------------------
 
 /// Per-document topic-count vectors `[num_docs][num_topics]`.
 fn doc_topic_counts(doc_topics: &[Vec<u32>], k: usize) -> Vec<Vec<f64>> {
@@ -4254,7 +4081,7 @@ fn build_time_index(
 /// of document features: ``α_{d,t} = exp(λ_t · x_d)``. After fitting, the
 /// learned weights are available as :attr:`feature_effects` — how each covariate
 /// shifts each topic's prevalence.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct DMR {
     num_topics: usize,
     beta: f64,
@@ -5537,780 +5364,6 @@ impl DMR {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Labeled LDA
-// ---------------------------------------------------------------------------
-
-/// Supervised topic model (Ramage et al., 2009): each document carries a set of
-/// labels, each label is a topic, and a document's tokens are constrained to its
-/// labels' topics. The number of topics is the number of distinct labels.
-///
-/// Documents with an empty label set are treated as unconstrained (all topics).
-#[pyclass(module = "topica")]
-pub struct LabeledLDA {
-    alpha: f64,
-    beta: f64,
-    seed: u64,
-    // CVB0 deterministic collapsed-variational inference (masked γ per document)
-    // instead of the default restricted SparseLDA sweep.
-    cvb0: bool,
-    // Default worker count for the sparse restricted-Gibbs fit. `1` is the exact
-    // serial path; `>1` runs AD-LDA partition-and-merge (deterministic for a fixed
-    // num_threads+seed). Ignored by the cvb0 backend.
-    num_threads: usize,
-
-    fitted: bool,
-    num_topics: usize,
-    topic_names: Vec<String>,
-    phi: Option<Array2<f64>>,
-    theta: Option<Array2<f64>>,
-    label_vocab: Vec<String>,
-    corpus: Option<corpus::Corpus>,
-    // Thinned MCMC θ snapshots (num_draws, num_docs, num_topics), f32; None when
-    // keep_theta_draws=False. Feeds composition_theta's cross-sweep uncertainty.
-    theta_draws: Option<Array3<f32>>,
-    log_likelihood_history: Vec<(usize, f64)>,
-    converged: bool,
-}
-
-impl LabeledLDA {
-    fn require_fitted(&self) -> PyResult<()> {
-        if self.fitted {
-            Ok(())
-        } else {
-            Err(PyRuntimeError::new_err(
-                "model is not fitted yet; call fit() first",
-            ))
-        }
-    }
-}
-
-#[pymethods]
-impl LabeledLDA {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400).
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("alpha", self.alpha)?;
-        d.set_item("beta", self.beta)?;
-        d.set_item("seed", self.seed)?;
-        d.set_item("sampler", if self.cvb0 { "cvb0" } else { "sparse" })?;
-        d.set_item("num_threads", self.num_threads)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `alpha` is the (symmetric) per-topic prior
-    /// over a document's allowed topics.
-    /// `beta` is the topic-word Dirichlet smoothing; `seed` seeds the Gibbs RNG.
-    /// `sampler` selects the inference backend: ``"sparse"`` (default) or
-    /// ``"cvb0"`` (deterministic collapsed variational Bayes). `num_threads`
-    /// ``>1`` runs the sparse backend as MALLET-style approximate-parallel
-    /// restricted Gibbs (partition documents, sample against per-worker count
-    /// copies, merge; deterministic for a fixed `num_threads`+`seed`); ``1`` is the
-    /// exact serial path. It is ignored by the cvb0 backend. `fit(num_threads=)`
-    /// overrides it per call.
-    #[new]
-    #[pyo3(signature = (*, alpha=0.1, beta=0.01, seed=13, sampler="sparse", num_threads=1))]
-    fn new(alpha: f64, beta: f64, seed: u64, sampler: &str, num_threads: usize) -> PyResult<Self> {
-        if !finite_pos(alpha) {
-            return Err(PyValueError::new_err("alpha must be > 0"));
-        }
-        if !finite_pos(beta) {
-            return Err(PyValueError::new_err("beta must be > 0"));
-        }
-        let cvb0 = match sampler {
-            "sparse" => false,
-            "cvb0" | "cvb" => true,
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "unknown sampler {other:?}; expected \"sparse\" or \"cvb0\""
-                )))
-            }
-        };
-        Ok(LabeledLDA {
-            alpha,
-            beta,
-            seed,
-            cvb0,
-            num_threads: num_threads.max(1),
-            fitted: false,
-            num_topics: 0,
-            topic_names: Vec::new(),
-            phi: None,
-            theta: None,
-            label_vocab: Vec::new(),
-            corpus: None,
-            theta_draws: None,
-            log_likelihood_history: Vec::new(),
-            converged: false,
-        })
-    }
-
-    /// Fit the model. `data` is a :class:`Corpus` or `list[list[str]]`;
-    /// `labels` is a list (one per document) of label lists. The topic set is
-    /// the union of all labels (or `label_names`, which also fixes topic order
-    /// and must contain every non-empty observed label exactly once). An empty
-    /// label list leaves that document unconstrained.
-    ///
-    /// `convergence_tol` (default 0.0, disabled) enables early stopping based
-    /// on the relative change in log-likelihood every `check_every` sweeps.
-    ///
-    /// `iters` is the number of Gibbs sweeps.
-    /// After burn-in, `num_samples` posterior snapshots are collected
-    /// `sample_interval` sweeps apart for the retained draws.
-    /// `progress` toggles a progress display; `progress_interval` sets how often the
-    /// model-fit/log-likelihood trace is recorded (0 = ~50 evenly spaced points);
-    /// `report_interval` is a deprecated alias for `progress_interval`.
-    /// `keep_theta_draws` (default True) retains `num_theta_draws` thinned MCMC θ
-    /// snapshots in `theta_draws`, the cross-sweep posterior samples
-    /// `composition_theta` prefers over the Dirichlet approximation; set it False to
-    /// save memory.
-    /// `num_threads` overrides the constructor's worker count for this fit only
-    /// (`None` = constructor value); `>1` runs the sparse restricted-Gibbs sweep as
-    /// approximate-parallel AD-LDA (deterministic for a fixed `num_threads`+`seed`),
-    /// `1` is the exact serial path, and it is ignored by the cvb0 backend.
-    #[pyo3(signature = (data, labels, *, label_names=None, iters=1000,
-                        num_samples=5, sample_interval=25, progress=None, progress_interval=50,
-                        keep_theta_draws=true, num_theta_draws=25,
-                        convergence_tol=0.0_f64, check_every=10_usize, num_threads=None))]
-    #[allow(clippy::too_many_arguments)]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        labels: Vec<Vec<String>>,
-        label_names: Option<Vec<String>>,
-        iters: usize,
-        num_samples: usize,
-        sample_interval: usize,
-        progress: Option<PyObject>,
-        progress_interval: usize,
-        keep_theta_draws: bool,
-        num_theta_draws: usize,
-        convergence_tol: f64,
-        check_every: usize,
-        num_threads: Option<usize>,
-    ) -> PyResult<Py<Self>> {
-        ensure_finite_nonneg("convergence_tol", convergence_tol)?;
-        let progress = resolve_progress(py, progress, "LabeledLDA")?;
-        // num_threads: fit()-level value overrides the constructor default; the
-        // sparse restricted-Gibbs sweep runs AD-LDA partition-and-merge when >1.
-        let num_threads = num_threads.unwrap_or(slf.num_threads).max(1);
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        let num_docs = corpus.num_docs();
-        if num_docs == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-        if labels.len() != num_docs {
-            return Err(PyValueError::new_err(format!(
-                "labels has {} entries but corpus has {} documents",
-                labels.len(),
-                num_docs
-            )));
-        }
-
-        // Topic vocabulary: provided order, or the sorted union of all labels.
-        let label_vocab: Vec<String> = match label_names {
-            Some(n) => {
-                let mut seen = HashSet::new();
-                for name in &n {
-                    if !seen.insert(name.as_str()) {
-                        return Err(PyValueError::new_err(format!(
-                            "label_names contains duplicate label {:?}",
-                            name
-                        )));
-                    }
-                }
-                n
-            }
-            None => {
-                let mut set: HashSet<String> = HashSet::new();
-                for ls in &labels {
-                    for l in ls {
-                        set.insert(l.clone());
-                    }
-                }
-                let mut v: Vec<String> = set.into_iter().collect();
-                v.sort();
-                v
-            }
-        };
-        if label_vocab.is_empty() {
-            return Err(PyValueError::new_err(
-                "no labels found; provide labels or label_names",
-            ));
-        }
-        let k = label_vocab.len();
-        let index: HashMap<&str, usize> = label_vocab
-            .iter()
-            .enumerate()
-            .map(|(i, l)| (l.as_str(), i))
-            .collect();
-
-        // With an explicit vocabulary, silently dropping an unknown observed
-        // label would turn that document into an unconstrained one below.
-        // Reject it instead: every non-empty observed label must name a topic.
-        for (doc_idx, ls) in labels.iter().enumerate() {
-            for label in ls {
-                if !index.contains_key(label.as_str()) {
-                    return Err(PyValueError::new_err(format!(
-                        "labels[{doc_idx}] contains {:?}, which is absent from label_names",
-                        label
-                    )));
-                }
-            }
-        }
-
-        let allowed: Vec<Vec<usize>> = labels
-            .iter()
-            .map(|ls| {
-                let mut v: Vec<usize> = ls.iter().map(|l| index[l.as_str()]).collect();
-                v.sort_unstable();
-                v.dedup();
-                v
-            })
-            .collect();
-
-        let num_types = corpus.num_types();
-        let total_tokens = corpus.total_tokens().max(1) as f64;
-        let alpha_sum = slf.alpha * k as f64;
-        let mut model = TopicModel::new(k, alpha_sum, slf.beta, num_types);
-        let mut rng = Pcg64Mcg::seed_from_u64(slf.seed);
-        labeled::initialize_labeled(&mut model, &corpus.docs, &allowed, &mut rng);
-
-        let check_every_labeled = if check_every == 0 {
-            0
-        } else if convergence_tol > 0.0 {
-            check_every.max(1)
-        } else {
-            check_every
-        };
-        let draws_opts = keyatm::ThetaDrawOpts::new(keep_theta_draws, num_theta_draws, iters);
-        warn_theta_draw_memory(py, keep_theta_draws, num_theta_draws, num_docs, k)?;
-
-        if slf.cvb0 {
-            // CVB0 LabeledLDA: deterministic; the per-document label set masks the
-            // responsibilities (γ is zero off the allowed topics — free in CVB0,
-            // unlike a sampler's proposal rejection). No MCMC, so no θ-draws.
-            let beta = slf.beta;
-            let alpha = slf.alpha;
-            let (acc_phi, acc_theta, model, corpus) = py.allow_threads(move || {
-                let alpha0 = vec![alpha; k];
-                let mut cv = cvb0::Cvb0::new(&corpus, k, &alpha0, beta, &mut rng);
-                cv.set_allowed(allowed);
-                for _ in 0..iters {
-                    cv.sweep();
-                }
-                let mut acc_phi = vec![vec![0.0f64; k]; num_types];
-                let mut acc_theta = vec![vec![0.0f64; k]; num_docs];
-                cv.phi_into(&mut acc_phi);
-                cv.theta_into(&mut acc_theta);
-                let model = cv.to_topic_model(&corpus);
-                (acc_phi, acc_theta, model, corpus)
-            });
-            let _ = &model; // packed CVB0 state (argmax γ) backs coherence/save
-            let mut phi = Array2::<f64>::zeros((k, num_types));
-            for (w, row) in acc_phi.iter().enumerate() {
-                for (t, &val) in row.iter().enumerate() {
-                    phi[[t, w]] = val;
-                }
-            }
-            let theta = vecs_to_arr2(&acc_theta);
-            slf.num_topics = k;
-            slf.topic_names = (0..k).map(|i| format!("topic_{i}")).collect();
-            slf.label_vocab = label_vocab;
-            slf.phi = Some(phi);
-            slf.theta = Some(theta);
-            slf.theta_draws = None;
-            slf.corpus = Some(corpus);
-            slf.log_likelihood_history = Vec::new();
-            slf.converged = false;
-            slf.fitted = true;
-            return Ok(slf.into());
-        }
-
-        // Base seed for the approximate-parallel sparse sweep: per-sweep seeds are
-        // derived from it and the sweep index, so a fixed num_threads+seed run is
-        // deterministic and independent of when the sampling phase starts.
-        let seed_base = slf.seed;
-        let (acc_phi, acc_theta, theta_draw_buf, ll_history, converged, model, corpus) = py
-            .allow_threads(move || {
-                let mut theta_draw_buf: Vec<Vec<Vec<f32>>> = Vec::new();
-                let all_topics: Vec<usize> = (0..k).collect();
-                let mut ll_history: Vec<(usize, f64)> = Vec::new();
-                let mut converged = false;
-
-                'outer: for iter in 1..=iters {
-                    if num_threads <= 1 {
-                        labeled::run_sweep_labeled(&mut model, &corpus.docs, &allowed, &mut rng);
-                    } else {
-                        let s = seed_base
-                            .wrapping_add((iter as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15));
-                        parallel_sweep_labeled_batched(
-                            &mut model,
-                            &corpus.docs,
-                            &allowed,
-                            num_threads,
-                            s,
-                            1,
-                        );
-                    }
-                    if draws_opts.thin > 0 && iter % draws_opts.thin == 0 {
-                        let counts = doc_topic_counts(&model.doc_topics, k);
-                        let snap: Vec<Vec<f32>> = (0..num_docs)
-                            .map(|d| {
-                                let allow: &[usize] = if allowed[d].is_empty() {
-                                    &all_topics
-                                } else {
-                                    &allowed[d]
-                                };
-                                let asum: f64 = allow.iter().map(|&t| model.alpha[t]).sum();
-                                let denom = corpus.docs[d].len() as f64 + asum;
-                                let mut row = vec![0.0f32; k];
-                                for &t in allow {
-                                    row[t] =
-                                        ((counts[d][t] as f64 + model.alpha[t]) / denom) as f32;
-                                }
-                                row
-                            })
-                            .collect();
-                        push_capped(&mut theta_draw_buf, snap, draws_opts.cap);
-                    }
-                    if let Some(cb) = &progress {
-                        if progress_interval > 0 && (iter % progress_interval == 0 || iter == iters)
-                        {
-                            let ll = output::model_log_likelihood(&model, &corpus) / total_tokens;
-                            if !Python::with_gil(|py| emit_progress(py, cb, iter, iters, ll)) {
-                                break;
-                            }
-                        }
-                    }
-                    // Trace recording and optional convergence check (never alters RNG).
-                    if check_every_labeled > 0 && iter % check_every_labeled == 0 {
-                        let ll = output::model_log_likelihood(&model, &corpus);
-                        ll_history.push((iter, ll));
-                        if convergence_tol > 0.0 && ll_history.len() >= 2 {
-                            let prev = ll_history[ll_history.len() - 2].1;
-                            let rel = (ll - prev).abs() / (prev.abs() + 1e-12);
-                            if rel < convergence_tol {
-                                converged = true;
-                                break 'outer;
-                            }
-                        }
-                    }
-                }
-
-                let mut acc_phi = vec![vec![0.0f64; k]; num_types];
-                let mut acc_theta = vec![vec![0.0f64; k]; num_docs];
-                // Continue the per-sweep seed sequence past the training sweeps so
-                // the sampling phase stays deterministic and non-overlapping.
-                let mut post_sweep: u64 = iters as u64;
-                for _ in 0..num_samples {
-                    for _ in 0..sample_interval {
-                        post_sweep += 1;
-                        if num_threads <= 1 {
-                            labeled::run_sweep_labeled(
-                                &mut model,
-                                &corpus.docs,
-                                &allowed,
-                                &mut rng,
-                            );
-                        } else {
-                            let s = seed_base
-                                .wrapping_add(post_sweep.wrapping_mul(0x9E37_79B9_7F4A_7C15));
-                            parallel_sweep_labeled_batched(
-                                &mut model,
-                                &corpus.docs,
-                                &allowed,
-                                num_threads,
-                                s,
-                                1,
-                            );
-                        }
-                    }
-                    accumulate_phi(&model, &mut acc_phi);
-                    let counts = doc_topic_counts(&model.doc_topics, k);
-                    for d in 0..num_docs {
-                        let allow: &[usize] = if allowed[d].is_empty() {
-                            &all_topics
-                        } else {
-                            &allowed[d]
-                        };
-                        let asum: f64 = allow.iter().map(|&t| model.alpha[t]).sum();
-                        let denom = corpus.docs[d].len() as f64 + asum;
-                        for &t in allow {
-                            acc_theta[d][t] += (counts[d][t] as f64 + model.alpha[t]) / denom;
-                        }
-                    }
-                }
-
-                let n = num_samples.max(1) as f64;
-                for row in acc_phi.iter_mut() {
-                    for v in row.iter_mut() {
-                        *v /= n;
-                    }
-                }
-                for row in acc_theta.iter_mut() {
-                    for v in row.iter_mut() {
-                        *v /= n;
-                    }
-                }
-                (
-                    acc_phi,
-                    acc_theta,
-                    theta_draw_buf,
-                    ll_history,
-                    converged,
-                    model,
-                    corpus,
-                )
-            });
-        reraise_if_interrupted(py)?;
-        let _ = model;
-
-        let mut phi = Array2::<f64>::zeros((k, num_types));
-        for (w, row) in acc_phi.iter().enumerate() {
-            for (t, &val) in row.iter().enumerate() {
-                phi[[t, w]] = val;
-            }
-        }
-        let mut theta = Array2::<f64>::zeros((num_docs, k));
-        for (d, row) in acc_theta.iter().enumerate() {
-            for (t, &val) in row.iter().enumerate() {
-                theta[[d, t]] = val;
-            }
-        }
-
-        slf.theta_draws = draws_to_array3(&theta_draw_buf, num_docs, k, None);
-        slf.num_topics = k;
-        slf.topic_names = (0..k).map(|i| format!("topic_{i}")).collect();
-        slf.phi = Some(phi);
-        slf.theta = Some(theta);
-        slf.label_vocab = label_vocab;
-        slf.corpus = Some(corpus);
-        slf.log_likelihood_history = ll_history;
-        slf.converged = converged;
-        slf.fitted = true;
-        Ok(slf.into())
-    }
-
-    /// Topic-word matrix φ, shape ``(num_topics, num_words)``.
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.phi.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// Document-topic matrix θ, shape ``(num_docs, num_topics)``; for each
-    /// document only its label topics are non-zero, and rows sum to 1.
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.theta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// The symmetric document-topic Dirichlet prior α, shape ``(num_topics,)``.
-    /// Marks LabeledLDA as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
-    #[getter]
-    fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        self.require_fitted()?;
-        Ok(Array1::from(vec![self.alpha; self.num_topics]).to_pyarray_bound(py))
-    }
-
-    /// Thinned MCMC θ snapshots, shape ``(num_draws, num_docs, num_topics)``,
-    /// dtype ``float32``. ``None`` when fit with ``keep_theta_draws=False``. These
-    /// are real cross-sweep draws; use them with
-    /// :func:`topica.effects.composition_theta` for uncertainty quantification.
-    #[getter]
-    fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
-        self.theta_draws.as_ref().map(|a| a.to_pyarray_bound(py))
-    }
-
-    /// Number of tokens in each training document, shape ``(num_docs,)``.
-    #[getter]
-    fn doc_lengths(&self) -> PyResult<Vec<usize>> {
-        self.require_fitted()?;
-        Ok(self
-            .corpus
-            .as_ref()
-            .map(|c| c.docs.iter().map(|d| d.len()).collect())
-            .unwrap_or_default())
-    }
-
-    /// The label name for each topic, in topic (column) order.
-    #[getter]
-    fn labels(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.label_vocab.clone())
-    }
-
-    /// Per-iteration log-likelihood trace recorded every ``check_every`` sweeps.
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.log_likelihood_history.clone())
-    }
-
-    /// ``True`` if the convergence criterion was met; ``False`` otherwise.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().id_to_word.clone())
-    }
-
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-
-    #[getter]
-    fn num_topics(&self) -> PyResult<usize> {
-        self.require_fitted()?;
-        Ok(self.num_topics)
-    }
-
-    /// One label per topic, in topic order. Defaults to ``["topic_0", ...]``
-    /// after fit; assign a list of the same length to override.
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.topic_names.clone())
-    }
-
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        if names.len() != self.num_topics {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                self.num_topics,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-
-    /// Top `n` words for one topic (by label name or index) or all topics.
-    /// Bare word strings by default; pass ``weights=True`` for ``(word, weight)`` pairs.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.require_fitted()?;
-        let phi = self.phi.as_ref().unwrap();
-        let vocab = &self.corpus.as_ref().unwrap().id_to_word;
-        let tops = top_word_ids_phi(phi, self.num_topics, n);
-
-        let one = |t: usize| -> PyResult<Bound<'py, PyList>> {
-            if t >= self.num_topics {
-                return Err(PyValueError::new_err(format!(
-                    "topic {} out of range (num_topics={})",
-                    t, self.num_topics
-                )));
-            }
-            let items: Vec<Bound<'py, PyTuple>> = tops[t]
-                .iter()
-                .map(|&w| {
-                    PyTuple::new_bound(py, &[vocab[w].clone().into_py(py), phi[[t, w]].into_py(py)])
-                })
-                .collect();
-            Ok(PyList::new_bound(py, items))
-        };
-
-        let __tw: PyResult<Bound<'py, PyAny>> = match topic {
-            Some(t) => Ok(one(t)?.into_any()),
-            None => {
-                let all: Vec<Bound<'py, PyList>> =
-                    (0..self.num_topics).map(one).collect::<PyResult<_>>()?;
-                Ok(PyList::new_bound(py, all).into_any())
-            }
-        };
-        finish_top_words(py, __tw?, weights)
-    }
-
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        self.require_fitted()?;
-        let tops = top_word_ids_phi(self.phi.as_ref().unwrap(), self.num_topics, n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Infer label (topic) proportions θ for *new* documents by collapsed Gibbs
-    /// against the fitted topic-word matrix, treating every label as available
-    /// (unsupervised inference). `data` is a :class:`Corpus` or
-    /// `list[list[str]]`; OOV tokens are dropped. Returns ``(num_docs,
-    /// num_topics)``; columns align with :attr:`labels`.
-    ///
-    /// The collapsed-Gibbs controls are per-document: `iters` sweeps each new
-    /// document, discarding the first `burn_in`, then averaging `num_samples` θ
-    /// snapshots taken `sample_interval` sweeps apart; `seed` seeds the inference
-    /// RNG. `iterations` is a deprecated alias for `iters`.
-    #[pyo3(signature = (data, *, iters=100, burn_in=10, num_samples=10,
-                        sample_interval=5, seed=None, iterations=None))]
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: &Bound<'py, PyAny>,
-        iters: usize,
-        burn_in: usize,
-        num_samples: usize,
-        sample_interval: usize,
-        seed: Option<u64>,
-        iterations: Option<usize>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let iters = resolve_iters_deprecated(py, iters, iterations)?;
-        self.require_fitted()?;
-        let alpha = vec![self.alpha; self.num_topics];
-        transform_gibbs(
-            py,
-            data,
-            &self.corpus.as_ref().unwrap().id_to_word,
-            self.phi.as_ref().unwrap(),
-            &alpha,
-            iters,
-            burn_in,
-            num_samples,
-            sample_interval,
-            seed.unwrap_or(self.seed),
-        )
-    }
-
-    /// Save the fitted model to `path`. Reload with `LabeledLDA.load`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.require_fitted()?;
-        write_state(
-            path,
-            MODEL_TAG_LABELED,
-            &LabeledState {
-                alpha: self.alpha,
-                beta: self.beta,
-                seed: self.seed,
-                fitted: self.fitted,
-                num_topics: self.num_topics,
-                phi: arr2_opt(&self.phi),
-                theta: arr2_opt(&self.theta),
-                label_vocab: self.label_vocab.clone(),
-                corpus: self.corpus.clone(),
-                topic_names: self.topic_names.clone(),
-                log_likelihood_history: self.log_likelihood_history.clone(),
-                converged: self.converged,
-                theta_draws: arr3f32_opt(&self.theta_draws),
-            },
-        )
-    }
-
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: LabeledState = read_state(path, MODEL_TAG_LABELED)?;
-        let topic_names = if s.topic_names.is_empty() {
-            (0..s.num_topics).map(|i| format!("topic_{i}")).collect()
-        } else {
-            s.topic_names
-        };
-        Ok(LabeledLDA {
-            alpha: s.alpha,
-            beta: s.beta,
-            seed: s.seed,
-            cvb0: false,
-            // num_threads is a runtime resource knob, not fitted state; a loaded
-            // (already-fitted) model defaults to serial.
-            num_threads: 1,
-            fitted: s.fitted,
-            num_topics: s.num_topics,
-            topic_names,
-            phi: arr2_back(s.phi)?,
-            theta: arr2_back(s.theta)?,
-            label_vocab: s.label_vocab,
-            corpus: s.corpus,
-            theta_draws: arr3f32_back(s.theta_draws)?,
-            log_likelihood_history: s.log_likelihood_history,
-            converged: s.converged,
-        })
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "LabeledLDA(num_topics={}, fitted={})",
-            self.num_topics, self.fitted
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// SAGE: content-covariate topic model
-// ---------------------------------------------------------------------------
-
 /// Parse a per-document group covariate (list of strings or ints) to strings.
 fn parse_groups(obj: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
     if let Ok(v) = obj.extract::<Vec<String>>() {
@@ -6330,7 +5383,7 @@ fn parse_groups(obj: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 /// document-level **group** covariate, so you can read how a topic is worded
 /// differently across groups. Construct, then :meth:`fit` on documents plus a
 /// per-document group label.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct SAGE {
     num_topics: usize,
     alpha: f64,
@@ -7233,10 +6286,6 @@ impl SAGE {
     }
 }
 
-// ---------------------------------------------------------------------------
-// CTM: Correlated Topic Model (STM's logistic-normal variational core)
-// ---------------------------------------------------------------------------
-
 /// Extract the per-document variational posterior of η from a fitted CTM/STM:
 /// the means λ (D × K-1) and covariances ν (D × K-1 × K-1). These define the
 /// logistic-normal posterior `η_d ~ N(λ_d, ν_d)` used for sampling θ draws
@@ -7424,7 +6473,7 @@ fn posterior_doc_topic_mc(
 /// chooses the covariance approximation (``"laplace"`` full, or ``"diagonal"``
 /// for a faster mean-field one at high K), and ``fit(keep_eta_cov=False)`` trades
 /// stored covariance for far less memory at large K.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct CTM {
     num_topics: usize,
     sigma_shrink: f64,
@@ -8267,26 +7316,7 @@ impl CTM {
     }
 }
 
-// ---------------------------------------------------------------------------
-// STM: Structural Topic Model (CTM core + prevalence covariates)
-// ---------------------------------------------------------------------------
-
-/// Structural Topic Model (Roberts, Stewart & Tingley). The correlated-topic
-/// core (:class:`CTM`) with **prevalence covariates**: a document's prior topic
-/// mean is a regression on its covariates, `μ_d = X_d γ`, so covariates shift
-/// which topics a document discusses. After fitting, `prevalence_effects` holds
-/// the learned γ; pair it with `topica.stm.estimate_effect` for inference.
-///
-/// The per-document E-step runs in parallel on all cores by default; cap it with
-/// ``fit(num_threads=...)`` (results are identical regardless). ``variational=``
-/// chooses the covariance approximation (``"laplace"`` full, or ``"diagonal"``
-/// for a faster mean-field one at high K), and ``fit(keep_eta_cov=False)`` trades
-/// stored covariance for far less memory at large K.
-// `subclass` lets the thin Python `topica.STM` wrapper (python/topica/stm.py)
-// subclass this core to add the fit-time `formula=`/`data=` prevalence path
-// (R-style `~ s(day)` smooth terms). `fit` returns `slf.into()`, so the wrapper
-// instance -- with its captured knot context -- is what comes back.
-#[pyclass(module = "topica", subclass)]
+#[pyclass(module = "tbci", subclass)]
 pub struct STM {
     num_topics: usize,
     sigma_shrink: f64,
@@ -9669,10 +8699,6 @@ impl STM {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Module-level helpers
-// ---------------------------------------------------------------------------
-
 /// Window/document co-occurrence counts for coherence scoring.
 ///
 /// `docs` holds relevant-word ids per token (`4294967295` marks a non-relevant
@@ -9691,119 +8717,6 @@ fn window_cooccurrence(
     py.allow_threads(move || coh::cooccurrence(&docs, num_relevant, &pairs, window))
 }
 
-/// Minimal TreeFieldTM fit entry point (experimental) — used to smoke-test the reply-threaded
-/// topic model on real corpora before the full model class lands. `docs` are token-id lists,
-/// `parents[d]` is `d`'s parent index (negative marks a root), `groups[d]` is `d`'s covariate
-/// group id in `0..num_groups` (all-zeros + `num_groups=1` = no covariate), `num_types` the
-/// vocab size. Returns the RAW fit `(topic_word β K×V, lambda η D×(K-1), anchor μ G×(K-1),
-/// kappa, sigma2, p0, bound_history)` — callers softmax `[η, 0]` for θ and `[μ, 0]` for group
-/// prevalence, and use the raw η/μ to form the tree-prior predictive means for held-out scoring.
-/// `num_topics` is K, `num_types` the vocab size, `em_iters`/`em_tol` bound the variational-EM
-/// loop, and `seed` makes the fit deterministic.
-#[pyfunction]
-#[pyo3(signature = (docs, parents, groups, num_groups, num_topics, num_types, em_iters=150, em_tol=1e-6, seed=13))]
-#[allow(clippy::type_complexity)]
-fn thread_tm_fit(
-    py: Python<'_>,
-    docs: Vec<Vec<u32>>,
-    parents: Vec<i64>,
-    groups: Vec<usize>,
-    num_groups: usize,
-    num_topics: usize,
-    num_types: usize,
-    em_iters: usize,
-    em_tol: f64,
-    seed: u64,
-) -> (
-    Vec<Vec<f64>>,
-    Vec<Vec<f64>>,
-    Vec<Vec<f64>>,
-    f64,
-    f64,
-    f64,
-    Vec<f64>,
-) {
-    use rand_chacha::rand_core::SeedableRng;
-    py.allow_threads(move || {
-        let mut rng = rand_chacha::ChaCha8Rng::seed_from_u64(seed);
-        let m = crate::thread_tm::fit_thread_tm(
-            &docs,
-            &parents,
-            &groups,
-            num_groups,
-            num_topics,
-            num_types,
-            em_iters,
-            em_tol,
-            false, // raw smoke-test entry point does not return kappa_ci
-            None,  // parent coupling
-            None,  // no content covariate
-            None,  // no seed/anchor supervision
-            |_, _, _| true,
-            &mut rng,
-        );
-        let dt = m.lambda;
-        let gp = m.anchor;
-        (m.beta, dt, gp, m.kappa, m.sigma2, m.p0, m.bound_history)
-    })
-}
-
-/// Switch-calibration kernel of `topica.threads.ThreadSmoother` (#907): the log marginal
-/// likelihood of each document's tokens under a Dirichlet prior `a * prior_mean[d]` for every
-/// `a` in `conc_grid`, topics fixed (see `crate::thread_smoother::sequential_log_ml`).
-/// `tokens`/`offsets` are the documents' word ids back to back and their `D + 1`
-/// boundaries; `prior_mean` is `D x K` (NaN first entry = no prior, NaN row out) and `beta`
-/// the `K x V` topic-word matrix. Returns `D x G`. Internal: called from `threads.py`.
-#[pyfunction]
-fn _thread_sequential_log_ml<'py>(
-    py: Python<'py>,
-    tokens: PyReadonlyArray1<'py, i64>,
-    offsets: PyReadonlyArray1<'py, i64>,
-    prior_mean: PyReadonlyArray2<'py, f64>,
-    conc_grid: Vec<f64>,
-    beta: PyReadonlyArray2<'py, f64>,
-) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    let (n_docs, k) = prior_mean.as_array().dim();
-    let (kb, v) = beta.as_array().dim();
-    let range_err = || PyValueError::new_err("sequential_log_ml: token id or offset out of range");
-    let offs = offsets
-        .as_array()
-        .iter()
-        .map(|&o| usize::try_from(o).map_err(|_| range_err()))
-        .collect::<PyResult<Vec<usize>>>()?;
-    if k == 0
-        || kb != k
-        || offs.len() != n_docs + 1
-        || offs.last().copied().unwrap_or(0) != tokens.as_array().len()
-    {
-        return Err(PyValueError::new_err(
-            "sequential_log_ml: prior_mean, beta, offsets and tokens disagree in shape (or K = 0)",
-        ));
-    }
-    let toks = tokens
-        .as_array()
-        .iter()
-        .map(|&t| {
-            u32::try_from(t)
-                .ok()
-                .filter(|&t| (t as usize) < v)
-                .ok_or_else(range_err)
-        })
-        .collect::<PyResult<Vec<u32>>>()?;
-    if offs.windows(2).any(|w| w[0] > w[1]) {
-        return Err(range_err());
-    }
-    let pm: Vec<f64> = prior_mean.as_array().iter().copied().collect();
-    let bt: Vec<f64> = beta.as_array().t().iter().copied().collect();
-    let g = conc_grid.len();
-    let out = py.allow_threads(move || {
-        crate::thread_smoother::sequential_log_ml(&toks, &offs, &pm, k, &conc_grid, &bt)
-    });
-    Ok(Array2::from_shape_vec((n_docs, g), out)
-        .expect("D x G output")
-        .to_pyarray_bound(py))
-}
-
 /// stm-faithful FREX score matrix (K×V) from the `topica-core` `inspect` module
 /// (the same port faSTM and the Stata plugin use). `beta` is the K×V topic-word
 /// probability matrix as a list of lists; `word_counts` (length V) enables stm's
@@ -9818,7 +8731,7 @@ fn inspect_frex_scores(
     word_counts: Vec<u32>,
     w: f64,
 ) -> Vec<Vec<f64>> {
-    py.allow_threads(move || topica_core::inspect::frex_scores(&beta, &word_counts, w))
+    py.allow_threads(move || crate::inspect::frex_scores(&beta, &word_counts, w))
 }
 
 /// stm-faithful lift score matrix (K×V): `log(beta) - log(empirical word freq)`
@@ -9829,14 +8742,14 @@ fn inspect_lift_scores(
     beta: Vec<Vec<f64>>,
     word_counts: Vec<u32>,
 ) -> Vec<Vec<f64>> {
-    py.allow_threads(move || topica_core::inspect::lift_scores(&beta, &word_counts))
+    py.allow_threads(move || crate::inspect::lift_scores(&beta, &word_counts))
 }
 
 /// stm-faithful score matrix (K×V): `beta * (log beta - mean_k log beta)`
 /// (`topica-core` `inspect::score_scores`). Internal; see [`inspect_frex_scores`].
 #[pyfunction]
 fn inspect_score_scores(py: Python<'_>, beta: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
-    py.allow_threads(move || topica_core::inspect::score_scores(&beta))
+    py.allow_threads(move || crate::inspect::score_scores(&beta))
 }
 
 /// stm-faithful per-topic exclusivity (`topica-core` `inspect::exclusivity`): the
@@ -9848,7 +8761,7 @@ fn inspect_score_scores(py: Python<'_>, beta: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
 #[pyfunction]
 #[pyo3(signature = (beta, m, frexw=0.7))]
 fn inspect_exclusivity(py: Python<'_>, beta: Vec<Vec<f64>>, m: usize, frexw: f64) -> Vec<f64> {
-    py.allow_threads(move || topica_core::inspect::exclusivity(&beta, m, frexw))
+    py.allow_threads(move || crate::inspect::exclusivity(&beta, m, frexw))
 }
 
 /// stm-faithful semantic coherence (`topica-core` `inspect::semantic_coherence`,
@@ -9861,171 +8774,7 @@ fn inspect_semantic_coherence(
     docs: Vec<Vec<u32>>,
     m: usize,
 ) -> Vec<f64> {
-    py.allow_threads(move || topica_core::inspect::semantic_coherence(&beta, &docs, m))
-}
-
-/// stm-faithful multinomial residual dispersion (`topica-core`
-/// `inspect::residual_dispersion`, stm's `checkResiduals` / Taddy 2012): the
-/// dispersion of the fitted model's multinomial residuals for judging whether K
-/// is too small. `beta` is the K×V topic-word matrix, `theta` the N×K per-document
-/// proportions, `docs` the token-id lists aligned to `theta`, `tol` Taddy's
-/// effective-count tolerance (stm default 1/100). Returns
-/// `(dispersion, df, num_params, statistic, nhat)`; the caller forms the χ²
-/// p-value from `statistic` and `df`. Internal: backs `topica.check_residuals`.
-#[pyfunction]
-#[pyo3(signature = (beta, theta, docs, tol=0.01))]
-fn inspect_residual_dispersion(
-    py: Python<'_>,
-    beta: Vec<Vec<f64>>,
-    theta: Vec<Vec<f64>>,
-    docs: Vec<Vec<u32>>,
-    tol: f64,
-) -> (f64, f64, f64, f64, f64) {
-    py.allow_threads(move || {
-        let r = topica_core::inspect::residual_dispersion(&beta, &theta, &docs, tol);
-        (r.dispersion, r.df, r.num_params, r.statistic, r.nhat)
-    })
-}
-
-/// Warn that a neighbor-preserving projection (UMAP / t-SNE) distorts global
-/// geometry, so PCA stays the distance-faithful default. UMAP is seeded and
-/// reproducible; t-SNE is additionally not reproducible (its optimizer is
-/// unseeded), so only t-SNE carries the reproducibility caveat.
-fn warn_stochastic(py: Python<'_>, method: &str) -> PyResult<()> {
-    let warnings = py.import_bound("warnings")?;
-    let repro = if method == "tsne" {
-        " and is not reproducible across runs"
-    } else {
-        ""
-    };
-    warnings.call_method1(
-        "warn",
-        (format!(
-            "method='{method}' preserves local neighborhoods but distorts global \
-             geometry (between-cluster distances and cluster sizes are not meaningful){repro}. \
-             Use method='pca' for a distance-faithful projection."
-        ),),
-    )?;
-    Ok(())
-}
-
-/// Debug harness (issue #555): cluster `data` (a 2D float array / list of lists)
-/// directly with topica's in-house HDBSCAN (`petal-clustering`), returning the
-/// per-row integer labels (`-1` = noise). Bypasses every reducer/normalization so
-/// petal's cluster selection can be compared 1:1 against the reference `hdbscan`
-/// package on an identical point set. `min_samples=0` means "use min_cluster_size".
-#[pyfunction]
-#[pyo3(signature = (data, min_cluster_size=15, min_samples=0))]
-fn _hdbscan_labels_debug(
-    data: &Bound<'_, PyAny>,
-    min_cluster_size: usize,
-    min_samples: usize,
-) -> PyResult<Vec<i64>> {
-    let rows = parse_features(data)?;
-    let ms = if min_samples == 0 {
-        min_cluster_size
-    } else {
-        min_samples
-    };
-    Ok(crate::cluster::hdbscan_labels(&rows, min_cluster_size, ms))
-}
-
-/// Project a high-dimensional array to a low-dimensional layout (for plotting or
-/// clustering). `method` is "pca" (default, deterministic, distance-faithful),
-/// "umap", or "tsne"; the latter two preserve local neighborhoods but distort
-/// global geometry (a warning is issued). PCA and UMAP are reproducible for a
-/// fixed `seed`; t-SNE is not (its optimizer is unseeded). `data` is a 2D float
-/// array or a list of float lists. Returns an `(n_rows, n_components)` array.
-///
-/// `n_neighbors` is the local-neighborhood size for the UMAP graph; `perplexity`
-/// is t-SNE's effective neighborhood size; `seed` seeds the reducer (UMAP/PCA)
-/// for reproducibility. The remaining kwargs tune the UMAP layout (ignored by
-/// `pca`/`tsne`): `min_dist` (minimum spacing of points in the embedding),
-/// `spread` (its scale), `n_epochs` (0 = auto), `negative_sample_rate`,
-/// `repulsion_strength`, and `metric` (`"cosine"` or `"euclidean"`); the defaults
-/// match `umap-learn`.
-#[pyfunction]
-#[pyo3(signature = (data, n_components=2, *, method="pca", n_neighbors=15, perplexity=30.0,
-                    min_dist=0.0, spread=1.0, n_epochs=0, negative_sample_rate=5,
-                    repulsion_strength=1.0, metric="cosine", seed=0))]
-#[allow(clippy::too_many_arguments)]
-fn project<'py>(
-    py: Python<'py>,
-    data: &Bound<'py, PyAny>,
-    n_components: usize,
-    method: &str,
-    n_neighbors: usize,
-    perplexity: f64,
-    min_dist: f64,
-    spread: f64,
-    n_epochs: usize,
-    negative_sample_rate: usize,
-    repulsion_strength: f64,
-    metric: &str,
-    seed: u64,
-) -> PyResult<Bound<'py, PyArray2<f64>>> {
-    let rows = parse_features(data)?;
-    let umap_params = parse_umap_params(
-        min_dist,
-        spread,
-        n_epochs,
-        negative_sample_rate,
-        repulsion_strength,
-        metric,
-    )?;
-    match method {
-        "pca" => {}
-        "umap" => {
-            if !crate::reduce::umap_available() {
-                return Err(PyRuntimeError::new_err(
-                    "method='umap' is not available in this build; rebuild with the \
-                     `umap` feature, or use method='pca' (the default)",
-                ));
-            }
-            warn_stochastic(py, "umap")?;
-        }
-        "tsne" => {
-            if !crate::reduce::tsne_available() {
-                return Err(PyRuntimeError::new_err(
-                    "method='tsne' is not available in this build; rebuild with the \
-                     `tsne` feature, or use method='pca' (the default)",
-                ));
-            }
-            warn_stochastic(py, "tsne")?;
-        }
-        other => {
-            return Err(PyValueError::new_err(format!(
-                "unknown method {other:?}; expected 'pca', 'umap', or 'tsne'"
-            )));
-        }
-    }
-    if n_components == 0 {
-        return Err(PyValueError::new_err("n_components must be >= 1"));
-    }
-    let n = rows.len();
-    let method = method.to_string(); // own it so the GIL can be released
-    let out = py.allow_threads(move || {
-        crate::reduce::project(
-            &rows,
-            n_components,
-            &method,
-            n_neighbors,
-            &umap_params,
-            perplexity,
-            0.5,
-            1000,
-            seed,
-        )
-    });
-    let mut arr = Array2::<f64>::zeros((n, n_components));
-    for (i, r) in out.iter().enumerate() {
-        for (j, &v) in r.iter().enumerate() {
-            if j < n_components {
-                arr[[i, j]] = v;
-            }
-        }
-    }
-    Ok(arr.to_pyarray_bound(py))
+    py.allow_threads(move || crate::inspect::semantic_coherence(&beta, &docs, m))
 }
 
 /// Tokenize a string the way the corpus loader does: find regex tokens,
@@ -10140,10 +8889,6 @@ fn tokenize_many(
     Ok(out)
 }
 
-// ---------------------------------------------------------------------------
-// STS: Structural Topic and Sentiment-Discourse model (Chen & Mankad 2024)
-// ---------------------------------------------------------------------------
-
 /// β_{k,·} at a given sentiment level: softmax over the vocabulary of
 /// `m_v + κ^(t)_{k,v} + κ^(s)_{k,v}·level`.
 fn sts_beta_at(
@@ -10182,7 +8927,7 @@ fn sts_beta_at(
 /// distribution, with both topic prevalence and sentiment-discourse driven by
 /// document covariates. Fit by Laplace variational EM (a faithful port of the
 /// authors' R ``sts`` package).
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct STS {
     num_topics: usize,
     seed: u64,
@@ -11118,668 +9863,6 @@ impl STS {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Module init
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// HDP: Hierarchical Dirichlet Process (nonparametric LDA — infers K)
-// ---------------------------------------------------------------------------
-
-/// Hierarchical Dirichlet Process topic model (Teh, Jordan, Beal & Blei 2006):
-/// LDA that **infers the number of topics** rather than fixing it. Fit by the
-/// direct-assignment Gibbs sampler (the Chinese Restaurant Franchise). The two
-/// concentration parameters `alpha` (document level) and `gamma` (corpus level)
-/// govern how readily new topics appear; by default both are resampled from the
-/// data (a faithful port of blei-lab/hdp), so you typically don't tune them.
-#[pyclass(module = "topica")]
-pub struct HDP {
-    alpha: f64,
-    gamma: f64,
-    eta: f64,
-    seed: u64,
-    resample_conc: bool,
-    concentration_max: f64,
-
-    fitted: bool,
-    num_topics: usize,
-    topic_names: Vec<String>,
-    learned_alpha: f64,
-    learned_gamma: f64,
-    beta: Option<Array2<f64>>,
-    theta: Option<Array2<f64>>,
-    corpus: Option<corpus::Corpus>,
-    // Discovery/convergence trace: (iteration, num_topics, log-likelihood, alpha, gamma).
-    trace: Vec<(usize, usize, f64, f64, f64)>,
-    // Thinned θ draws (num_draws, num_docs, num_topics), f32; None when
-    // keep_theta_draws=False. Because HDP's K varies during training, these draws
-    // are sampled from the final Dirichlet posterior Dirichlet(njk[d]+alpha*beta[k])
-    // after the Gibbs chain ends, using the stabilized topic count.
-    theta_draws: Option<Array3<f32>>,
-}
-
-impl HDP {
-    fn require_fitted(&self) -> PyResult<()> {
-        if self.fitted {
-            Ok(())
-        } else {
-            Err(PyRuntimeError::new_err(
-                "model is not fitted yet; call fit() first",
-            ))
-        }
-    }
-}
-
-#[pymethods]
-impl HDP {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400). ``eta`` is a deprecated alias for
-    /// ``beta``, folded at construction, so it always reports ``None`` here.
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("alpha", self.alpha)?;
-        d.set_item("gamma", self.gamma)?;
-        d.set_item("beta", self.eta)?;
-        d.set_item("seed", self.seed)?;
-        d.set_item("resample_conc", self.resample_conc)?;
-        d.set_item("concentration_max", self.concentration_max)?;
-        d.set_item("eta", None::<f64>)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `alpha`/`gamma` are the document- and
-    /// corpus-level DP concentrations; `eta` is the topic-word Dirichlet (base
-    /// measure). `gamma` is the dominant lever on the inferred topic count:
-    /// larger values find more topics (`0.1` is conservative, like tomotopy's
-    /// default; raise it for finer granularity).
-    ///
-    /// `resample_conc` controls whether `alpha`/`gamma` are resampled each sweep
-    /// from the data. It defaults to ``True``: the concentration-update equations
-    /// reproduce those of the reference HDP implementations — blei-lab/hdp's
-    /// `sample_first`/`second_level_concentration` and the Escobar-West/Teh (2006)
-    /// auxiliary-variable scheme — with added numeric-safety guards. Estimating
-    /// the concentrations (rather than holding them at a low fixed value) is what
-    /// lets the topic count be genuinely inferred. `resample_conc=False` holds
-    /// them fixed; at the low defaults that collapses to a handful of topics with
-    /// one dominant background topic, so if you fix them, raise `gamma`. Resampling
-    /// is still fully deterministic under a fixed `seed`.
-    ///
-    /// topica follows blei-lab/hdp's exact new-table marginal and discovers a
-    /// similar number of topics to blei. tomotopy's HDP tends to find fewer,
-    /// cleaner topics — not because of its explicit-table representation (a
-    /// faithful explicit-table sampler lands in topica's regime) but because it
-    /// uses a simplified new-table weight (dropping the `Σ_k m_k·f_k` term) that
-    /// under-weights new tables and regularises toward fewer topics. Neither is a
-    /// bug; use tomotopy if you want its coarser result.
-    ///
-    /// `concentration_max` (default 1e6) is a divergence backstop on the resampled
-    /// `alpha`/`gamma`, not a statistical prior. On the corpora tested the
-    /// Escobar-West update equilibrated (gamma≈70) well below this regardless of
-    /// the cap, so it does not affect those fits; it only truncates draws on a
-    /// degenerate corpus that would otherwise let the count run away (issue #68).
-    /// It has no effect when `resample_conc=False`.
-    /// `beta` is the topic-word Dirichlet smoothing; `seed` seeds the Gibbs RNG.
-    #[new]
-    #[pyo3(signature = (*, alpha=0.1, gamma=0.1, beta=0.01, seed=13, resample_conc=true,
-                        concentration_max=1e6, eta=None))]
-    fn new(
-        py: Python<'_>,
-        alpha: f64,
-        gamma: f64,
-        beta: f64,
-        seed: u64,
-        resample_conc: bool,
-        concentration_max: f64,
-        eta: Option<f64>,
-    ) -> PyResult<Self> {
-        let beta = if let Some(old_val) = eta {
-            let warnings = py.import_bound("warnings")?;
-            warnings.call_method1(
-                "warn",
-                (
-                    "HDP(eta=) is deprecated; use beta= instead",
-                    py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-                    2_i32,
-                ),
-            )?;
-            if (beta - 0.01_f64).abs() > f64::EPSILON {
-                beta
-            } else {
-                old_val
-            }
-        } else {
-            beta
-        };
-        if !finite_pos(alpha) || !finite_pos(gamma) {
-            return Err(PyValueError::new_err("alpha and gamma must be > 0"));
-        }
-        if !finite_pos(beta) {
-            return Err(PyValueError::new_err("beta must be > 0"));
-        }
-        if !concentration_max.is_finite() || concentration_max <= 1e-3 {
-            return Err(PyValueError::new_err(
-                "concentration_max must be finite and > 1e-3 (it is the upper clamp \
-                 for the resampled concentrations, whose lower floor is 1e-3)",
-            ));
-        }
-        Ok(HDP {
-            alpha,
-            gamma,
-            eta: beta,
-            seed,
-            resample_conc,
-            concentration_max,
-            fitted: false,
-            num_topics: 0,
-            topic_names: Vec::new(),
-            learned_alpha: alpha,
-            learned_gamma: gamma,
-            beta: None,
-            theta: None,
-            corpus: None,
-            trace: Vec::new(),
-            theta_draws: None,
-        })
-    }
-
-    /// Fit by Gibbs sampling for `iters` sweeps. `data` is a :class:`Corpus` or
-    /// `list[list[str]]`. The inferred topic count is available as `num_topics`.
-    /// `progress_interval` sets how often the discovery trace is recorded (0 = ~50
-    /// evenly spaced points); `report_interval` is a deprecated alias for it.
-    /// `keep_theta_draws` (default True) retains `num_theta_draws` thinned MCMC θ
-    /// snapshots in `theta_draws`, the cross-sweep posterior samples
-    /// `composition_theta` prefers over the Dirichlet approximation; set it False to
-    /// save memory.
-    #[pyo3(signature = (data, *, iters=150, progress_interval=0,
-                        keep_theta_draws=true, num_theta_draws=25, report_interval=None))]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        iters: usize,
-        progress_interval: usize,
-        keep_theta_draws: bool,
-        num_theta_draws: usize,
-        report_interval: Option<usize>,
-    ) -> PyResult<Py<Self>> {
-        let progress_interval = if let Some(old_val) = report_interval {
-            let warnings = py.import_bound("warnings")?;
-            warnings.call_method1(
-                "warn",
-                (
-                    "HDP.fit(report_interval=) is deprecated; use progress_interval= instead",
-                    py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-                    2_i32,
-                ),
-            )?;
-            // progress_interval wins if explicitly set (non-zero); else deprecated value.
-            if progress_interval != 0 {
-                progress_interval
-            } else {
-                old_val
-            }
-        } else {
-            progress_interval
-        };
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        if corpus.num_docs() == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-
-        let num_docs = corpus.num_docs();
-        let num_types = corpus.num_types();
-        let (alpha, gamma, eta, conc) = (slf.alpha, slf.gamma, slf.eta, slf.resample_conc);
-        let concentration_max = slf.concentration_max;
-        let mut rng = Pcg64Mcg::seed_from_u64(slf.seed);
-        // 0 = auto: ~50 evenly spaced trace points across the run.
-        let ll_interval = if progress_interval == 0 {
-            (iters / 50).max(1)
-        } else {
-            progress_interval
-        };
-
-        // HDP's K varies during training, so theta_draws are sampled from the final
-        // Dirichlet posterior Dirichlet(njk[d]+alpha*beta[k]) after the chain ends.
-        let draw_cap = if keep_theta_draws { num_theta_draws } else { 0 };
-
-        let (model, corpus) = py.allow_threads(move || {
-            let m = hdp::fit_hdp(
-                &corpus.docs,
-                num_types,
-                alpha,
-                gamma,
-                eta,
-                iters,
-                conc,
-                concentration_max,
-                ll_interval,
-                &mut rng,
-            );
-            (m, corpus)
-        });
-
-        let k = model.num_topics();
-        warn_theta_draw_memory(py, keep_theta_draws, num_theta_draws, num_docs, k)?;
-
-        let tw = model.topic_word();
-        let mut beta = Array2::<f64>::zeros((k, num_types));
-        for (t, row) in tw.iter().enumerate() {
-            for (v, &val) in row.iter().enumerate() {
-                beta[[t, v]] = val;
-            }
-        }
-        let th = model.doc_topic();
-        let mut theta = Array2::<f64>::zeros((th.len(), k));
-        for (d, row) in th.iter().enumerate() {
-            for (t, &val) in row.iter().enumerate() {
-                theta[[d, t]] = val;
-            }
-        }
-
-        // Draw from Dirichlet(njk[d] + alpha*beta[k]) for each draw request.
-        let mut theta_draw_buf: Vec<Vec<Vec<f32>>> = Vec::new();
-        if draw_cap > 0 {
-            let mut draw_rng = Pcg64Mcg::seed_from_u64(slf.seed.wrapping_add(1));
-            for _ in 0..draw_cap {
-                let snap: Vec<Vec<f32>> = model
-                    .njk
-                    .iter()
-                    .map(|counts| {
-                        let mut gammas: Vec<f64> = (0..k)
-                            .map(|t| {
-                                let shape = counts[t] as f64 + model.alpha * model.beta[t];
-                                hdp::sample_gamma(shape.max(1e-12), &mut draw_rng)
-                            })
-                            .collect();
-                        let s: f64 = gammas.iter().sum();
-                        if s > 0.0 {
-                            for g in gammas.iter_mut() {
-                                *g /= s;
-                            }
-                        }
-                        gammas.iter().map(|&g| g as f32).collect()
-                    })
-                    .collect();
-                theta_draw_buf.push(snap);
-            }
-        }
-
-        slf.theta_draws = draws_to_array3(&theta_draw_buf, num_docs, k, None);
-        slf.num_topics = k;
-        slf.topic_names = (0..k).map(|i| format!("topic_{i}")).collect();
-        slf.learned_alpha = model.alpha;
-        slf.learned_gamma = model.gamma;
-        slf.beta = Some(beta);
-        slf.theta = Some(theta);
-        slf.corpus = Some(corpus);
-        slf.trace = model.trace.clone();
-        slf.fitted = true;
-        Ok(slf.into())
-    }
-
-    /// Topic-word matrix β, shape ``(num_topics, num_words)``.
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.beta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// Document-topic matrix θ, shape ``(num_docs, num_topics)``; rows sum to 1.
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.theta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// The inferred number of topics K.
-    #[getter]
-    fn num_topics(&self) -> PyResult<usize> {
-        self.require_fitted()?;
-        Ok(self.num_topics)
-    }
-
-    /// The topic-discovery trajectory: ``(iteration, num_topics)`` pairs sampled
-    /// during fit. Watching K stabilize is the nonparametric model's headline
-    /// convergence check (it grows and shrinks before settling). Sampled every
-    /// ``report_interval`` sweeps (auto ≈ 50 points); empty if disabled.
-    #[getter]
-    fn topic_count_history(&self) -> PyResult<Vec<(usize, usize)>> {
-        self.require_fitted()?;
-        Ok(self.trace.iter().map(|&(it, k, _, _, _)| (it, k)).collect())
-    }
-
-    /// The convergence trace: ``(iteration, per-token log-likelihood)`` pairs
-    /// sampled during fit. Empty if tracing was disabled.
-    #[getter]
-    fn log_likelihood_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self
-            .trace
-            .iter()
-            .map(|&(it, _, ll, _, _)| (it, ll))
-            .collect())
-    }
-
-    /// Uniform convergence trace: ``(iteration, log_likelihood)`` pairs (same as
-    /// :attr:`log_likelihood_history`).
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self
-            .trace
-            .iter()
-            .map(|&(it, _, ll, _, _)| (it, ll))
-            .collect())
-    }
-
-    /// HDP does not implement an early-stop criterion; always ``False``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(false)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(false)
-    }
-
-    /// The learned-concentration trace: ``(iteration, alpha, gamma)`` triples
-    /// sampled during fit (only informative when ``resample_conc=True``). Empty
-    /// if tracing was disabled.
-    #[getter]
-    fn concentration_history(&self) -> PyResult<Vec<(usize, f64, f64)>> {
-        self.require_fitted()?;
-        Ok(self
-            .trace
-            .iter()
-            .map(|&(it, _, _, a, g)| (it, a, g))
-            .collect())
-    }
-
-    /// The fitted document-level concentration α0 (resampled if enabled).
-    // `learned_alpha`/`learned_gamma` are the fitted values these getters expose;
-    // clippy's misnamed_getters heuristic matches on the `learned_` prefix.
-    #[allow(clippy::misnamed_getters)]
-    #[getter]
-    fn alpha(&self) -> f64 {
-        self.learned_alpha
-    }
-
-    /// The fitted corpus-level concentration γ (resampled if enabled).
-    #[allow(clippy::misnamed_getters)]
-    #[getter]
-    fn gamma(&self) -> f64 {
-        self.learned_gamma
-    }
-
-    /// Thinned θ draws, shape ``(num_draws, num_docs, num_topics)``, dtype
-    /// ``float32``. ``None`` when fit with ``keep_theta_draws=False``. Because
-    /// HDP's K changes during training, these draws are sampled from the final
-    /// Dirichlet posterior after the Gibbs chain ends.
-    #[getter]
-    fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
-        self.theta_draws.as_ref().map(|a| a.to_pyarray_bound(py))
-    }
-
-    /// Number of tokens in each training document, shape ``(num_docs,)``.
-    #[getter]
-    fn doc_lengths(&self) -> PyResult<Vec<usize>> {
-        self.require_fitted()?;
-        Ok(self
-            .corpus
-            .as_ref()
-            .map(|c| c.docs.iter().map(|d| d.len()).collect())
-            .unwrap_or_default())
-    }
-
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().id_to_word.clone())
-    }
-
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-
-    /// Top `n` words per topic (or one topic). Pass ``weights=True`` for ``(word, probability)`` pairs.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.require_fitted()?;
-        let beta = self.beta.as_ref().unwrap();
-        let vocab = &self.corpus.as_ref().unwrap().id_to_word;
-        let tops = top_word_ids_phi(beta, self.num_topics, n);
-        let one = |t: usize| -> PyResult<Bound<'py, PyList>> {
-            if t >= self.num_topics {
-                return Err(PyValueError::new_err("topic out of range"));
-            }
-            let items: Vec<Bound<'py, PyTuple>> = tops[t]
-                .iter()
-                .map(|&w| {
-                    PyTuple::new_bound(
-                        py,
-                        &[vocab[w].clone().into_py(py), beta[[t, w]].into_py(py)],
-                    )
-                })
-                .collect();
-            Ok(PyList::new_bound(py, items))
-        };
-        let __tw: PyResult<Bound<'py, PyAny>> = match topic {
-            Some(t) => Ok(one(t)?.into_any()),
-            None => {
-                let all: Vec<Bound<'py, PyList>> =
-                    (0..self.num_topics).map(one).collect::<PyResult<_>>()?;
-                Ok(PyList::new_bound(py, all).into_any())
-            }
-        };
-        finish_top_words(py, __tw?, weights)
-    }
-
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        self.require_fitted()?;
-        let tops = top_word_ids_phi(self.beta.as_ref().unwrap(), self.num_topics, n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Infer topic proportions θ for *new* documents over the discovered topics,
-    /// by collapsed Gibbs against the fixed topic-word matrix. `data` is a
-    /// :class:`Corpus` or `list[list[str]]`; OOV tokens are dropped. The
-    /// document-level prior is symmetric with total mass equal to the learned
-    /// concentration α. Returns a ``(num_docs, num_topics)`` array.
-    ///
-    /// The collapsed-Gibbs controls are per-document: `iters` sweeps each new
-    /// document, discarding the first `burn_in`, then averaging `num_samples` θ
-    /// snapshots taken `sample_interval` sweeps apart; `seed` seeds the inference
-    /// RNG. `iterations` is a deprecated alias for `iters`.
-    #[pyo3(signature = (data, *, iters=100, burn_in=10, num_samples=10,
-                        sample_interval=5, seed=None, iterations=None))]
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: &Bound<'py, PyAny>,
-        iters: usize,
-        burn_in: usize,
-        num_samples: usize,
-        sample_interval: usize,
-        seed: Option<u64>,
-        iterations: Option<usize>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let iters = resolve_iters_deprecated(py, iters, iterations)?;
-        self.require_fitted()?;
-        let k = self.num_topics;
-        let alpha = vec![self.learned_alpha / k as f64; k];
-        transform_gibbs(
-            py,
-            data,
-            &self.corpus.as_ref().unwrap().id_to_word,
-            self.beta.as_ref().unwrap(),
-            &alpha,
-            iters,
-            burn_in,
-            num_samples,
-            sample_interval,
-            seed.unwrap_or(self.seed),
-        )
-    }
-
-    /// One label per topic, in topic order. Defaults to ``["topic_0", ...]``
-    /// after fit; assign a list of the same length to override.
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.topic_names.clone())
-    }
-
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        if names.len() != self.num_topics {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                self.num_topics,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-
-    /// Save the fitted model to `path`. Reload with `HDP.load`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.require_fitted()?;
-        write_state(
-            path,
-            MODEL_TAG_HDP,
-            &HdpState {
-                alpha: self.alpha,
-                gamma: self.gamma,
-                eta: self.eta,
-                seed: self.seed,
-                resample_conc: self.resample_conc,
-                concentration_max: self.concentration_max,
-                fitted: self.fitted,
-                num_topics: self.num_topics,
-                learned_alpha: self.learned_alpha,
-                learned_gamma: self.learned_gamma,
-                beta: arr2_opt(&self.beta),
-                theta: arr2_opt(&self.theta),
-                corpus: self.corpus.clone(),
-                trace: self.trace.clone(),
-                topic_names: self.topic_names.clone(),
-            },
-        )
-    }
-
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: HdpState = read_state(path, MODEL_TAG_HDP)?;
-        let topic_names = if s.topic_names.is_empty() {
-            (0..s.num_topics).map(|i| format!("topic_{i}")).collect()
-        } else {
-            s.topic_names
-        };
-        Ok(HDP {
-            alpha: s.alpha,
-            gamma: s.gamma,
-            eta: s.eta,
-            seed: s.seed,
-            resample_conc: s.resample_conc,
-            concentration_max: s.concentration_max,
-            fitted: s.fitted,
-            num_topics: s.num_topics,
-            topic_names,
-            learned_alpha: s.learned_alpha,
-            learned_gamma: s.learned_gamma,
-            beta: arr2_back(s.beta)?,
-            theta: arr2_back(s.theta)?,
-            corpus: s.corpus,
-            trace: s.trace,
-            theta_draws: None,
-        })
-    }
-
-    fn __repr__(&self) -> String {
-        if self.fitted {
-            format!(
-                "HDP(num_topics={} [inferred], fitted=true)",
-                self.num_topics
-            )
-        } else {
-            format!(
-                "HDP(alpha={}, gamma={}, fitted=false)",
-                self.alpha, self.gamma
-            )
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// DTM: Dynamic Topic Model (topics that evolve over time)
-// ---------------------------------------------------------------------------
-
 /// Dynamic Topic Model (Blei & Lafferty 2006): topics whose word distributions
 /// **evolve across time slices**. Each topic-word chain follows a Gaussian
 /// state-space model; inference is variational with Kalman smoothing, a faithful
@@ -11791,7 +9874,7 @@ impl HDP {
 /// topic-word distributions it also exposes per-document topic proportions via
 /// `doc_topic` — the final-iteration variational `gamma`s gensim keeps as
 /// `self.gammas`, row-normalized. The topic-word side is what evolves over time.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct DTM {
     num_topics: usize,
     alpha: f64,
@@ -12324,16 +10407,12 @@ impl DTM {
     }
 }
 
-// ---------------------------------------------------------------------------
-// SupervisedLDA: sLDA (topics shaped to predict a per-document response)
-// ---------------------------------------------------------------------------
-
 /// Supervised LDA (Blei & McAuliffe 2007): LDA in which each document carries a
 /// real-valued response `y_d ~ N(ηᵀ z̄_d, σ²)` regressed on its topic usage.
 /// Fitting is supervised by the response, so topics are shaped to be predictive
 /// and the coefficients `η` report how each topic moves `y`. Fit by variational
 /// EM; `predict` returns ŷ for new documents.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct SupervisedLDA {
     num_topics: usize,
     alpha: f64,
@@ -13027,1192 +11106,6 @@ impl SupervisedLDA {
     }
 }
 
-// ---------------------------------------------------------------------------
-// PT: Pseudo-document Topic Model (short texts)
-// ---------------------------------------------------------------------------
-
-/// Pseudo-document Topic Model (Zuo et al. 2016) for **short texts**. Documents
-/// are aggregated into `num_pseudo` pseudo-documents that carry the topic
-/// distributions, so the topic structure is estimated from richer aggregated
-/// statistics than individual short documents would provide. Collapsed Gibbs.
-#[pyclass(module = "topica")]
-pub struct PT {
-    num_topics: usize,
-    num_pseudo: usize,
-    alpha: f64,
-    beta: f64,
-    pseudo_doc_prior: f64,
-    seed: u64,
-    // Default AD-LDA worker count; `fit(num_threads=)` overrides it per call.
-    // `1` is the exact serial path.
-    num_threads: usize,
-    fitted: bool,
-    topic_names: Vec<String>,
-    phi: Option<Array2<f64>>,
-    theta: Option<Array2<f64>>,
-    corpus: Option<corpus::Corpus>,
-    // Thinned MCMC θ snapshots (num_draws, num_docs, num_topics), f32; None when
-    // keep_theta_draws=False. Each doc inherits its pseudo-doc's topic distribution.
-    theta_draws: Option<Array3<f32>>,
-    log_likelihood_history: Vec<(usize, f64)>,
-    converged: bool,
-}
-
-impl PT {
-    fn require_fitted(&self) -> PyResult<()> {
-        if self.fitted {
-            Ok(())
-        } else {
-            Err(PyRuntimeError::new_err(
-                "model is not fitted yet; call fit() first",
-            ))
-        }
-    }
-}
-
-#[pymethods]
-impl PT {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400).
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("num_topics", self.num_topics)?;
-        d.set_item("num_pseudo", self.num_pseudo)?;
-        d.set_item("alpha", self.alpha)?;
-        d.set_item("beta", self.beta)?;
-        d.set_item("pseudo_doc_prior", self.pseudo_doc_prior)?;
-        d.set_item("seed", self.seed)?;
-        d.set_item("num_threads", self.num_threads)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `num_pseudo` is the number of pseudo-documents
-    /// short texts are aggregated into (more = finer, fewer = more aggregation).
-    /// PTM's regime is P << D, so keep `num_pseudo` well below the corpus size;
-    /// fitting with `num_pseudo >= num_docs` warns and collapses toward
-    /// per-document LDA. `num_topics` is the number of topics K; `alpha` is the
-    /// document-topic Dirichlet prior, `beta` the topic-word Dirichlet smoothing.
-    /// `pseudo_doc_prior` (λ) is the symmetric Dirichlet prior on the
-    /// pseudo-document mixture — it drives PTM's `(m_p + λ)` rich-get-richer
-    /// aggregation (smaller = stronger popularity bias; larger flattens it).
-    /// `seed` seeds the Gibbs RNG. `num_threads` `>1` runs the two-phase collapsed
-    /// Gibbs sweep as MALLET-style approximate-parallel AD-LDA (documents
-    /// partitioned across workers sampling private count copies, then merged;
-    /// deterministic for a fixed `num_threads`+`seed`); `1` is the exact serial
-    /// path. `fit(num_threads=)` overrides it per call.
-    #[new]
-    #[pyo3(signature = (num_topics, *, num_pseudo=100, alpha=0.1, beta=0.01, pseudo_doc_prior=0.1, seed=13, num_threads=1))]
-    fn new(
-        #[pyo3(from_py_with = "py_num_topics")] num_topics: usize,
-        #[pyo3(from_py_with = "py_num_pseudo")] num_pseudo: usize,
-        alpha: f64,
-        beta: f64,
-        pseudo_doc_prior: f64,
-        seed: u64,
-        num_threads: usize,
-    ) -> PyResult<Self> {
-        if num_topics < 2 {
-            return Err(PyValueError::new_err("num_topics must be >= 2"));
-        }
-        if num_pseudo < 1 {
-            return Err(PyValueError::new_err("num_pseudo must be >= 1"));
-        }
-        if !finite_pos(alpha) || !finite_pos(beta) {
-            return Err(PyValueError::new_err("alpha and beta must be > 0"));
-        }
-        if !finite_pos(pseudo_doc_prior) {
-            return Err(PyValueError::new_err("pseudo_doc_prior must be > 0"));
-        }
-        Ok(PT {
-            num_topics,
-            num_pseudo,
-            alpha,
-            beta,
-            pseudo_doc_prior,
-            seed,
-            num_threads: num_threads.max(1),
-            fitted: false,
-            topic_names: Vec::new(),
-            phi: None,
-            theta: None,
-            corpus: None,
-            theta_draws: None,
-            log_likelihood_history: Vec::new(),
-            converged: false,
-        })
-    }
-
-    /// Fit by collapsed Gibbs sampling for `iters` sweeps.
-    /// `keep_theta_draws` (default True) retains `num_theta_draws` thinned MCMC θ
-    /// snapshots in `theta_draws`, the cross-sweep posterior samples
-    /// `composition_theta` prefers over the Dirichlet approximation; set it False to
-    /// save memory.
-    /// `convergence_tol` (default 0.0, disabled) enables opt-in early stopping: the
-    /// run stops once the relative change in the recorded log-likelihood between the
-    /// last two trace points, |ΔLL| / |LL|, falls below it, setting `converged`. The
-    /// monitored quantity is the collapsed model-fit log-likelihood; the comparison
-    /// window is the trace cadence (`check_every` / `progress_interval`), so a coarser
-    /// cadence compares more widely spaced sweeps. This is a pragmatic early-stop
-    /// heuristic on the log-likelihood trace, not a guarantee the Gibbs chain has
-    /// mixed. `check_every` is how often, in sweeps, the log-likelihood is recorded
-    /// and the `convergence_tol` test is applied.
-    /// `num_threads` overrides the constructor's worker count for this fit only
-    /// (`None` = constructor value); `>1` runs the two-phase collapsed-Gibbs sweep
-    /// as approximate-parallel AD-LDA (deterministic for a fixed `num_threads`+`seed`),
-    /// `1` is the exact serial path. `progress` takes an optional
-    /// `(iteration, total, info)` fit callback (see `topica.progress`);
-    /// `True`/`False` force the default bar, and a KeyboardInterrupt aborts the fit.
-    #[pyo3(signature = (data, *, iters=1000, keep_theta_draws=true, num_theta_draws=25,
-                        convergence_tol=0.0_f64, check_every=10_usize, num_threads=None,
-                        progress=None))]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        iters: usize,
-        keep_theta_draws: bool,
-        num_theta_draws: usize,
-        convergence_tol: f64,
-        check_every: usize,
-        num_threads: Option<usize>,
-        progress: Option<PyObject>,
-    ) -> PyResult<Py<Self>> {
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        if corpus.num_docs() == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-        let num_docs = corpus.num_docs();
-        let num_types = corpus.num_types();
-        // PTM's regime is P << D: a few pseudo-documents pool many short texts so
-        // topic statistics are estimated from richer aggregated counts. When
-        // num_pseudo >= num_docs most pseudo-docs hold at most one real document,
-        // the (m_p + lambda) aggregation collapses toward per-document LDA, and
-        // PTM loses the very pooling it exists to provide (#491).
-        ensure_finite_nonneg("convergence_tol", convergence_tol)?;
-        if slf.num_pseudo >= num_docs {
-            let msg = format!(
-                "num_pseudo ({}) >= number of documents ({}); PTM's regime is \
-                 P << D. With this many pseudo-documents each pools at most one \
-                 real document, so the pseudo-document aggregation collapses \
-                 toward per-document LDA. Use a num_pseudo well below the corpus \
-                 size.",
-                slf.num_pseudo, num_docs
-            );
-            let warnings = py.import_bound("warnings")?;
-            warnings.call_method1("warn", (msg,))?;
-        }
-        let (k, p, a, b, lam) = (
-            slf.num_topics,
-            slf.num_pseudo,
-            slf.alpha,
-            slf.beta,
-            slf.pseudo_doc_prior,
-        );
-        // fit()-level num_threads overrides the constructor default for this run.
-        let num_threads = num_threads.unwrap_or(slf.num_threads).max(1);
-
-        let draws_opts = keyatm::ThetaDrawOpts::new(keep_theta_draws, num_theta_draws, iters);
-        warn_theta_draw_memory(py, keep_theta_draws, num_theta_draws, num_docs, k)?;
-
-        let progress = resolve_progress(py, progress, "PT")?;
-        let mut rng = Pcg64Mcg::seed_from_u64(slf.seed);
-        let (model, ll_history, converged_flag, corpus) = py.allow_threads(move || {
-            let mut on_progress = on_progress_bare(&progress);
-            let (m, hist, conv) = pt::fit_ptm_with_draws(
-                &corpus.docs,
-                num_types,
-                k,
-                p,
-                a,
-                b,
-                lam,
-                iters,
-                draws_opts,
-                convergence_tol,
-                check_every,
-                num_threads,
-                &mut on_progress,
-                &mut rng,
-            );
-            (m, hist, conv, corpus)
-        });
-        reraise_if_interrupted(py)?;
-        slf.theta_draws = draws_to_array3(&model.theta_draws, num_docs, k, None);
-        slf.topic_names = (0..k).map(|i| format!("topic_{i}")).collect();
-        slf.phi = Some(vecs_to_arr2(&model.topic_word()));
-        slf.theta = Some(vecs_to_arr2(&model.doc_topic()));
-        slf.log_likelihood_history = ll_history;
-        slf.converged = converged_flag;
-        slf.corpus = Some(corpus);
-        slf.fitted = true;
-        Ok(slf.into())
-    }
-
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.phi.as_ref().unwrap().to_pyarray_bound(py))
-    }
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.theta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-    /// The symmetric document-topic Dirichlet prior α, shape ``(num_topics,)``.
-    /// Marks PT as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
-    #[getter]
-    fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        self.require_fitted()?;
-        Ok(Array1::from(vec![self.alpha; self.num_topics]).to_pyarray_bound(py))
-    }
-    /// Thinned MCMC θ snapshots, shape ``(num_draws, num_docs, num_topics)``,
-    /// dtype ``float32``. ``None`` when fit with ``keep_theta_draws=False``.
-    #[getter]
-    fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
-        self.theta_draws.as_ref().map(|a| a.to_pyarray_bound(py))
-    }
-    /// Number of tokens in each training document, shape ``(num_docs,)``.
-    #[getter]
-    fn doc_lengths(&self) -> PyResult<Vec<usize>> {
-        self.require_fitted()?;
-        Ok(self
-            .corpus
-            .as_ref()
-            .map(|c| c.docs.iter().map(|d| d.len()).collect())
-            .unwrap_or_default())
-    }
-    #[getter]
-    fn num_topics(&self) -> usize {
-        self.num_topics
-    }
-    /// Per-iteration log-likelihood trace. Returns one ``(iter, ll)`` pair for
-    /// every ``check_every`` sweeps (empty when ``check_every=0``, the default).
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.log_likelihood_history.clone())
-    }
-    /// ``True`` if the relative-change convergence criterion was satisfied before
-    /// all iterations completed. Always ``False`` when ``convergence_tol=0``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-    /// One label per topic, in topic order. Defaults to ``["topic_0", ...]``
-    /// after fit; assign a list of the same length to override.
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.topic_names.clone())
-    }
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        if names.len() != self.num_topics {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                self.num_topics,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().id_to_word.clone())
-    }
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-
-    /// Top `n` words per topic. Pass ``weights=True`` for ``(word, probability)`` pairs.
-    ///
-    /// Returns a list of `n`-length lists (one per topic), or — when `topic`
-    /// is given — just that topic's list.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.require_fitted()?;
-        topic_words_helper(
-            py,
-            self.phi.as_ref().unwrap(),
-            &self.corpus.as_ref().unwrap().id_to_word,
-            self.num_topics,
-            n,
-            topic,
-            weights,
-        )
-    }
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        self.require_fitted()?;
-        let tops = top_word_ids_phi(self.phi.as_ref().unwrap(), self.num_topics, n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Save the fitted model to `path`. Reload with `PT.load`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.require_fitted()?;
-        write_state(
-            path,
-            MODEL_TAG_PT,
-            &PtState {
-                num_topics: self.num_topics,
-                num_pseudo: self.num_pseudo,
-                alpha: self.alpha,
-                beta: self.beta,
-                pseudo_doc_prior: self.pseudo_doc_prior,
-                seed: self.seed,
-                fitted: self.fitted,
-                phi: arr2_opt(&self.phi),
-                theta: arr2_opt(&self.theta),
-                corpus: self.corpus.clone(),
-                topic_names: self.topic_names.clone(),
-                log_likelihood_history: self.log_likelihood_history.clone(),
-                converged: self.converged,
-                num_threads: self.num_threads,
-            },
-        )
-    }
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: PtState = read_state(path, MODEL_TAG_PT)?;
-        let topic_names = if s.topic_names.is_empty() {
-            (0..s.num_topics).map(|i| format!("topic_{i}")).collect()
-        } else {
-            s.topic_names
-        };
-        Ok(PT {
-            num_topics: s.num_topics,
-            num_pseudo: s.num_pseudo,
-            alpha: s.alpha,
-            beta: s.beta,
-            pseudo_doc_prior: s.pseudo_doc_prior,
-            seed: s.seed,
-            num_threads: s.num_threads.max(1),
-            fitted: s.fitted,
-            topic_names,
-            phi: arr2_back(s.phi)?,
-            theta: arr2_back(s.theta)?,
-            corpus: s.corpus,
-            theta_draws: None,
-            log_likelihood_history: s.log_likelihood_history,
-            converged: s.converged,
-        })
-    }
-
-    /// Infer document-topic distributions for new, unseen documents under the
-    /// fitted model (sklearn-style ``transform``). Holds the fitted topic-word
-    /// distributions fixed and runs collapsed Gibbs to infer θ for each
-    /// document. Returns shape ``(num_new_docs, num_topics)`` with rows
-    /// summing to 1.
-    ///
-    /// **Approximation:** the pseudo-document layer is a training-time
-    /// aggregation device. Held-out documents infer θ over the K topics
-    /// directly under the fitted topic-word matrix, without pseudo-document
-    /// assignment.
-    ///
-    /// The collapsed-Gibbs controls are per-document: `iters` sweeps each new
-    /// document, discarding the first `burn_in`, then averaging `num_samples` θ
-    /// snapshots taken `sample_interval` sweeps apart; `seed` seeds the inference
-    /// RNG. `iterations` is a deprecated alias for `iters`.
-    #[pyo3(signature = (data, *, iters=100, burn_in=10, num_samples=10,
-                        sample_interval=5, seed=None, iterations=None))]
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: &Bound<'py, PyAny>,
-        iters: usize,
-        burn_in: usize,
-        num_samples: usize,
-        sample_interval: usize,
-        seed: Option<u64>,
-        iterations: Option<usize>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let iters = resolve_iters_deprecated(py, iters, iterations)?;
-        self.require_fitted()?;
-        let id_to_word = &self.corpus.as_ref().unwrap().id_to_word;
-        let phi = self.phi.as_ref().unwrap();
-        let alpha = vec![self.alpha; self.num_topics];
-        transform_gibbs(
-            py,
-            data,
-            id_to_word,
-            phi,
-            &alpha,
-            iters,
-            burn_in,
-            num_samples,
-            sample_interval,
-            seed.unwrap_or(self.seed),
-        )
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "PT(num_topics={}, num_pseudo={}, fitted={})",
-            self.num_topics, self.num_pseudo, self.fitted
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// GSDMM: Gibbs Sampling Dirichlet Multinomial Mixture (short-text clustering)
-// ---------------------------------------------------------------------------
-
-/// GSDMM does not support approximate-parallel (AD-LDA) sampling: its Movie Group
-/// Process discovers the cluster count `K` via within-sweep reinforcement, which
-/// document-partitioned parallel sampling would break, making `K` thread-dependent.
-/// Accept only `num_threads == 1`; reject anything larger with a clear message
-/// (rather than a bare `TypeError`, since users arriving from the sibling count
-/// models reasonably expect the knob).
-fn gsdmm_reject_threads(num_threads: usize) -> PyResult<()> {
-    if num_threads > 1 {
-        return Err(PyValueError::new_err(
-            "GSDMM's Movie Group Process discovers the cluster count K sequentially \
-             (within-sweep reinforcement drives the collapse), so num_threads>1 would \
-             make K depend on the thread count. Only num_threads=1 is supported. Use \
-             num_threads>1 on the other collapsed-Gibbs count models (DMR, LabeledLDA, \
-             SeededLDA, BTM) instead.",
-        ));
-    }
-    Ok(())
-}
-
-/// GSDMM — the "Movie Group Process" (Yin & Wang 2014). A mixture model for
-/// **short texts** (tweets, survey answers, headlines) where each document
-/// belongs to exactly *one* topic, not a mixture. You set an upper bound `K` on
-/// the number of clusters; empty clusters die out during sampling, so the
-/// effective `num_topics` is inferred from the data (≤ K). Handles the sparsity
-/// of short documents far better than LDA.
-#[pyclass(module = "topica")]
-pub struct GSDMM {
-    k_max: usize,
-    alpha: f64,
-    beta: f64,
-    seed: u64,
-    fitted: bool,
-    num_used: usize,
-    topic_names: Vec<String>,
-    phi: Option<Array2<f64>>,   // num_used × V (used clusters only)
-    theta: Option<Array2<f64>>, // num_docs × num_used (soft assignment)
-    doc_cluster: Vec<usize>,    // hard assignment per doc, remapped to 0..num_used
-    corpus: Option<corpus::Corpus>,
-    // The final Gibbs state, retained so `transform` can score held-out docs via
-    // the same Eq. 4 conditional `fit` uses (`GsdmmModel::doc_cluster_dist`).
-    model: Option<gsdmm::GsdmmModel>,
-    // Discovery/convergence trace: (iteration, num_clusters, log-likelihood).
-    trace: Vec<(usize, usize, f64)>,
-}
-
-impl GSDMM {
-    fn require_fitted(&self) -> PyResult<()> {
-        if self.fitted {
-            Ok(())
-        } else {
-            Err(PyRuntimeError::new_err(
-                "model is not fitted yet; call fit() first",
-            ))
-        }
-    }
-
-    /// Map token-string documents to id documents over the fitted vocabulary,
-    /// dropping out-of-vocabulary words (words unseen at fit contribute no
-    /// evidence, matching held-out inference in the other bindings).
-    fn to_ids(&self, docs: &[Vec<String>]) -> Vec<Vec<u32>> {
-        let id_to_word = &self.corpus.as_ref().unwrap().id_to_word;
-        let map: std::collections::HashMap<&str, u32> = id_to_word
-            .iter()
-            .enumerate()
-            .map(|(i, w)| (w.as_str(), i as u32))
-            .collect();
-        docs.iter()
-            .map(|d| {
-                d.iter()
-                    .filter_map(|w| map.get(w.as_str()).copied())
-                    .collect()
-            })
-            .collect()
-    }
-}
-
-/// Emit the GSDMM post-fit honesty warnings (#717). Three failure modes look like
-/// success unless flagged: fitting a *short-text* model on long, multi-topic
-/// documents; a discovered cluster count pinned at the `K_max` cap (so the cap,
-/// not the data, may have set it); and a fit fragmented into many singleton /
-/// doubleton clusters whose FREX/coherence are computed from almost no data.
-fn gsdmm_fit_warnings(
-    py: Python<'_>,
-    num_used: usize,
-    k_max: usize,
-    doc_cluster: &[usize],
-    mean_doc_len: f64,
-) {
-    let warn = |msg: String| {
-        if let Ok(warnings) = py.import_bound("warnings") {
-            let _ = warnings.call_method1("warn", (msg,));
-        }
-    };
-    // Long documents: GSDMM assumes ONE topic per (short) document. On long,
-    // multi-topic text it can neither infer K nor honour that assumption. ~50
-    // tokens is generous headroom over genuine short text (tweets/titles/survey
-    // answers run well under that).
-    if mean_doc_len > 50.0 {
-        warn(format!(
-            "GSDMM documents average {mean_doc_len:.0} tokens. GSDMM assumes short, \
-             single-topic documents (tweets, headlines, survey answers); on longer \
-             multi-topic text it tends to use every cluster (never inferring K) and \
-             its one-topic-per-document assumption is violated. Consider LDA or STM \
-             for longer documents, or shorten these to a title/first-sentence field."
-        ));
-    }
-    // Discovered count sitting at/near the cap. This does NOT by itself prove the
-    // cap is wrong — the data's true K may simply be near the cap — so frame it as
-    // a check to run, not a verdict.
-    if k_max > 0 && num_used * 10 >= k_max * 9 {
-        warn(format!(
-            "GSDMM used {num_used} of {k_max} clusters, at or near the num_topics/\
-             K_max cap. The count may be limited by the cap rather than inferred from \
-             the data: refit with a larger num_topics and see what happens. If it \
-             settles below the new cap, that lower number is the inferred K; if it \
-             keeps filling the cap, the data supports at least this many and GSDMM is \
-             not converging on a K for this corpus. The count is also sensitive to \
-             beta and to how separable your texts are."
-        ));
-    }
-    // A fit fragmented into many tiny clusters. Firing on a single stray singleton
-    // is noise (the Movie Group Process sheds them routinely), so only warn when
-    // tiny clusters are a real share (>=1/3) of the discovered clusters.
-    let mut sizes = vec![0usize; num_used];
-    for &c in doc_cluster {
-        if c < num_used {
-            sizes[c] += 1;
-        }
-    }
-    let tiny = sizes.iter().filter(|&&s| s > 0 && s < 3).count();
-    if tiny >= 2 && tiny * 3 >= num_used {
-        warn(format!(
-            "GSDMM fragmented into {tiny} tiny clusters (1-2 documents each) out of \
-             {num_used} — a large share of the result. Their top words, FREX/\
-             exclusivity, and coherence are computed from almost no data and look \
-             deceptively strong; treat clusters this small as noise or merge them, \
-             and consider a smaller num_topics or a larger beta."
-        ));
-    }
-}
-
-#[pymethods]
-impl GSDMM {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400). ``num_topics`` here is the max-cluster
-    /// cap you constructed with (the same meaning as the constructor argument);
-    /// the number of clusters actually discovered is the :attr:`num_topics`
-    /// getter, and the cap is also available unambiguously as :attr:`max_topics`.
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("num_topics", self.k_max)?;
-        d.set_item("alpha", self.alpha)?;
-        d.set_item("beta", self.beta)?;
-        d.set_item("seed", self.seed)?;
-        // Always 1: GSDMM is intentionally not parallelized (see gsdmm_reject_threads).
-        d.set_item("num_threads", 1)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `num_topics` is the *maximum* number of clusters
-    /// `K`; the number actually used (non-empty after fitting) is reported by the
-    /// `num_topics` getter and is usually smaller. `alpha` controls the pull
-    /// toward populous clusters; `beta` is the word-Dirichlet smoothing.
-    /// `seed` seeds the Movie Group Process Gibbs RNG.
-    ///
-    /// `num_threads` must be `1`. Unlike the other collapsed-Gibbs count models
-    /// (`DMR`, `LabeledLDA`, `SeededLDA`, `BTM`), GSDMM is **not** parallelized:
-    /// its Movie Group Process discovers the cluster count `K` through *within-sweep*
-    /// reinforcement (once a document births a cluster, later documents in the same
-    /// sweep join it), and approximate-parallel (AD-LDA) sampling would break that
-    /// reinforcement and make the discovered `K` depend on the thread count — an
-    /// unacceptable dependence for a headline structural output. Passing
-    /// `num_threads > 1` raises `ValueError`.
-    #[new]
-    #[pyo3(signature = (num_topics, *, alpha=0.1, beta=0.1, seed=13, num_threads=1))]
-    fn new(
-        #[pyo3(from_py_with = "py_num_topics")] num_topics: usize,
-        alpha: f64,
-        beta: f64,
-        seed: u64,
-        num_threads: usize,
-    ) -> PyResult<Self> {
-        if num_topics < 2 {
-            return Err(PyValueError::new_err(
-                "num_topics (max clusters) must be >= 2",
-            ));
-        }
-        if !finite_pos(alpha) || !finite_pos(beta) {
-            return Err(PyValueError::new_err("alpha and beta must be > 0"));
-        }
-        gsdmm_reject_threads(num_threads)?;
-        Ok(GSDMM {
-            k_max: num_topics,
-            alpha,
-            beta,
-            seed,
-            fitted: false,
-            num_used: 0,
-            topic_names: Vec::new(),
-            phi: None,
-            theta: None,
-            doc_cluster: Vec::new(),
-            corpus: None,
-            model: None,
-            trace: Vec::new(),
-        })
-    }
-
-    /// Fit by the Movie Group Process (collapsed Gibbs) for `iters` sweeps.
-    /// `progress_interval` controls the cluster-discovery trace
-    /// (`cluster_count_history` / `log_likelihood_history`): 0 = auto (~50
-    /// points), a positive value records every that-many sweeps.
-    /// `report_interval` is a deprecated alias for `progress_interval`.
-    /// `num_threads` must be `1`; GSDMM is not parallelized (its cluster-count
-    /// discovery is inherently sequential — see the constructor). `num_threads > 1`
-    /// raises `ValueError`. `verbose=True` prints a per-sweep progress line
-    /// (iteration, cluster count, log-likelihood) to stderr so a long
-    /// single-threaded fit does not look hung; it prints at the same cadence as
-    /// the recorded trace (`progress_interval`, ~50 points by default).
-    /// `progress`, if given, is called as ``progress(iteration, total_iters,
-    /// {"clusters": n, "ll": ll})`` at that same cadence — pass
-    /// :func:`topica.progress` (e.g. ``topica.progress(metric="clusters")``) for a
-    /// live bar + ETA + cluster-count/log-likelihood sparkline.
-    #[pyo3(signature = (data, *, iters=30, progress_interval=0, report_interval=None,
-                        num_threads=1, verbose=false, progress=None))]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        iters: usize,
-        progress_interval: usize,
-        report_interval: Option<usize>,
-        num_threads: usize,
-        verbose: bool,
-        progress: Option<PyObject>,
-    ) -> PyResult<Py<Self>> {
-        gsdmm_reject_threads(num_threads)?;
-        let progress = resolve_progress(py, progress, "GSDMM")?;
-        let progress_interval = if let Some(old_val) = report_interval {
-            let warnings = py.import_bound("warnings")?;
-            warnings.call_method1(
-                "warn",
-                (
-                    "GSDMM.fit(report_interval=) is deprecated; use progress_interval= instead",
-                    py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-                    2_i32,
-                ),
-            )?;
-            if progress_interval != 0 {
-                progress_interval
-            } else {
-                old_val
-            }
-        } else {
-            progress_interval
-        };
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        if corpus.num_docs() == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-        let num_types = corpus.num_types();
-        let (k, a, b) = (slf.k_max, slf.alpha, slf.beta);
-        // Edge guards (#717 F12): a corpus of only empty documents has nothing to
-        // cluster (every φ would be uniform and the log-likelihood trace NaN), and
-        // a β so large that V·β overflows to +inf makes every φ = inf/inf = NaN.
-        if num_types == 0 {
-            return Err(PyValueError::new_err(
-                "corpus has documents but no tokens after preprocessing; there is \
-                 nothing to cluster",
-            ));
-        }
-        if !(num_types as f64 * b).is_finite() {
-            return Err(PyValueError::new_err(format!(
-                "beta={b} is too large: V*beta overflows to infinity (V={num_types}), \
-                 so the sampler's log-denominator ln(n+V*beta) is infinite and every \
-                 cluster probability collapses to NaN. Use a beta on the order of \
-                 0.01-1."
-            )));
-        }
-        let mut rng = Pcg64Mcg::seed_from_u64(slf.seed);
-        let ll_interval = if progress_interval == 0 {
-            (iters / 50).max(1)
-        } else {
-            progress_interval
-        };
-        let (model, corpus) = py.allow_threads(move || {
-            let m = gsdmm::fit_gsdmm(
-                &corpus.docs,
-                num_types,
-                k,
-                a,
-                b,
-                iters,
-                ll_interval,
-                verbose,
-                |it, total, nc, ll| {
-                    // GSDMM surfaces two live signals: the cluster count collapsing
-                    // toward the discovered K, and the plug-in log-likelihood. A raise
-                    // never aborts the fit, but Ctrl-C / SystemExit does (#785, #794).
-                    match &progress {
-                        Some(cb) => Python::with_gil(|py| {
-                            let info = PyDict::new_bound(py);
-                            let _ = info.set_item("clusters", nc);
-                            let _ = info.set_item("ll", ll);
-                            deliver_progress(py, cb, it, total, info)
-                        }),
-                        None => true,
-                    }
-                },
-                &mut rng,
-            );
-            (m, corpus)
-        });
-        reraise_if_interrupted(py)?;
-
-        // Keep only non-empty clusters; remap their ids to a dense 0..num_used.
-        let used = model.used_clusters();
-        let mut remap = vec![usize::MAX; slf.k_max];
-        for (new_i, &old) in used.iter().enumerate() {
-            remap[old] = new_i;
-        }
-        let num_used = used.len();
-
-        let phi_rows: Vec<Vec<f64>> = used.iter().map(|&k| model.cluster_word(k)).collect();
-        slf.phi = Some(vecs_to_arr2(&phi_rows));
-
-        // Soft per-doc distribution restricted to the used clusters, renormalized.
-        let dist = model.doc_cluster_dist(&corpus.docs);
-        let d = dist.len();
-        let mut theta = Array2::<f64>::zeros((d, num_used));
-        for (di, row) in dist.iter().enumerate() {
-            let mut s = 0.0;
-            for &old in &used {
-                s += row[old];
-            }
-            let s = if s > 0.0 { s } else { 1.0 };
-            for (&old, ni) in used.iter().zip(0..) {
-                theta[[di, ni]] = row[old] / s;
-            }
-        }
-        slf.theta = Some(theta);
-        slf.doc_cluster = model.doc_cluster().iter().map(|&c| remap[c]).collect();
-        slf.num_used = num_used;
-        slf.topic_names = (0..num_used).map(|i| format!("topic_{i}")).collect();
-        slf.corpus = Some(corpus);
-        slf.trace = model.trace.clone();
-        slf.model = Some(model);
-        slf.fitted = true;
-        // Only diagnose a *fitted* state: with iters=0 the assignment is still the
-        // uniform-random init, so num_used==k_max and stray tiny clusters are
-        // initialization artifacts, not discoveries (#717 review).
-        if iters > 0 {
-            let corpus = slf.corpus.as_ref().unwrap();
-            let ndocs = corpus.docs.len().max(1);
-            let mean_doc_len =
-                corpus.docs.iter().map(|d| d.len()).sum::<usize>() as f64 / ndocs as f64;
-            gsdmm_fit_warnings(py, slf.num_used, slf.k_max, &slf.doc_cluster, mean_doc_len);
-        }
-        Ok(slf.into())
-    }
-
-    /// Topic-word matrix β, shape ``(num_topics, num_words)`` (used clusters only).
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.phi.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// The cluster-discovery trajectory: ``(iteration, num_clusters)`` pairs over
-    /// the fit. The Movie Group Process starts from `num_topics` clusters and
-    /// empties most of them; watching the count collapse to a stable value is
-    /// its headline convergence check. Sampled every ``report_interval`` sweeps
-    /// (auto ≈ 50 points); empty if disabled.
-    #[getter]
-    fn cluster_count_history(&self) -> PyResult<Vec<(usize, usize)>> {
-        self.require_fitted()?;
-        Ok(self.trace.iter().map(|&(it, k, _)| (it, k)).collect())
-    }
-
-    /// The convergence trace: ``(iteration, per-token log-likelihood)`` pairs
-    /// (each document scored under its assigned cluster). Empty if disabled.
-    #[getter]
-    fn log_likelihood_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.trace.iter().map(|&(it, _, ll)| (it, ll)).collect())
-    }
-    /// Uniform convergence trace: ``(iteration, log_likelihood)`` pairs (same as
-    /// :attr:`log_likelihood_history`).
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.trace.iter().map(|&(it, _, ll)| (it, ll)).collect())
-    }
-    /// GSDMM does not implement an early-stop criterion; always ``False``.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(false)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(false)
-    }
-    /// Document-topic matrix θ, shape ``(num_docs, num_topics)``; rows sum to 1.
-    ///
-    /// Each row is the Movie-Group-Process soft conditional (Yin & Wang Eq. 4) of
-    /// the training document over the discovered clusters, scored **in-sample**:
-    /// the document's own words are still counted in its cluster (it is not held
-    /// out), matching the reference `gsdmm` `score()`. Two consequences worth
-    /// knowing: (1) it is an in-sample plug-in estimate, not a Gibbs-draw-averaged
-    /// posterior; and (2) because GSDMM is a hard-clustering (single-membership)
-    /// model, `doc_topic.argmax(axis=1)` is *usually* but not *guaranteed* to equal
-    /// the hard :attr:`doc_cluster` (the last sampled assignment) — they can differ
-    /// on ~10% of documents. **Always use :attr:`doc_cluster` for the label** and
-    /// read `doc_topic` only as a soft-confidence view (it over-peaks in-sample).
-    /// :meth:`transform` applies the same conditional to held-out documents.
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.theta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-
-    /// Soft cluster assignment of held-out documents, shape
-    /// ``(num_docs, num_topics)`` over the discovered (non-empty) clusters; rows
-    /// sum to 1.
-    ///
-    /// `data` is a Corpus or a list of token lists. Each document is scored with
-    /// the same Movie-Group-Process conditional the fit uses (Yin & Wang Eq. 4)
-    /// against the *fitted* cluster counts, then restricted to the used clusters
-    /// and renormalized — the held-out analog of the training `doc_topic`.
-    /// Out-of-vocabulary words are dropped (they carry no evidence); a document
-    /// with no in-vocabulary words falls back to the clusters' size prior. The
-    /// fitted counts are not modified.
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: &Bound<'_, PyAny>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        let model = self.model.as_ref().ok_or_else(|| {
-            PyRuntimeError::new_err(
-                "this GSDMM was loaded from a pre-transform save (no retained Gibbs \
-                 state); refit to enable transform()",
-            )
-        })?;
-
-        // Accept a Corpus (map its ids back to strings via its own vocab) or a raw
-        // list of token lists, then realign to the fitted vocabulary.
-        let docs_str: Vec<Vec<String>> = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-                .docs
-                .iter()
-                .map(|d| {
-                    d.iter()
-                        .map(|&w| c.inner.id_to_word[w as usize].clone())
-                        .collect()
-                })
-                .collect()
-        } else {
-            data.extract().map_err(|_| {
-                PyValueError::new_err("transform() expects a Corpus or a list of token lists")
-            })?
-        };
-        let id_docs = self.to_ids(&docs_str);
-
-        // Score against the fitted state, then restrict to the used clusters and
-        // renormalize — identical to how `fit` derives `doc_topic`.
-        let dist = model.doc_cluster_dist(&id_docs);
-        let used = model.used_clusters();
-        let num_used = used.len();
-        let mut out = Array2::<f64>::zeros((id_docs.len(), num_used));
-        for (di, row) in dist.iter().enumerate() {
-            let s: f64 = used.iter().map(|&old| row[old]).sum();
-            if s > 0.0 {
-                for (ni, &old) in used.iter().enumerate() {
-                    out[[di, ni]] = row[old] / s;
-                }
-            } else if num_used > 0 {
-                let u = 1.0 / num_used as f64;
-                for ni in 0..num_used {
-                    out[[di, ni]] = u;
-                }
-            }
-        }
-        Ok(out.to_pyarray_bound(py))
-    }
-
-    /// Hard cluster assignment of each document, shape ``(num_docs,)``; values in
-    /// ``0..num_topics``. GSDMM gives each document a single cluster.
-    #[getter]
-    fn doc_cluster<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<i64>>> {
-        self.require_fitted()?;
-        let v: Vec<i64> = self.doc_cluster.iter().map(|&c| c as i64).collect();
-        Ok(Array1::from(v).to_pyarray_bound(py))
-    }
-    /// The number of *non-empty* clusters discovered (≤ :attr:`max_topics`). This
-    /// is what the Movie Group Process inferred from the data; the upper bound you
-    /// constructed with is :attr:`max_topics`.
-    #[getter]
-    fn num_topics(&self) -> usize {
-        self.num_used
-    }
-
-    /// The `K_max` cap the model was constructed with (the constructor's
-    /// `num_topics` argument). Reported unambiguously here so the cap does not have
-    /// to be read back through the `num_topics` getter, which returns the smaller
-    /// *discovered* count once fitted (#717).
-    #[getter]
-    fn max_topics(&self) -> usize {
-        self.k_max
-    }
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.topic_names.clone())
-    }
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        if names.len() != self.num_used {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                self.num_used,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().id_to_word.clone())
-    }
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-
-    /// Top `n` words per topic. Pass ``weights=True`` for ``(word, probability)`` pairs.
-    ///
-    /// Returns a list of `n`-length lists (one per topic), or — when `topic`
-    /// is given — just that topic's list.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.require_fitted()?;
-        topic_words_helper(
-            py,
-            self.phi.as_ref().unwrap(),
-            &self.corpus.as_ref().unwrap().id_to_word,
-            self.num_used,
-            n,
-            topic,
-            weights,
-        )
-    }
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        self.require_fitted()?;
-        let tops = top_word_ids_phi(self.phi.as_ref().unwrap(), self.num_used, n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Save the fitted model to `path`. Reload with `GSDMM.load`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.require_fitted()?;
-        write_state(
-            path,
-            MODEL_TAG_GSDMM,
-            &GsdmmState {
-                k_max: self.k_max,
-                alpha: self.alpha,
-                beta: self.beta,
-                seed: self.seed,
-                fitted: self.fitted,
-                num_used: self.num_used,
-                phi: arr2_opt(&self.phi),
-                theta: arr2_opt(&self.theta),
-                doc_cluster: self.doc_cluster.clone(),
-                corpus: self.corpus.clone(),
-                trace: self.trace.clone(),
-                topic_names: self.topic_names.clone(),
-                model: self.model.clone(),
-            },
-        )
-    }
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: GsdmmState = read_state(path, MODEL_TAG_GSDMM)?;
-        let topic_names = if s.topic_names.is_empty() {
-            (0..s.num_used).map(|i| format!("topic_{i}")).collect()
-        } else {
-            s.topic_names
-        };
-        Ok(GSDMM {
-            k_max: s.k_max,
-            alpha: s.alpha,
-            beta: s.beta,
-            seed: s.seed,
-            fitted: s.fitted,
-            num_used: s.num_used,
-            topic_names,
-            phi: arr2_back(s.phi)?,
-            theta: arr2_back(s.theta)?,
-            doc_cluster: s.doc_cluster,
-            corpus: s.corpus,
-            model: s.model,
-            trace: s.trace,
-        })
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "GSDMM(num_topics={}, k_max={}, fitted={})",
-            self.num_used, self.k_max, self.fitted
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// SeededLDA: guided topics via seed-word priors
-// ---------------------------------------------------------------------------
-
 /// Parse a ``{topic_name: [words]}`` dict into ordered (names, word-lists),
 /// preserving insertion order.
 fn parse_seed_dict(d: &Bound<'_, PyDict>) -> PyResult<(Vec<String>, Vec<Vec<String>>)> {
@@ -14360,1566 +11253,12 @@ pub(crate) fn seed_word_ids(
     Ok(out)
 }
 
-/// Seeded LDA (guided topic modeling): you supply a few **seed words** per topic
-/// and the model is steered so those topics form around them, while the rest of
-/// each topic's vocabulary (and any `residual` unseeded topics) is still learned.
-/// Useful when theory tells you which themes to expect (Jagarlamudi et al. 2012;
-/// the seeding follows koheiw/seededlda — seed words get a `weight × 100`
-/// prior pseudocount in their topic).
-#[pyclass(module = "topica")]
-pub struct SeededLDA {
-    seed_names: Vec<String>,
-    seed_words: Vec<Vec<String>>,
-    residual: usize,
-    alpha: f64,
-    beta: f64,
-    weight: f64,
-    // Seed-prior construction: "frequency" (the seededlda package default —
-    // each seed word's pseudocount scales with its corpus frequency,
-    // count·weight·100, tokens initialised at random) or "uniform" (every seed
-    // word gets the same weight·100 mass, seed-word tokens anchored at init).
-    seed_prior: String,
-    // How seed patterns are matched to the vocabulary: "fixed" (exact, default),
-    // "glob" (quanteda-style `*`/`?` wildcards), or "regex". `case_insensitive`
-    // folds case in the match (quanteda's default is case-insensitive).
-    seed_match: String,
-    case_insensitive: bool,
-    seed: u64,
-    // WarpLDA cache-efficient sampler (seeded word phase) instead of the default
-    // SparseLDA seeded sweep. Recommended for large K.
-    warp: bool,
-    // CVB0 deterministic collapsed-variational inference (seeded β).
-    cvb0: bool,
-    // Default worker count for the default sparse seeded-Gibbs fit. `1` is the
-    // exact serial path; `>1` runs AD-LDA partition-and-merge (deterministic for a
-    // fixed num_threads+seed). Ignored by the warp/cvb0 backends.
-    num_threads: usize,
-    fitted: bool,
-    topic_names: Vec<String>,
-    phi: Option<Array2<f64>>,
-    theta: Option<Array2<f64>>,
-    // Thinned MCMC θ snapshots (num_draws, num_docs, num_topics), f32; None when
-    // keep_theta_draws=False. Feeds composition_theta's cross-sweep uncertainty.
-    theta_draws: Option<Array3<f32>>,
-    corpus: Option<corpus::Corpus>,
-    log_likelihood_history: Vec<(usize, f64)>,
-    converged: bool,
-}
-
-impl SeededLDA {
-    fn require_fitted(&self) -> PyResult<()> {
-        if self.fitted {
-            Ok(())
-        } else {
-            Err(PyRuntimeError::new_err(
-                "model is not fitted yet; call fit() first",
-            ))
-        }
-    }
-    fn num_topics_val(&self) -> usize {
-        self.seed_names.len() + self.residual
-    }
-}
-
-#[pymethods]
-impl SeededLDA {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400). The ``seed_words`` guidance is data,
-    /// not a hyperparameter, so it is not reported here.
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("residual", self.residual)?;
-        d.set_item("alpha", self.alpha)?;
-        d.set_item("beta", self.beta)?;
-        d.set_item("weight", self.weight)?;
-        d.set_item("seed_prior", &self.seed_prior)?;
-        d.set_item("seed_match", &self.seed_match)?;
-        d.set_item("case_insensitive", self.case_insensitive)?;
-        d.set_item("seed", self.seed)?;
-        let sampler = if self.warp {
-            "warp"
-        } else if self.cvb0 {
-            "cvb0"
-        } else {
-            "sparse"
-        };
-        d.set_item("sampler", sampler)?;
-        d.set_item("num_threads", self.num_threads)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `seed_words` is ``{topic_name: [words]}``;
-    /// `residual` adds that many extra unseeded topics. `weight` (default 0.01,
-    /// matching the seededlda package) scales the seed prior. `alpha` (default
-    /// 0.5) is the per-topic Dirichlet and `beta` (default 0.1) the base
-    /// topic-word smoothing — the seededlda package defaults.
-    ///
-    /// `seed_prior` chooses how each seed word's prior pseudocount is built:
-    /// ``"frequency"`` (default) reproduces the seededlda package —
-    /// pseudocount = corpus-frequency(word) · weight · 100, and tokens are
-    /// initialised at random. ``"uniform"`` is topica's original scheme — every
-    /// seed word gets the same weight · 100 pseudocount and seed-word tokens are
-    /// anchored to their seed topic at initialisation.
-    ///
-    /// `sampler` selects the inference backend: ``"sparse"`` (default), ``"warp"``
-    /// (WarpLDA), or ``"cvb0"`` (deterministic collapsed variational Bayes).
-    /// `num_threads` ``>1`` runs the default sparse backend as MALLET-style
-    /// approximate-parallel (AD-LDA) seeded Gibbs (partition documents, sample
-    /// against per-worker count copies, merge; deterministic for a fixed
-    /// `num_threads`+`seed`); ``1`` is the exact serial path. It is ignored by the
-    /// warp/cvb0 backends. `fit(num_threads=)` overrides it per call.
-    ///
-    /// `seed_match` chooses how each seed pattern is matched to the vocabulary:
-    /// ``"fixed"`` (default) is exact literal equality; ``"glob"`` reads `*`/`?`
-    /// wildcards anchored to the whole token (e.g. ``"tax*"`` seeds tax, taxes,
-    /// taxation); ``"regex"`` matches a regular expression anywhere in the token.
-    /// These mirror quanteda's dictionary ``valuetype``, the matcher the seededlda
-    /// package uses; an expanding pattern seeds every matched word (each once).
-    /// `case_insensitive` (default False) folds case in the match — set it True
-    /// with ``seed_match="glob"`` to reproduce quanteda's dictionary defaults.
-    /// The ``"regex"`` dialect is Rust's linear-time `regex` crate, not R's
-    /// ICU/stringi: common syntax (alternation, anchors, classes) matches
-    /// identically, but backreferences and lookaround are unsupported.
-    #[new]
-    #[pyo3(signature = (seed_words, *, residual=0, alpha=0.5, beta=0.1, weight=0.01, seed=13,
-                        seed_prior="frequency", sampler="sparse", seed_match="fixed",
-                        case_insensitive=false, num_threads=1))]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        seed_words: &Bound<'_, PyDict>,
-        residual: usize,
-        alpha: f64,
-        beta: f64,
-        weight: f64,
-        seed: u64,
-        seed_prior: &str,
-        sampler: &str,
-        seed_match: &str,
-        case_insensitive: bool,
-        num_threads: usize,
-    ) -> PyResult<Self> {
-        let (names, words) = parse_seed_dict(seed_words)?;
-        if !finite_pos(alpha) || !finite_pos(beta) {
-            return Err(PyValueError::new_err("alpha and beta must be > 0"));
-        }
-        // Validate seed_match up front so a typo fails at construction, not fit.
-        SeedMatch::parse(seed_match)?;
-        // `weight` scales the seed pseudocount; an unvalidated value silently
-        // corrupted the fit — a negative weight yields negative topic-word
-        // probabilities and NaN/inf yield non-finite ones. The seededlda package
-        // restricts it to [0, 1], which topica claims to match (#456).
-        if !weight.is_finite() || !(0.0..=1.0).contains(&weight) {
-            return Err(PyValueError::new_err(
-                "weight must be finite and in [0, 1] (as in the seededlda package)",
-            ));
-        }
-        if !matches!(seed_prior, "frequency" | "uniform") {
-            return Err(PyValueError::new_err(format!(
-                "seed_prior must be \"frequency\" or \"uniform\", got {seed_prior:?}"
-            )));
-        }
-        if names.len() + residual < 2 {
-            return Err(PyValueError::new_err(
-                "need at least 2 topics (seeded + residual)",
-            ));
-        }
-        let (warp, cvb0) = match sampler {
-            "sparse" => (false, false),
-            "warp" | "warplda" => (true, false),
-            "cvb0" | "cvb" => (false, true),
-            other => {
-                return Err(PyValueError::new_err(format!(
-                    "unknown sampler {other:?}; expected \"sparse\", \"warp\", or \"cvb0\""
-                )))
-            }
-        };
-        Ok(SeededLDA {
-            seed_names: names,
-            seed_words: words,
-            residual,
-            alpha,
-            beta,
-            weight,
-            seed_prior: seed_prior.to_string(),
-            seed_match: seed_match.to_string(),
-            case_insensitive,
-            seed,
-            warp,
-            cvb0,
-            num_threads: num_threads.max(1),
-            fitted: false,
-            topic_names: Vec::new(),
-            phi: None,
-            theta: None,
-            theta_draws: None,
-            corpus: None,
-            log_likelihood_history: Vec::new(),
-            converged: false,
-        })
-    }
-
-    /// Fit by collapsed Gibbs for `iters` sweeps. Seeded topics come first (in
-    /// the order given), then the residual topics.
-    ///
-    /// `doc_topic_prior` (optional, `(num_docs, num_topics)`) supplies a
-    /// per-document asymmetric Dirichlet prior `α_{d,k}` that replaces the
-    /// symmetric `alpha`, biasing each document's topic mixture toward chosen
-    /// topics (e.g. from a document embedding). It is a prior, so the sampler
-    /// can still move a document away from it.
-    ///
-    /// `convergence_tol` (default 0.0, disabled) enables early stopping: after
-    /// each `check_every` sweeps the relative change in the log-likelihood is
-    /// compared; if it falls below `convergence_tol` the loop stops and
-    /// :attr:`converged` is set to ``True``. When 0 (default), the full `iters`
-    /// run exactly as before.
-    /// `keep_theta_draws` (default True) retains `num_theta_draws` thinned MCMC θ
-    /// snapshots in `theta_draws`, the cross-sweep posterior samples
-    /// `composition_theta` prefers over the Dirichlet approximation; set it False to
-    /// save memory.
-    /// `num_threads` overrides the constructor's worker count for this fit only
-    /// (`None` = constructor value); `>1` runs the sparse seeded-Gibbs sweep as
-    /// approximate-parallel AD-LDA (deterministic for a fixed `num_threads`+`seed`),
-    /// `1` is the exact serial path, and it is ignored by the warp/cvb0 backends.
-    /// `progress` is an optional `(iteration, total, info)` callback for a live
-    /// progress bar (see `topica.progress`); omitted, a bar shows in an interactive terminal.
-    #[pyo3(signature = (data, *, iters=2000, doc_topic_prior=None,
-                        keep_theta_draws=true, num_theta_draws=25,
-                        convergence_tol=0.0_f64, check_every=10_usize, num_threads=None,
-                        progress=None))]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        iters: usize,
-        doc_topic_prior: Option<&Bound<'_, PyAny>>,
-        keep_theta_draws: bool,
-        num_theta_draws: usize,
-        convergence_tol: f64,
-        check_every: usize,
-        num_threads: Option<usize>,
-        progress: Option<PyObject>,
-    ) -> PyResult<Py<Self>> {
-        ensure_finite_nonneg("convergence_tol", convergence_tol)?;
-        // num_threads: fit()-level value overrides the constructor default; the
-        // sparse seeded-Gibbs sweep runs AD-LDA partition-and-merge when >1.
-        let num_threads = num_threads.unwrap_or(slf.num_threads).max(1);
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        if corpus.num_docs() == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-        let num_topics = slf.num_topics_val();
-        let num_types = corpus.num_types();
-        let seed_match = SeedMatch::parse(&slf.seed_match)?;
-        let seeds = seed_word_ids(
-            &slf.seed_words,
-            &corpus.id_to_word,
-            num_topics,
-            seed_match,
-            slf.case_insensitive,
-        )?;
-        let (alpha, beta) = (slf.alpha, slf.beta);
-
-        // Build the per-(topic, seed word) prior mass, aligned to `seeds`.
-        //   "frequency" (seededlda package): mass = corpus_freq(word) · weight · 100
-        //                (the `seededlda::tfm` construction), tokens init at random.
-        //   "uniform":   mass = weight · 100 for every seed word, tokens anchored.
-        // weight == 0 means no seed matrix (plain LDA) and, like the reference,
-        // an unbiased random initialisation.
-        let freq_scaled = slf.seed_prior == "frequency";
-        let word_freq: Vec<f64> = if freq_scaled {
-            let mut f = vec![0.0f64; num_types];
-            for doc in &corpus.docs {
-                for &w in doc {
-                    f[w as usize] += 1.0;
-                }
-            }
-            f
-        } else {
-            Vec::new()
-        };
-        let seed_masses: Vec<Vec<f64>> = seeds
-            .iter()
-            .map(|topic_seeds| {
-                topic_seeds
-                    .iter()
-                    .map(|&w| {
-                        let base = if freq_scaled { word_freq[w] } else { 1.0 };
-                        base * slf.weight * 100.0
-                    })
-                    .collect()
-            })
-            .collect();
-        // The frequency scheme (the seededlda package) always initialises at
-        // random; the uniform scheme anchors seed tokens at init even when
-        // weight == 0 (topica's original behaviour). weight == 0 already zeroes
-        // every mass, so a frequency fit with weight == 0 is plain random LDA.
-        let random_init = freq_scaled;
-
-        let doc_alpha: Option<Vec<Vec<f64>>> = match doc_topic_prior {
-            Some(p) => {
-                let rows = parse_features(p)?;
-                if rows.len() != corpus.num_docs() {
-                    return Err(PyValueError::new_err(format!(
-                        "doc_topic_prior has {} rows but corpus has {} documents",
-                        rows.len(),
-                        corpus.num_docs()
-                    )));
-                }
-                if rows.iter().any(|r| r.len() != num_topics) {
-                    return Err(PyValueError::new_err(
-                        "each doc_topic_prior row must have num_topics entries",
-                    ));
-                }
-                // `a <= 0.0` is false for NaN and +inf, so a non-finite prior would
-                // slip through and contaminate sampling/output. Require finite and
-                // positive (#456, same non-finite class as #472/#473).
-                if rows.iter().any(|r| r.iter().any(|&a| !finite_pos(a))) {
-                    return Err(PyValueError::new_err(
-                        "doc_topic_prior entries must be finite and > 0",
-                    ));
-                }
-                Some(rows)
-            }
-            None => None,
-        };
-
-        let check_every = if check_every == 0 {
-            0
-        } else if convergence_tol > 0.0 {
-            check_every.max(1)
-        } else {
-            check_every
-        };
-        let draws_opts = keyatm::ThetaDrawOpts::new(keep_theta_draws, num_theta_draws, iters);
-        warn_theta_draw_memory(
-            py,
-            keep_theta_draws,
-            num_theta_draws,
-            corpus.num_docs(),
-            num_topics,
-        )?;
-        let mut rng = Pcg64Mcg::seed_from_u64(slf.seed);
-
-        if slf.cvb0 {
-            // CVB0 seeded path: deterministic, asymmetric β via set_seeds. The
-            // per-document prior is not threaded through CVB0's θ output yet.
-            if doc_alpha.is_some() {
-                return Err(PyValueError::new_err(
-                    "sampler=\"cvb0\" does not support doc_topic_prior yet; use sampler=\"sparse\"",
-                ));
-            }
-            let (phi_tw, theta_dk, corpus) = py.allow_threads(move || {
-                let alpha0 = vec![alpha; num_topics];
-                let mut cv = cvb0::Cvb0::new(&corpus, num_topics, &alpha0, beta, &mut rng);
-                cv.set_seeds(&seeds, &seed_masses);
-                for _ in 0..iters {
-                    cv.sweep();
-                }
-                (cv.topic_word(), cv.doc_topic(), corpus)
-            });
-            slf.phi = Some(vecs_to_arr2(&phi_tw));
-            slf.theta = Some(vecs_to_arr2(&theta_dk));
-            slf.theta_draws = None;
-            let mut names = slf.seed_names.clone();
-            for i in 0..slf.residual {
-                names.push(format!("residual_{}", i + 1));
-            }
-            slf.topic_names = names;
-            slf.corpus = Some(corpus);
-            slf.log_likelihood_history = Vec::new();
-            slf.converged = false;
-            slf.fitted = true;
-            return Ok(slf.into());
-        }
-
-        if slf.warp {
-            // WarpLDA seeded path. The per-document prior (doc_topic_prior) is not
-            // yet wired through the warp θ output, so require the symmetric case.
-            if doc_alpha.is_some() {
-                return Err(PyValueError::new_err(
-                    "sampler=\"warp\" does not support doc_topic_prior yet; use sampler=\"sparse\"",
-                ));
-            }
-            let num_docs = corpus.num_docs();
-            let (phi_tw, theta_dk, theta_draw_buf, corpus) = py.allow_threads(move || {
-                let alpha0 = vec![alpha; num_topics];
-                let mut ws = warplda::WarpLda::new(&corpus, num_topics, &alpha0, beta, &mut rng);
-                ws.set_seeds(&seeds, &seed_masses);
-                let mut theta_draw_buf: Vec<Vec<Vec<f32>>> = Vec::new();
-                for iter in 1..=iters {
-                    ws.sweep(&corpus, &mut rng);
-                    if draws_opts.thin > 0 && iter % draws_opts.thin == 0 {
-                        let mut tmp = vec![vec![0.0f64; num_topics]; num_docs];
-                        ws.theta_into(&corpus, &mut tmp);
-                        let snap = tmp
-                            .iter()
-                            .map(|r| r.iter().map(|&v| v as f32).collect())
-                            .collect();
-                        push_capped(&mut theta_draw_buf, snap, draws_opts.cap);
-                    }
-                }
-                let phi_tw = ws.topic_word();
-                let mut theta_dk = vec![vec![0.0f64; num_topics]; num_docs];
-                ws.theta_into(&corpus, &mut theta_dk);
-                (phi_tw, theta_dk, theta_draw_buf, corpus)
-            });
-            slf.phi = Some(vecs_to_arr2(&phi_tw));
-            slf.theta = Some(vecs_to_arr2(&theta_dk));
-            slf.theta_draws = draws_to_array3(&theta_draw_buf, num_docs, num_topics, None);
-            let mut names = slf.seed_names.clone();
-            for i in 0..slf.residual {
-                names.push(format!("residual_{}", i + 1));
-            }
-            slf.topic_names = names;
-            slf.corpus = Some(corpus);
-            slf.log_likelihood_history = Vec::new();
-            slf.converged = false;
-            slf.fitted = true;
-            return Ok(slf.into());
-        }
-
-        let progress = resolve_progress(py, progress, "SeededLDA")?;
-        let (model, ll_history, converged, corpus) = py.allow_threads(move || {
-            let mut on_progress = on_progress_ll(&progress);
-            let (m, ll, conv) = seeded::fit_seeded_lda(
-                &corpus.docs,
-                num_types,
-                num_topics,
-                &seeds,
-                alpha,
-                beta,
-                &seed_masses,
-                random_init,
-                doc_alpha,
-                iters,
-                draws_opts,
-                convergence_tol,
-                check_every,
-                num_threads,
-                &mut on_progress,
-                &mut rng,
-            );
-            (m, ll, conv, corpus)
-        });
-        reraise_if_interrupted(py)?;
-        slf.phi = Some(vecs_to_arr2(&model.topic_word_all()));
-        slf.theta = Some(vecs_to_arr2(&model.doc_topic()));
-        slf.theta_draws = draws_to_array3(&model.theta_draws, corpus.num_docs(), num_topics, None);
-        let mut names = slf.seed_names.clone();
-        for i in 0..slf.residual {
-            names.push(format!("residual_{}", i + 1));
-        }
-        slf.topic_names = names;
-        slf.corpus = Some(corpus);
-        slf.log_likelihood_history = ll_history;
-        slf.converged = converged;
-        slf.fitted = true;
-        Ok(slf.into())
-    }
-
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.phi.as_ref().unwrap().to_pyarray_bound(py))
-    }
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        Ok(self.theta.as_ref().unwrap().to_pyarray_bound(py))
-    }
-    /// Thinned MCMC θ draws, shape ``(num_draws, num_docs, num_topics)``, or
-    /// ``None`` when fit with ``keep_theta_draws=False``. Real cross-sweep
-    /// posterior samples that :func:`topica.composition_theta` prefers over the
-    /// within-document Dirichlet approximation.
-    #[getter]
-    fn theta_draws<'py>(&self, py: Python<'py>) -> Option<Bound<'py, PyArray3<f32>>> {
-        self.theta_draws.as_ref().map(|a| a.to_pyarray_bound(py))
-    }
-    /// Per-document token counts (length D), in ``doc_topic`` row order, so
-    /// ``composition_theta`` can recover N_d without re-threading the Corpus.
-    #[getter]
-    fn doc_lengths(&self) -> PyResult<Vec<usize>> {
-        self.require_fitted()?;
-        Ok(self
-            .corpus
-            .as_ref()
-            .map(|c| c.docs.iter().map(|d| d.len()).collect())
-            .unwrap_or_default())
-    }
-    #[getter]
-    fn num_topics(&self) -> usize {
-        self.num_topics_val()
-    }
-    /// Per-iteration log-likelihood trace: ``(iteration, log_likelihood)`` pairs
-    /// recorded every ``check_every`` sweeps during :meth:`fit`. The value is the
-    /// MALLET-formula collapsed marginal log P(w, z) (negative; rises during
-    /// burn-in, then fluctuates around a plateau), the same quantity LDA reports.
-    /// Non-empty after fitting.
-    #[getter]
-    fn log_likelihood_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.log_likelihood_history.clone())
-    }
-    /// Uniform convergence trace: ``(iteration, log_likelihood)`` pairs. Equivalent
-    /// to :attr:`log_likelihood_history` (kept for the cross-model shared surface).
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        self.require_fitted()?;
-        Ok(self.log_likelihood_history.clone())
-    }
-    /// ``True`` if the convergence criterion was met (``convergence_tol > 0``);
-    /// ``False`` if the full ``iters`` ran.
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        self.require_fitted()?;
-        Ok(self.converged)
-    }
-    /// MALLET-formula collapsed marginal log-likelihood of the fitted model: the
-    /// final recorded trace value (the log-likelihood at the last checkpoint, which
-    /// is the final sweep when ``check_every`` divides ``iters``). Raises if no
-    /// trace was recorded (``check_every=0``).
-    fn log_likelihood(&self) -> PyResult<f64> {
-        self.require_fitted()?;
-        self.log_likelihood_history
-            .last()
-            .map(|&(_, ll)| ll)
-            .ok_or_else(|| {
-                PyRuntimeError::new_err("no log-likelihood was recorded (fit with check_every > 0)")
-            })
-    }
-    /// The symmetric document-topic Dirichlet prior α, broadcast to
-    /// ``(num_topics,)``. Marks SeededLDA as a Dirichlet model for
-    /// :func:`topica.effects.composition_theta`.
-    #[getter]
-    fn alpha<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        self.require_fitted()?;
-        Ok(Array1::from(vec![self.alpha; self.num_topics_val()]).to_pyarray_bound(py))
-    }
-    /// The seed pseudocount matrix `m_{k,w}` actually applied at fit, shape
-    /// ``(num_topics, vocab_size)`` aligned to :attr:`vocabulary` and the topic
-    /// order of :attr:`topic_names`. Under ``seed_prior="frequency"`` this
-    /// reproduces the seededlda package's ``tfm`` matrix
-    /// (corpus-frequency(word) × weight × 100); under ``"uniform"`` each seed
-    /// word's entry is ``weight × 100``. Residual/unseeded topics are all-zero
-    /// rows. Recomputed from the fitted corpus and seed configuration.
-    #[getter]
-    fn seed_prior_matrix<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        self.require_fitted()?;
-        let corpus = self.corpus.as_ref().unwrap();
-        let num_types = corpus.num_types();
-        let num_topics = self.num_topics_val();
-        let freq_scaled = self.seed_prior == "frequency";
-        let mut word_freq = vec![0.0f64; num_types];
-        if freq_scaled {
-            for doc in &corpus.docs {
-                for &w in doc {
-                    word_freq[w as usize] += 1.0;
-                }
-            }
-        }
-        // Expand the seed patterns exactly as fit() does (fixed/glob/regex), so the
-        // reported mass matches what was applied — not just literal matches (#456).
-        let seed_match = SeedMatch::parse(&self.seed_match)?;
-        let seeds = seed_word_ids(
-            &self.seed_words,
-            &corpus.id_to_word,
-            num_topics,
-            seed_match,
-            self.case_insensitive,
-        )?;
-        let mut m = Array2::<f64>::zeros((num_topics, num_types));
-        for (k, ids) in seeds.iter().enumerate() {
-            for &wid in ids {
-                let base = if freq_scaled { word_freq[wid] } else { 1.0 };
-                m[[k, wid]] = base * self.weight * 100.0;
-            }
-        }
-        Ok(m.to_pyarray_bound(py))
-    }
-    /// The topic labels: the seed names you gave, then ``residual_1`` … for any
-    /// unseeded topics. Settable after fit; length must equal ``num_topics``.
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.topic_names.clone())
-    }
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        let k = self.num_topics_val();
-        if names.len() != k {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                k,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().id_to_word.clone())
-    }
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.require_fitted()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-
-    /// Top `n` words per topic. Pass ``weights=True`` for ``(word, probability)`` pairs.
-    ///
-    /// Returns a list of `n`-length lists (one per topic), or — when `topic`
-    /// is given — just that topic's list.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        self.require_fitted()?;
-        topic_words_helper(
-            py,
-            self.phi.as_ref().unwrap(),
-            &self.corpus.as_ref().unwrap().id_to_word,
-            self.num_topics_val(),
-            n,
-            topic,
-            weights,
-        )
-    }
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        self.require_fitted()?;
-        let tops = top_word_ids_phi(self.phi.as_ref().unwrap(), self.num_topics_val(), n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Save the fitted model to `path`. Reload with `SeededLDA.load`.
-    fn save(&self, path: &str) -> PyResult<()> {
-        self.require_fitted()?;
-        write_state(
-            path,
-            MODEL_TAG_SEEDED,
-            &SeededState {
-                num_topics: self.num_topics_val(),
-                alpha: self.alpha,
-                beta: self.beta,
-                weight: self.weight,
-                seed: self.seed,
-                fitted: self.fitted,
-                topic_names: self.topic_names.clone(),
-                phi: arr2_opt(&self.phi),
-                theta: arr2_opt(&self.theta),
-                corpus: self.corpus.clone(),
-                log_likelihood_history: self.log_likelihood_history.clone(),
-                converged: self.converged,
-                seed_names: self.seed_names.clone(),
-                seed_words: self.seed_words.clone(),
-                residual: self.residual,
-                seed_prior: self.seed_prior.clone(),
-                seed_match: self.seed_match.clone(),
-                case_insensitive: self.case_insensitive,
-                warp: self.warp,
-                cvb0: self.cvb0,
-                theta_draws: arr3f32_opt(&self.theta_draws),
-            },
-        )
-    }
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: SeededState = read_state(path, MODEL_TAG_SEEDED)?;
-        // num_topics is the total topic count (seeded + residual); use it directly.
-        Ok(SeededLDA {
-            seed_names: s.seed_names,
-            seed_words: s.seed_words,
-            residual: s.residual,
-            alpha: s.alpha,
-            beta: s.beta,
-            weight: s.weight,
-            seed_prior: s.seed_prior,
-            seed_match: s.seed_match,
-            case_insensitive: s.case_insensitive,
-            seed: s.seed,
-            warp: s.warp,
-            cvb0: s.cvb0,
-            // num_threads is a runtime resource knob, not fitted state; a loaded
-            // (already-fitted) model defaults to serial.
-            num_threads: 1,
-            fitted: s.fitted,
-            topic_names: s.topic_names,
-            phi: arr2_back(s.phi)?,
-            theta: arr2_back(s.theta)?,
-            theta_draws: arr3f32_back(s.theta_draws)?,
-            corpus: s.corpus,
-            log_likelihood_history: s.log_likelihood_history,
-            converged: s.converged,
-        })
-    }
-
-    /// Infer document-topic distributions for new, unseen documents under the
-    /// fitted model (sklearn-style ``transform``). Holds the fitted topic-word
-    /// distributions fixed and runs collapsed Gibbs to infer θ for each
-    /// document. Returns shape ``(num_new_docs, num_topics)`` with rows
-    /// summing to 1.
-    ///
-    /// **Approximation:** the seed-word boost is baked into the fitted
-    /// topic-word matrix. New documents infer θ under those distributions
-    /// without re-estimating the seed prior.
-    ///
-    /// The collapsed-Gibbs controls are per-document: `iters` sweeps each new
-    /// document, discarding the first `burn_in`, then averaging `num_samples` θ
-    /// snapshots taken `sample_interval` sweeps apart; `seed` seeds the inference
-    /// RNG. `iterations` is a deprecated alias for `iters`.
-    #[pyo3(signature = (data, *, iters=100, burn_in=10, num_samples=10,
-                        sample_interval=5, seed=None, iterations=None))]
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: &Bound<'py, PyAny>,
-        iters: usize,
-        burn_in: usize,
-        num_samples: usize,
-        sample_interval: usize,
-        seed: Option<u64>,
-        iterations: Option<usize>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let iters = resolve_iters_deprecated(py, iters, iterations)?;
-        self.require_fitted()?;
-        let id_to_word = &self.corpus.as_ref().unwrap().id_to_word;
-        let phi = self.phi.as_ref().unwrap();
-        let k = self.num_topics_val();
-        let alpha = vec![self.alpha; k];
-        transform_gibbs(
-            py,
-            data,
-            id_to_word,
-            phi,
-            &alpha,
-            iters,
-            burn_in,
-            num_samples,
-            sample_interval,
-            seed.unwrap_or(self.seed),
-        )
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "SeededLDA(seeded={}, residual={}, fitted={})",
-            self.seed_names.len(),
-            self.residual,
-            self.fitted
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Top2Vec: embedding-clustering topic model (Angelov 2020)
-// ---------------------------------------------------------------------------
-
-/// Parse the `reducer` choice for the embedding models into a `use_umap` flag.
-fn parse_reducer(reducer: &str) -> PyResult<bool> {
-    match reducer {
-        "pca" => Ok(false),
-        "umap" => Ok(true),
-        other => Err(PyValueError::new_err(format!(
-            "unknown reducer {other:?}; expected 'umap', 'pca', or 'none'"
-        ))),
-    }
-}
-
-/// Validate the `clusterer` choice for the embedding models. `"hdbscan"` (the
-/// default) discovers the topic count and leaves a `-1` noise bucket; the graph
-/// clusterers `"louvain"` and `"leiden"` also discover the count (auto-K) but
-/// assign every document (no noise); `"kmeans"`, `"gmm"`, and `"agglomerative"`
-/// assign every document to `num_clusters` clusters, so they require
-/// `num_clusters >= 1`.
-fn parse_clusterer(
-    clusterer: &str,
-    num_clusters: Option<i64>,
-) -> PyResult<(String, Option<usize>)> {
-    match clusterer {
-        "hdbscan" | "louvain" | "leiden" => Ok((clusterer.to_string(), None)),
-        "kmeans" | "gmm" | "agglomerative" => {
-            let k = num_clusters.ok_or_else(|| {
-                PyValueError::new_err(format!(
-                    "clusterer={clusterer:?} needs num_clusters (the number of clusters to form)"
-                ))
-            })?;
-            if k < 1 {
-                return Err(PyValueError::new_err(format!(
-                    "num_clusters must be >= 1, got {k}"
-                )));
-            }
-            Ok((clusterer.to_string(), Some(k as usize)))
-        }
-        other => Err(PyValueError::new_err(format!(
-            "unknown clusterer {other:?}; expected 'hdbscan', 'louvain', 'leiden', \
-             'kmeans', 'gmm', or 'agglomerative'"
-        ))),
-    }
-}
-
-/// Validate the graph-clusterer knobs. `resolution` (γ) must be positive;
-/// `knn_neighbors` must be at least 1. These are used only by the ``"louvain"`` /
-/// ``"leiden"`` clusterers and ignored otherwise, but they are validated
-/// unconditionally so a bad value is a clear error at construction rather than a
-/// silent no-op.
-fn parse_graph_params(resolution: f64, knn_neighbors: usize) -> PyResult<(f64, usize)> {
-    if !resolution.is_finite() || resolution <= 0.0 {
-        return Err(PyValueError::new_err(format!(
-            "resolution must be a positive finite number, got {resolution}"
-        )));
-    }
-    if knn_neighbors < 1 {
-        return Err(PyValueError::new_err("knn_neighbors must be >= 1"));
-    }
-    Ok((resolution, knn_neighbors))
-}
-
-/// Validate the UMAP layout hyperparameters and pack them into a
-/// `reduce::UmapParams`. Only used when `reducer="umap"`; the defaults reproduce
-/// the previous hardcoded reference configuration, so a caller that leaves them
-/// alone gets identical layouts. Validated unconditionally so a bad value (a
-/// negative `min_dist`, an unknown `metric`) is a clear error at construction.
-#[allow(clippy::too_many_arguments)]
-fn parse_umap_params(
-    min_dist: f64,
-    spread: f64,
-    n_epochs: usize,
-    negative_sample_rate: usize,
-    repulsion_strength: f64,
-    metric: &str,
-) -> PyResult<crate::reduce::UmapParams> {
-    if !min_dist.is_finite() || min_dist < 0.0 {
-        return Err(PyValueError::new_err(format!(
-            "min_dist must be a non-negative finite number, got {min_dist}"
-        )));
-    }
-    if !spread.is_finite() || spread <= 0.0 {
-        return Err(PyValueError::new_err(format!(
-            "spread must be a positive finite number, got {spread}"
-        )));
-    }
-    if !repulsion_strength.is_finite() || repulsion_strength <= 0.0 {
-        return Err(PyValueError::new_err(format!(
-            "repulsion_strength must be a positive finite number, got {repulsion_strength}"
-        )));
-    }
-    if negative_sample_rate < 1 {
-        return Err(PyValueError::new_err("negative_sample_rate must be >= 1"));
-    }
-    if metric != "cosine" && metric != "euclidean" {
-        return Err(PyValueError::new_err(format!(
-            "unknown metric {metric:?}; expected 'cosine' or 'euclidean'"
-        )));
-    }
-    Ok(crate::reduce::UmapParams {
-        min_dist,
-        spread,
-        n_epochs,
-        negative_sample_rate,
-        repulsion_strength,
-        metric: metric.to_string(),
-    })
-}
-
-/// Post-fit sanity checks for the embedding-clustering pipeline (issue #356). The
-/// reduce→cluster pipeline decides almost everything and its failure modes are
-/// silent — the run completes and returns a model with no signal that the result
-/// is garbage. This emits a `warnings.warn` (never an error) for the common
-/// degenerate signatures, each naming a concrete fix. Thresholds are deliberately
-/// conservative to avoid false positives, and the whole check is opt-out via the
-/// `diagnostics=False` constructor flag. `num_topics == 0` is handled separately by
-/// the caller (a stronger "no clusters" warning), so it is skipped here.
-fn emit_cluster_diagnostics(
-    py: Python<'_>,
-    model_name: &str,
-    clusterer: &str,
-    num_topics: usize,
-    labels: &[i64],
-) -> PyResult<()> {
-    let n = labels.len();
-    if n == 0 || num_topics == 0 {
-        return Ok(());
-    }
-    // Auto-K clusterers discover the count; the fixed-K ones (kmeans/gmm/
-    // agglomerative) return exactly what the user asked for, so collapse and
-    // over-split are not meaningful signals there.
-    let auto_k = matches!(clusterer, "hdbscan" | "louvain" | "leiden");
-    let warn = |msg: String| -> PyResult<()> {
-        let warnings = py.import_bound("warnings")?;
-        warnings.call_method1("warn", (msg,))?;
-        Ok(())
-    };
-
-    // (1) Few-topic / single-dominant result: an auto-K run that finds very few
-    // topics, or piles most documents into one topic, on a non-trivial corpus.
-    // This is frequently the corpus's *genuine* density structure at this
-    // min_cluster_size — density clustering on some embedding sets legitimately
-    // yields a few coarse topics, and topica reproduces what the reference
-    // umap+HDBSCAN pipeline finds (see parity/bertopic_umap_default_compare.py) — so
-    // the message steers toward finer-granularity options rather than implying a bug.
-    // Triggers on the dominant-bucket share, not just the topic count, so a "3 topics,
-    // 82% in one" result (which slipped past the old num_topics<=2 gate) is flagged.
-    if auto_k && n >= 200 {
-        let assigned = labels.iter().filter(|&&l| l >= 0).count();
-        let mut sizes = vec![0usize; num_topics];
-        for &l in labels {
-            if l >= 0 && (l as usize) < num_topics {
-                sizes[l as usize] += 1;
-            }
-        }
-        let biggest = sizes.iter().copied().max().unwrap_or(0);
-        let dominant_frac = if assigned > 0 {
-            biggest as f64 / assigned as f64
-        } else {
-            0.0
-        };
-        if num_topics <= 2 || dominant_frac >= 0.6 {
-            let pct = (dominant_frac * 100.0).round() as u32;
-            warn(format!(
-                "{model_name}: clustering produced {num_topics} topic(s) from {n} documents, \
-                 with the largest holding {pct}% of the assigned documents. This can be the \
-                 corpus's genuine density structure at this min_cluster_size (it matches what \
-                 the reference umap+HDBSCAN pipeline finds), not necessarily an error. For \
-                 finer or more numerous topics, lower min_cluster_size, or use a fixed-K \
-                 clusterer (clusterer=\"kmeans\", num_clusters=...) or nr_topics."
-            ))?;
-        }
-    }
-
-    // (2) High noise: only HDBSCAN produces a `-1` bucket; a large one means most
-    // documents went unassigned.
-    let noise = labels.iter().filter(|&&l| l < 0).count();
-    let noise_frac = noise as f64 / n as f64;
-    if noise_frac > 0.5 {
-        warn(format!(
-            "{model_name}: {pct}% of documents were left unassigned (-1 noise). \
-             Lower min_cluster_size/min_samples, or switch to a clusterer that \
-             assigns every document (clusterer=\"leiden\", or \"kmeans\"/\"gmm\" \
-             with num_clusters).",
-            pct = (noise_frac * 100.0).round() as i64
-        ))?;
-    }
-
-    // (3) Over-split: an auto-K run with far more topics than a corpus that size
-    // can support (HDBSCAN over-splits embedding data in particular).
-    if auto_k && n >= 200 && num_topics > 20 && (num_topics as f64) > (n as f64) / 10.0 {
-        let remedy = if clusterer == "hdbscan" {
-            "consider clusterer=\"kmeans\"/\"gmm\" with num_clusters, or \
-             clusterer=\"leiden\""
-        } else {
-            "lower `resolution` (or raise `knn_neighbors`)"
-        };
-        warn(format!(
-            "{model_name}: discovered {num_topics} topics from {n} documents, which \
-             may be an over-split; {remedy}."
-        ))?;
-    }
-    Ok(())
-}
-
-/// FASTopic (Wu et al. 2024): a topic model with no encoder and no neural
-/// network. The topic proportions ``theta`` and the topic-word matrix ``beta`` are
-/// read off two entropic optimal-transport plans between embedding sets. You bring
-/// the document embeddings ``D``; topica learns the topic embeddings, the word
-/// embeddings (in the same space), and the transport marginals, minimizing a
-/// bag-of-words reconstruction plus the two transport costs. New documents are
-/// mapped to topics by a distance-softmax over the fitted topic embeddings, so
-/// ``transform`` needs only their embeddings.
-///
-/// No embedder of your own? `topica.llm_embed(texts, model=...)` builds the
-/// matrix (OpenAI, or offline `sentence-transformers`).
-#[pyclass(module = "topica")]
-pub struct FASTopic {
-    num_topics: usize,
-    lr: f64,
-    dt_alpha: f64,
-    tw_alpha: f64,
-    theta_temp: f64,
-    em_tol: f64,
-    sinkhorn_iters: usize,
-    sinkhorn_tol: f64,
-    seed: u64,
-    fitted: bool,
-    topic_names: Vec<String>,
-    model: Option<fastopic::FastopicModel>,
-    id_to_word: Vec<String>,
-    corpus: Option<corpus::Corpus>,
-}
-
-/// Serializable snapshot of a fitted FASTopic.
-#[derive(serde::Serialize, serde::Deserialize)]
-struct FastopicState {
-    num_topics: usize,
-    lr: f64,
-    dt_alpha: f64,
-    tw_alpha: f64,
-    theta_temp: f64,
-    em_tol: f64,
-    sinkhorn_iters: usize,
-    sinkhorn_tol: f64,
-    seed: u64,
-    fitted: bool,
-    topic_names: Vec<String>,
-    id_to_word: Vec<String>,
-    corpus: Option<corpus::Corpus>,
-    // Fitted model fields
-    topic_word: Option<Vec<Vec<f64>>>,
-    doc_topic: Option<Vec<Vec<f64>>>,
-    topic_embeddings: Option<Vec<Vec<f64>>>,
-    word_embeddings: Option<Vec<Vec<f64>>>,
-    train_doc_embeddings: Option<Vec<Vec<f64>>>,
-    loss_history: Option<Vec<f64>>,
-    converged: Option<bool>,
-    epochs_run: Option<usize>,
-}
-
-impl FASTopic {
-    fn fitted_model(&self) -> PyResult<&fastopic::FastopicModel> {
-        self.model
-            .as_ref()
-            .ok_or_else(|| PyRuntimeError::new_err("model is not fitted yet; call fit() first"))
-    }
-}
-
-#[pymethods]
-impl FASTopic {
-    /// The constructor configuration as a JSON-serialisable dict, keyword-named
-    /// to match ``__init__`` (issue #400). ``em_tol`` is a deprecated alias for
-    /// ``convergence_tol``, folded at construction, so it reports ``None`` here.
-    #[getter]
-    fn settings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyDict>> {
-        let d = PyDict::new_bound(py);
-        d.set_item("num_topics", self.num_topics)?;
-        d.set_item("lr", self.lr)?;
-        d.set_item("dt_alpha", self.dt_alpha)?;
-        d.set_item("tw_alpha", self.tw_alpha)?;
-        d.set_item("theta_temp", self.theta_temp)?;
-        d.set_item("convergence_tol", self.em_tol)?;
-        d.set_item("sinkhorn_iters", self.sinkhorn_iters)?;
-        d.set_item("sinkhorn_tol", self.sinkhorn_tol)?;
-        d.set_item("seed", self.seed)?;
-        d.set_item("em_tol", None::<f64>)?;
-        Ok(d)
-    }
-
-    /// The random seed the model was constructed with.
-    #[getter]
-    fn seed(&self) -> u64 {
-        self.seed
-    }
-
-    /// Create an unfitted model. `lr` drives the full-batch Adam optimizer;
-    /// `dt_alpha`/`tw_alpha` are the inverse entropic regularizations for the
-    /// doc-topic and topic-word transport (reference defaults 3.0 and 2.0);
-    /// `theta_temp` is the inference temperature; `convergence_tol` stops on the relative
-    /// loss change. `sinkhorn_iters` caps each Sinkhorn solve and `sinkhorn_tol` stops
-    /// it early on the L1 marginal error, matching the reference's `stop_thr` /
-    /// `OT_max_iter` (BobXWu/FASTopic `_ETP.py`; `sinkhorn_tol<=0` forces the full
-    /// `sinkhorn_iters`). The previous default `sinkhorn_tol=1e-4` was far tighter
-    /// than the reference and never tripped on large vocabularies, so the topic-word
-    /// plan always ran to the old 50-iteration cap. Pass `iters` to :meth:`fit` to
-    /// set the number of training epochs.
-    ///
-    /// `num_topics` is the number of topics K; `seed` seeds the RNG. `em_tol` is a
-    /// deprecated alias for `convergence_tol`.
-    #[new]
-    #[pyo3(signature = (num_topics, *, lr=0.002, dt_alpha=3.0, tw_alpha=2.0,
-                        theta_temp=1.0, convergence_tol=1e-6, sinkhorn_iters=5000, sinkhorn_tol=5e-3, seed=13, em_tol=None))]
-    #[allow(clippy::too_many_arguments)]
-    fn new(
-        py: Python<'_>,
-        #[pyo3(from_py_with = "py_num_topics")] num_topics: usize,
-        lr: f64,
-        dt_alpha: f64,
-        tw_alpha: f64,
-        theta_temp: f64,
-        convergence_tol: f64,
-        sinkhorn_iters: usize,
-        sinkhorn_tol: f64,
-        seed: u64,
-        em_tol: Option<f64>,
-    ) -> PyResult<Self> {
-        let convergence_tol = if let Some(old_val) = em_tol {
-            let warnings = py.import_bound("warnings")?;
-            warnings.call_method1(
-                "warn",
-                (
-                    "FASTopic(em_tol=) is deprecated; use convergence_tol= instead",
-                    py.get_type_bound::<pyo3::exceptions::PyDeprecationWarning>(),
-                    2_i32,
-                ),
-            )?;
-            if (convergence_tol - 1e-6_f64).abs() > f64::EPSILON {
-                convergence_tol
-            } else {
-                old_val
-            }
-        } else {
-            convergence_tol
-        };
-        if num_topics < 2 {
-            return Err(PyValueError::new_err("need at least 2 topics"));
-        }
-        ensure_finite_pos("theta_temp", theta_temp)?;
-        // #481-class guards: a NaN/+inf alpha flows into `log_k = -alpha*cost` and
-        // produces NaN transport plans -> NaN topics; a non-finite lr poisons Adam.
-        ensure_finite_pos("dt_alpha", dt_alpha)?;
-        ensure_finite_pos("tw_alpha", tw_alpha)?;
-        ensure_finite_pos("lr", lr)?;
-        // Guard-parity with the other *_tol params (#517): these feed only
-        // comparison-based early-stops (NaN disables early stopping; +inf would
-        // instead trip it after one step), so this is a consistency guard, not a
-        // #481 NaN-topic hazard. The fit-time `convergence_tol` override is guarded
-        // the same way below.
-        ensure_finite_nonneg("convergence_tol", convergence_tol)?;
-        ensure_finite_nonneg("sinkhorn_tol", sinkhorn_tol)?;
-        Ok(FASTopic {
-            num_topics,
-            lr,
-            dt_alpha,
-            tw_alpha,
-            theta_temp,
-            em_tol: convergence_tol,
-            sinkhorn_iters,
-            sinkhorn_tol,
-            seed,
-            fitted: false,
-            topic_names: Vec::new(),
-            model: None,
-            id_to_word: Vec::new(),
-            corpus: None,
-        })
-    }
-
-    /// Fit on `data` (a Corpus or list of token lists) with `doc_embeddings`
-    /// (`(num_docs, E)`), one frozen row per document. The vocabulary is taken from
-    /// the corpus; FASTopic learns the word embeddings itself, so none are passed.
-    /// `iters` sets the number of training epochs (default 200).
-    /// `convergence_tol` overrides the constructor value for this run (when given).
-    /// `progress` is an optional `(iteration, total, info)` callback for a live
-    /// progress bar (see `topica.progress`); omitted, a bar shows in an interactive terminal.
-    #[pyo3(signature = (data, doc_embeddings, *, iters=None, convergence_tol=None, progress=None))]
-    fn fit(
-        mut slf: PyRefMut<'_, Self>,
-        py: Python<'_>,
-        data: &Bound<'_, PyAny>,
-        doc_embeddings: &Bound<'_, PyAny>,
-        iters: Option<usize>,
-        convergence_tol: Option<f64>,
-        progress: Option<PyObject>,
-    ) -> PyResult<Py<Self>> {
-        if let Some(t) = convergence_tol {
-            // Guard-parity (#517): the fit-time override must satisfy the same
-            // finite/non-negative contract as the constructor value.
-            ensure_finite_nonneg("convergence_tol", t)?;
-        }
-        let tol = convergence_tol.unwrap_or(slf.em_tol);
-        let corpus: corpus::Corpus = if let Ok(c) = data.extract::<Corpus>() {
-            c.inner
-        } else {
-            let docs: Vec<Vec<String>> = data.extract().map_err(|_| {
-                PyValueError::new_err("fit() expects a Corpus or a list of token lists")
-            })?;
-            build_corpus_from_docs(
-                docs,
-                None,
-                None,
-                std::collections::HashSet::new(),
-                1,
-                1.0,
-                0,
-                0,
-            )?
-            .0
-        };
-        if corpus.num_docs() == 0 {
-            return Err(PyValueError::new_err("corpus contains no documents"));
-        }
-        let doc_emb = parse_features(doc_embeddings)?;
-        if doc_emb.len() != corpus.num_docs() {
-            return Err(PyValueError::new_err(format!(
-                "doc_embeddings has {} rows but corpus has {} documents",
-                doc_emb.len(),
-                corpus.num_docs()
-            )));
-        }
-        check_all_finite_2d("doc_embeddings", &doc_emb)?;
-        let num_types = corpus.num_types();
-        if num_types < slf.num_topics {
-            return Err(PyValueError::new_err(
-                "vocabulary must have at least num_topics words",
-            ));
-        }
-        slf.id_to_word = corpus.id_to_word.clone();
-        let docs_ids = corpus.docs.clone();
-        let ep = iters.unwrap_or(200);
-
-        let (k, lr, dta, twa, tt, et, si, st) = (
-            slf.num_topics,
-            slf.lr,
-            slf.dt_alpha,
-            slf.tw_alpha,
-            slf.theta_temp,
-            tol,
-            slf.sinkhorn_iters,
-            slf.sinkhorn_tol,
-        );
-        let mut rng = ChaCha8Rng::seed_from_u64(slf.seed);
-        let progress = resolve_progress(py, progress, "FASTopic")?;
-        let model = py.allow_threads(move || {
-            let mut on_progress = on_progress_ll(&progress);
-            fastopic::fit_fastopic(
-                &docs_ids,
-                &doc_emb,
-                k,
-                num_types,
-                ep,
-                lr,
-                dta,
-                twa,
-                tt,
-                et,
-                si,
-                st,
-                &mut on_progress,
-                &mut rng,
-            )
-        });
-        reraise_if_interrupted(py)?;
-        slf.topic_names = (0..slf.num_topics).map(|i| format!("topic_{i}")).collect();
-        slf.model = Some(model);
-        slf.corpus = Some(corpus);
-        slf.fitted = true;
-        Ok(slf.into())
-    }
-
-    #[getter]
-    fn num_topics(&self) -> usize {
-        self.num_topics
-    }
-    /// Topic-word matrix beta (num_topics, vocab), each row a distribution.
-    #[getter]
-    fn topic_word<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        Ok(vecs_to_arr2(&self.fitted_model()?.topic_word).to_pyarray_bound(py))
-    }
-    /// Document-topic proportions theta (num_docs, num_topics).
-    #[getter]
-    fn doc_topic<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        Ok(vecs_to_arr2(&self.fitted_model()?.doc_topic).to_pyarray_bound(py))
-    }
-    /// Topic embeddings (num_topics, E), the learned topic points.
-    #[getter]
-    fn topic_embeddings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        Ok(vecs_to_arr2(&self.fitted_model()?.topic_embeddings).to_pyarray_bound(py))
-    }
-    /// Word embeddings (vocab, E), learned in the document-embedding space.
-    #[getter]
-    fn word_embeddings<'py>(&self, py: Python<'py>) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        Ok(vecs_to_arr2(&self.fitted_model()?.word_embeddings).to_pyarray_bound(py))
-    }
-    /// The training loss at each epoch.
-    #[getter]
-    fn loss_history(&self) -> PyResult<Vec<f64>> {
-        Ok(self.fitted_model()?.loss_history.clone())
-    }
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn converged(&self) -> PyResult<bool> {
-        Ok(self.fitted_model()?.converged)
-    }
-    /// Alias of :attr:`converged` under the name that says what the flag means:
-    /// True only if the fit early-stopped on `convergence_tol`; False when the
-    /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
-    /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
-    /// criterion for this model).
-    #[getter]
-    fn early_stopped(&self) -> PyResult<bool> {
-        Ok(self.fitted_model()?.converged)
-    }
-    /// Uniform convergence trace: ``(epoch, negative_loss)`` pairs. The
-    /// objective is the negated OT loss (so higher = better), indexed from 1.
-    #[getter]
-    fn fit_history(&self) -> PyResult<Vec<(usize, f64)>> {
-        Ok(self
-            .fitted_model()?
-            .loss_history
-            .iter()
-            .enumerate()
-            .map(|(i, &l)| (i + 1, -l))
-            .collect())
-    }
-    #[getter]
-    fn topic_names(&self) -> PyResult<Vec<String>> {
-        self.fitted_model()?;
-        Ok(self.topic_names.clone())
-    }
-    #[setter]
-    fn set_topic_names(&mut self, names: Vec<String>) -> PyResult<()> {
-        if names.len() != self.num_topics {
-            return Err(PyValueError::new_err(format!(
-                "topic_names must have length {} (got {})",
-                self.num_topics,
-                names.len()
-            )));
-        }
-        self.topic_names = names;
-        Ok(())
-    }
-    #[getter]
-    fn vocabulary(&self) -> PyResult<Vec<String>> {
-        self.fitted_model()?;
-        Ok(self.id_to_word.clone())
-    }
-    /// Document names from the training corpus, in corpus order.
-    #[getter]
-    fn doc_names(&self) -> PyResult<Vec<String>> {
-        self.fitted_model()?;
-        Ok(self.corpus.as_ref().unwrap().doc_names.clone())
-    }
-    /// Top `n` words per topic. Pass ``weights=True`` for ``(word, probability)`` pairs.
-    ///
-    /// Returns a list of `n`-length lists (one per topic), or — when `topic`
-    /// is given — just that topic's list.
-    #[pyo3(signature = (n=10, *, topic=None, weights=false))]
-    fn top_words<'py>(
-        &self,
-        py: Python<'py>,
-        n: usize,
-        topic: Option<usize>,
-        weights: bool,
-    ) -> PyResult<Bound<'py, PyAny>> {
-        let m = self.fitted_model()?;
-        let phi = vecs_to_arr2(&m.topic_word);
-        topic_words_helper(
-            py,
-            &phi,
-            &self.id_to_word,
-            self.num_topics,
-            n,
-            topic,
-            weights,
-        )
-    }
-    /// Per-topic topic coherence, shape ``(num_topics,)``, aligned to topic index.
-    /// Scores each topic's top-``n`` words. ``coherence_type`` selects the measure
-    /// (``"u_mass"`` default, or ``"c_v"`` / ``"c_uci"`` / ``"c_npmi"``); ``texts``
-    /// supplies the reference corpus for the windowed measures (defaults to the
-    /// training corpus). Higher is more coherent (``u_mass`` is <= 0, nearer 0 is
-    /// better; ``c_v`` in [0, 1]). Compare topics within one fit, not across corpora.
-    #[pyo3(signature = (n=TopN(10), *, coherence_type="u_mass".to_string(), texts=None))]
-    fn coherence<'py>(
-        &self,
-        py: Python<'py>,
-        n: TopN,
-        coherence_type: String,
-        texts: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray1<f64>>> {
-        let n = n.0;
-        let m = self.fitted_model()?;
-        let phi = vecs_to_arr2(&m.topic_word);
-        let tops = top_word_ids_phi(&phi, self.num_topics, n);
-        coherence_dispatch(
-            py,
-            self.corpus.as_ref().unwrap(),
-            &tops,
-            n,
-            &coherence_type,
-            texts,
-        )
-    }
-
-    /// Held-out topic proportions for new documents from their embeddings
-    /// (`(n, E)`): the reference's distance-softmax over the fitted topic
-    /// embeddings, normalized by the training documents. `data` is accepted but
-    /// not used (for API consistency with the other embedding models);
-    /// `doc_embeddings` is required. Returns `(n, num_topics)`.
-    #[pyo3(signature = (data=None, doc_embeddings=None))]
-    fn transform<'py>(
-        &self,
-        py: Python<'py>,
-        data: Option<&Bound<'py, PyAny>>,
-        doc_embeddings: Option<&Bound<'py, PyAny>>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let _ = data;
-        let de_obj = doc_embeddings
-            .ok_or_else(|| PyValueError::new_err("FASTopic.transform requires doc_embeddings"))?;
-        let m = self.fitted_model()?;
-        let doc_emb = parse_features(de_obj)?;
-        Ok(vecs_to_arr2(&m.transform(&doc_emb)).to_pyarray_bound(py))
-    }
-
-    /// Fit, then return the document-topic proportions (`fit_transform`).
-    /// `doc_embeddings` is the ``(num_docs, E)`` matrix of frozen document
-    /// embeddings, one row per document; FASTopic learns the word embeddings
-    /// itself.
-    #[pyo3(signature = (data, doc_embeddings))]
-    fn fit_transform<'py>(
-        slf: PyRefMut<'_, Self>,
-        py: Python<'py>,
-        data: &Bound<'py, PyAny>,
-        doc_embeddings: &Bound<'py, PyAny>,
-    ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let fitted = Self::fit(slf, py, data, doc_embeddings, None, None, None)?;
-        Ok(vecs_to_arr2(&fitted.bind(py).borrow().fitted_model()?.doc_topic).to_pyarray_bound(py))
-    }
-
-    /// Save the fitted model to `path` (topica's binary format).
-    fn save(&self, path: &str) -> PyResult<()> {
-        let m = self.fitted_model()?;
-        write_state(
-            path,
-            MODEL_TAG_FASTOPIC,
-            &FastopicState {
-                num_topics: self.num_topics,
-                lr: self.lr,
-                dt_alpha: self.dt_alpha,
-                tw_alpha: self.tw_alpha,
-                theta_temp: self.theta_temp,
-                em_tol: self.em_tol,
-                sinkhorn_iters: self.sinkhorn_iters,
-                sinkhorn_tol: self.sinkhorn_tol,
-                seed: self.seed,
-                fitted: self.fitted,
-                topic_names: self.topic_names.clone(),
-                id_to_word: self.id_to_word.clone(),
-                corpus: self.corpus.clone(),
-                topic_word: Some(m.topic_word.clone()),
-                doc_topic: Some(m.doc_topic.clone()),
-                topic_embeddings: Some(m.topic_embeddings.clone()),
-                word_embeddings: Some(m.word_embeddings.clone()),
-                train_doc_embeddings: Some(m.train_doc_embeddings.clone()),
-                loss_history: Some(m.loss_history.clone()),
-                converged: Some(m.converged),
-                epochs_run: Some(m.epochs_run),
-            },
-        )
-    }
-
-    /// Load a model previously written by :meth:`save`.
-    #[staticmethod]
-    fn load(path: &str) -> PyResult<Self> {
-        let s: FastopicState = read_state(path, MODEL_TAG_FASTOPIC)?;
-        let model = if s.fitted && s.topic_word.is_some() {
-            Some(fastopic::FastopicModel {
-                num_topics: s.num_topics,
-                num_types: s.id_to_word.len(),
-                topic_word: s.topic_word.unwrap_or_default(),
-                doc_topic: s.doc_topic.unwrap_or_default(),
-                topic_embeddings: s.topic_embeddings.unwrap_or_default(),
-                word_embeddings: s.word_embeddings.unwrap_or_default(),
-                train_doc_embeddings: s.train_doc_embeddings.unwrap_or_default(),
-                theta_temp: s.theta_temp,
-                loss_history: s.loss_history.unwrap_or_default(),
-                converged: s.converged.unwrap_or(false),
-                epochs_run: s.epochs_run.unwrap_or(0),
-            })
-        } else {
-            None
-        };
-        Ok(FASTopic {
-            num_topics: s.num_topics,
-            lr: s.lr,
-            dt_alpha: s.dt_alpha,
-            tw_alpha: s.tw_alpha,
-            theta_temp: s.theta_temp,
-            em_tol: s.em_tol,
-            sinkhorn_iters: s.sinkhorn_iters,
-            sinkhorn_tol: s.sinkhorn_tol,
-            seed: s.seed,
-            fitted: s.fitted,
-            topic_names: s.topic_names,
-            id_to_word: s.id_to_word,
-            corpus: s.corpus,
-            model,
-        })
-    }
-
-    fn __repr__(&self) -> String {
-        format!(
-            "FASTopic(num_topics={}, fitted={})",
-            self.num_topics, self.fitted
-        )
-    }
-}
-
-// ---------------------------------------------------------------------------
-// KeyATM: keyword-assisted topic model (Eshima, Imai & Sasaki 2024)
-// ---------------------------------------------------------------------------
-
 /// Keyword-Assisted Topic Model (keyATM Base). Like LDA, but some topics carry a
 /// researcher-supplied **keyword** list; a token in a keyword topic comes either
 /// from a distribution over only that topic's keywords or from the topic's full
 /// distribution. This anchors keyword topics to their keywords while still
 /// learning the rest of the vocabulary. Faithful to keyATM/keyATM.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct KeyATM {
     key_names: Vec<String>,
     keywords: Vec<Vec<String>>,
@@ -17219,70 +12558,6 @@ impl KeyATM {
     }
 }
 
-// ---------------------------------------------------------------------------
-// Experimental-model gate
-//
-// Some models ship before they have a published paper and a reference-parity
-// check (topica's bar for a "validated" model). They are compiled into the wheel
-// like any other, but refuse to construct or load until the user opts in --
-// `topica.enable_experimental()` from Python, or the `TOPICA_EXPERIMENTAL`
-// environment variable. This keeps an in-development model usable without
-// silently diluting the validated roster.
-// ---------------------------------------------------------------------------
-
-static EXPERIMENTAL_ENABLED: AtomicBool = AtomicBool::new(false);
-static EXPERIMENTAL_INIT: Once = Once::new();
-
-fn experimental_env_truthy() -> bool {
-    match std::env::var("TOPICA_EXPERIMENTAL") {
-        Ok(v) => matches!(
-            v.trim().to_ascii_lowercase().as_str(),
-            "1" | "true" | "yes" | "on"
-        ),
-        Err(_) => false,
-    }
-}
-
-fn experimental_enabled() -> bool {
-    // Seed the flag from the environment exactly once. An explicit
-    // `set_experimental` consumes the Once first, so a Python call always wins
-    // over a later environment read.
-    EXPERIMENTAL_INIT.call_once(|| {
-        if experimental_env_truthy() {
-            EXPERIMENTAL_ENABLED.store(true, Ordering::Relaxed);
-        }
-    });
-    EXPERIMENTAL_ENABLED.load(Ordering::Relaxed)
-}
-
-fn require_experimental(name: &str) -> PyResult<()> {
-    if experimental_enabled() {
-        Ok(())
-    } else {
-        Err(PyRuntimeError::new_err(format!(
-            "{name} is experimental and unvalidated: it has no published paper or \
-             reference-implementation parity yet, topica's bar for a validated model. \
-             Enable experimental models with `topica.enable_experimental()` or set the \
-             environment variable TOPICA_EXPERIMENTAL=1. Experimental models may change \
-             or be removed without a deprecation cycle."
-        )))
-    }
-}
-
-/// Toggle the experimental-model gate (backs `topica.enable_experimental`).
-#[pyfunction]
-fn set_experimental(enabled: bool) {
-    // Consume the env-seeding Once so the explicit choice is authoritative.
-    EXPERIMENTAL_INIT.call_once(|| {});
-    EXPERIMENTAL_ENABLED.store(enabled, Ordering::Relaxed);
-}
-
-/// Whether experimental models are currently enabled.
-#[pyfunction]
-fn experimental_is_enabled() -> bool {
-    experimental_enabled()
-}
-
 /// Parity hook (private): run STS's native Poisson L1/AIC κ solve on a
 /// caller-supplied aggregated design and return the AIC-selected coefficients.
 /// This is the kernel shared by `kappa_estimation="lasso"` and `"adjusted"`; it
@@ -17317,152 +12592,30 @@ fn _sts_poisson_lasso(
 }
 
 #[pymodule]
-fn _topica(m: &Bound<'_, PyModule>) -> PyResult<()> {
+fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<LDA>()?;
-    m.add_class::<OnlineLDA>()?;
     m.add_class::<DMR>()?;
-    m.add_class::<LabeledLDA>()?;
     m.add_class::<SAGE>()?;
     m.add_class::<CTM>()?;
     m.add_class::<STM>()?;
     m.add_class::<STS>()?;
-    m.add_class::<HDP>()?;
     m.add_class::<DTM>()?;
     m.add_class::<SupervisedLDA>()?;
-    m.add_class::<PT>()?;
-    m.add_class::<GSDMM>()?;
-    m.add_class::<BTM>()?;
-    m.add_class::<CSATM>()?;
-    m.add_class::<TreeFieldTM>()?;
-    m.add_class::<FactorialLDA>()?;
-    m.add_class::<PolylingualLDA>()?;
-    m.add_class::<DiscLDA>()?;
-    m.add_class::<Scholar>()?;
-    m.add_class::<RTM>()?;
-    m.add_class::<SeededLDA>()?;
     m.add_class::<KeyATM>()?;
-    m.add_class::<Top2Vec>()?;
-    m.add_class::<BERTopic>()?;
-    m.add_class::<SemanticSignalSeparation>()?;
-    m.add_class::<ETM>()?;
-    m.add_class::<IdealPointTM>()?;
-    m.add_class::<IdealPointSentenceTM>()?;
-    m.add_class::<TBIP>()?;
-    m.add_class::<TensorLDA>()?;
-    m.add_class::<KeyNMF>()?;
-    m.add_class::<Wordfish>()?;
-    m.add_class::<Wordshoal>()?;
-    m.add_class::<PartyEmbeddings>()?;
-    m.add_class::<ProdLDA>()?;
-    m.add_class::<InfoCTM>()?;
-    m.add_class::<FASTopic>()?;
-    m.add_class::<PA>()?;
-    m.add_class::<HLDA>()?;
-    m.add_class::<NMF>()?;
-    m.add_class::<GuidedNMF>()?;
-    m.add_class::<CorEx>()?;
-    m.add_class::<AuthorTopic>()?;
-    m.add_class::<SITS>()?;
-    m.add_class::<GaussianLDA>()?;
-    m.add_class::<MGLDA>()?;
+    m.add_class::<Scholar>()?;
     m.add_class::<TopicsOverTime>()?;
-    m.add_class::<TopicalNGrams>()?;
-    m.add_class::<LSA>()?;
-    m.add_class::<CombinedTM>()?;
-    m.add_class::<ZeroShotTM>()?;
     m.add_class::<DETM>()?;
     m.add_class::<Corpus>()?;
     m.add_function(wrap_pyfunction!(tokenize, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize_many, m)?)?;
     m.add_function(wrap_pyfunction!(window_cooccurrence, m)?)?;
-    m.add_function(wrap_pyfunction!(thread_tm_fit, m)?)?;
-    m.add_function(wrap_pyfunction!(_thread_sequential_log_ml, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_frex_scores, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_lift_scores, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_score_scores, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_exclusivity, m)?)?;
     m.add_function(wrap_pyfunction!(inspect_semantic_coherence, m)?)?;
-    m.add_function(wrap_pyfunction!(inspect_residual_dispersion, m)?)?;
-    m.add_function(wrap_pyfunction!(project, m)?)?;
-    m.add_function(wrap_pyfunction!(_hdbscan_labels_debug, m)?)?;
-    m.add_function(wrap_pyfunction!(set_experimental, m)?)?;
-    m.add_function(wrap_pyfunction!(experimental_is_enabled, m)?)?;
     m.add_function(wrap_pyfunction!(_sts_poisson_lasso, m)?)?;
     m.add("DEFAULT_TOKEN_REGEX", corpus::DEFAULT_TOKEN_REGEX)?;
     m.add("__version__", env!("CARGO_PKG_VERSION"))?;
     Ok(())
-}
-
-// ---------------------------------------------------------------------------
-// Unit tests
-// ---------------------------------------------------------------------------
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use numpy::ndarray::Array2;
-
-    #[test]
-    fn check_all_finite_2d_accepts_clean_data() {
-        let rows = vec![vec![1.0, 2.0], vec![3.0, 4.0]];
-        assert!(check_all_finite_2d("x", &rows).is_ok());
-    }
-
-    #[test]
-    fn check_all_finite_2d_rejects_nan() {
-        let rows = vec![vec![1.0, f64::NAN], vec![3.0, 4.0]];
-        let err = check_all_finite_2d("prevalence", &rows).unwrap_err();
-        let msg = err.to_string();
-        assert!(
-            msg.contains("prevalence"),
-            "message should name the parameter"
-        );
-        assert!(
-            msg.contains("non-finite"),
-            "message should mention non-finite"
-        );
-        assert!(msg.contains("row 0"), "message should include row number");
-    }
-
-    #[test]
-    fn check_all_finite_2d_rejects_inf() {
-        let rows = vec![vec![0.0, f64::INFINITY]];
-        assert!(check_all_finite_2d("features", &rows).is_err());
-    }
-
-    #[test]
-    fn check_all_finite_1d_accepts_clean_data() {
-        assert!(check_all_finite_1d("timestamps", &[1.0, 2.0, 3.0]).is_ok());
-    }
-
-    #[test]
-    fn check_all_finite_1d_rejects_nan() {
-        let vals = vec![1.0, f64::NAN, 3.0];
-        let err = check_all_finite_1d("timestamps", &vals).unwrap_err();
-        assert!(err.to_string().contains("timestamps"));
-    }
-
-    #[test]
-    fn check_all_finite_arr2_accepts_clean() {
-        let arr = Array2::from_shape_vec((2, 2), vec![1.0, 2.0, 3.0, 4.0]).unwrap();
-        assert!(check_all_finite_arr2("features", &arr.view()).is_ok());
-    }
-
-    #[test]
-    fn check_all_finite_arr2_rejects_nan() {
-        let arr = Array2::from_shape_vec((2, 2), vec![1.0, f64::NAN, 3.0, 4.0]).unwrap();
-        let err = check_all_finite_arr2("features", &arr.view()).unwrap_err();
-        assert!(err.to_string().contains("features"));
-    }
-
-    #[test]
-    fn total_cmp_sort_with_nan_does_not_panic() {
-        // A NaN in a float slice should sort without panicking when using total_cmp.
-        let data = [3.0f64, f64::NAN, 1.0, 2.0];
-        let mut idx: Vec<usize> = (0..data.len()).collect();
-        // Descending sort: using total_cmp equivalent pattern.
-        idx.sort_by(|&a, &b| f64::total_cmp(&data[b], &data[a]));
-        // NaN is larger than any finite value under total_cmp, so it sorts to position 0.
-        assert_eq!(idx[0], 1); // NaN is "greatest" under total_cmp
-    }
 }

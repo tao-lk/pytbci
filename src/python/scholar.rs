@@ -28,7 +28,7 @@ fn extract_labels(y: &Bound<'_, PyAny>) -> PyResult<Vec<String>> {
 /// per-covariate word deviations to the decoder, so the same topic is worded
 /// differently across groups (neural SAGE; `content_effects`). All three compose.
 /// Built on topica's ProdLDA backbone.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct Scholar {
     num_topics: usize,
     hidden_size: usize,
@@ -610,7 +610,7 @@ impl Scholar {
         Ok(self.fitted_model()?.base.bound_history.clone())
     }
 
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -620,7 +620,7 @@ impl Scholar {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]

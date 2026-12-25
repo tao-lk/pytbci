@@ -25,7 +25,7 @@ use crate::corpus::{self, InputFormat, LoadOptions};
 /// way `tokenize` already accepts it.
 ///
 /// A bare string is read as a language name/code (the scikit-learn
-/// `stop_words="english"` habit) and resolved through `topica.stopwords(lang)`,
+/// `stop_words="english"` habit) and resolved through `tbci.stopwords(lang)`,
 /// rather than iterating the string into single characters — which silently
 /// removed a handful of letters and left the real stopwords in place (#766).
 pub(crate) fn stopwords_set(stopwords: Option<&Bound<'_, PyAny>>) -> PyResult<HashSet<String>> {
@@ -35,7 +35,7 @@ pub(crate) fn stopwords_set(stopwords: Option<&Bound<'_, PyAny>>) -> PyResult<Ha
             let iterable = if obj.is_instance_of::<PyString>() {
                 resolved = obj
                     .py()
-                    .import_bound("topica")?
+                    .import_bound("tbci")?
                     .getattr("stopwords")?
                     .call1((obj,))?;
                 &resolved
@@ -75,7 +75,7 @@ pub(crate) struct PrepInfo {
 /// :meth:`Corpus.from_documents`, from a raw text file with
 /// :meth:`Corpus.from_text_file`, or load a binary corpus written by the
 /// ``preprocess`` CLI with :meth:`Corpus.load`. Starting from a pandas
-/// ``DataFrame``? Use :func:`topica.from_dataframe` (it builds the ``Corpus`` and
+/// ``DataFrame``? Use :func:`tbci.from_dataframe` (it builds the ``Corpus`` and
 /// keeps your metadata row-aligned through pruning); ``Corpus.from_dataframe(df,
 /// text_col=...)`` is a classmethod alias for the same function, for the
 /// pandas-native spelling.
@@ -88,7 +88,7 @@ pub(crate) struct PrepInfo {
 /// them with parentheses (``corpus.documents()``, ``corpus.transform(...)``,
 /// ``corpus.save(path)``). So ``corpus.num_docs`` is an int, while
 /// ``corpus.num_docs()`` raises ``TypeError: 'int' object is not callable``.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct Corpus {
     pub(crate) inner: corpus::Corpus,
     // Original document indices that survived pruning (parallel to the rows of
@@ -273,7 +273,7 @@ impl Corpus {
     /// label to every document. `stopwords` are dropped: pass an iterable of words
     /// (e.g. a set, or the bundled `ENGLISH_STOPWORDS`), or a language name/code
     /// string like `"english"` / `"en"`, which is resolved through
-    /// :func:`topica.stopwords`. Vocabulary is pruned by
+    /// :func:`tbci.stopwords`. Vocabulary is pruned by
     /// `min_doc_freq` (minimum document frequency) and `max_doc_fraction`
     /// (maximum fraction of documents), by `min_cf` (minimum collection/total
     /// frequency), and by `rm_top` (drop the N most frequent words) — matching
@@ -507,7 +507,7 @@ impl Corpus {
     /// can be reused by the CLI tools or reloaded with :meth:`load`.
     ///
     /// When the corpus carries :attr:`metadata` (e.g. from
-    /// :func:`topica.from_dataframe`), it is pickled into a trailer on the *same*
+    /// :func:`tbci.from_dataframe`), it is pickled into a trailer on the *same*
     /// file, so :meth:`load` reattaches it and there is nothing to lose when the
     /// file is moved. The trailer is invisible to the CLI tools and model ``fit``
     /// (they read the corpus body and ignore it). Metadata that cannot be pickled
@@ -541,7 +541,7 @@ impl Corpus {
 
     /// Tokens per document in the pruned vocabulary, one entry per kept document
     /// (parallel to the rows of a fitted model's ``doc_topic``). This is the
-    /// document length ``N_d`` that :func:`topica.dirichlet_theta_samples` needs to
+    /// document length ``N_d`` that :func:`tbci.dirichlet_theta_samples` needs to
     /// recover each document's Dirichlet posterior for method-of-composition
     /// standard errors.
     #[getter]
@@ -572,7 +572,7 @@ impl Corpus {
     /// all documents, parallel to :attr:`vocabulary` (length ``num_words``). This
     /// is the empirical ``P(w)`` (up to normalization) that stm's lift and FREX
     /// James-Stein shrinkage use; pass it (or the corpus) to
-    /// :func:`topica.inspect.label_topics` / :func:`topica.inspect.frex` for stm-faithful labels.
+    /// :func:`tbci.inspect.label_topics` / :func:`tbci.inspect.frex` for stm-faithful labels.
     #[getter]
     fn word_counts<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<i64>> {
         // A numpy array, not a list, parallel to `vocabulary` (#775 T3.1).
@@ -640,7 +640,7 @@ impl Corpus {
     }
 
     /// Optional per-document metadata, already aligned to the surviving rows
-    /// (set by :func:`topica.from_dataframe`, or assign your own). ``None`` if
+    /// (set by :func:`tbci.from_dataframe`, or assign your own). ``None`` if
     /// unset. Persisted across :meth:`save`/:meth:`load` inside the corpus file
     /// itself, so a prune-once, save, reuse-across-models workflow keeps its
     /// covariates with nothing to lose when the file is moved.

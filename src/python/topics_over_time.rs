@@ -22,7 +22,7 @@ const TIME_EPS: f64 = 1e-6;
 /// this is descriptive continuous-time *prevalence*, not vocabulary drift. Reference: the
 /// paper (no single maintained library); validated by planted continuous-time recovery
 /// and a numerical Beta reference.
-#[pyclass(module = "topica")]
+#[pyclass(module = "tbci")]
 pub struct TopicsOverTime {
     num_topics: usize,
     alpha: f64,
@@ -139,7 +139,7 @@ impl TopicsOverTime {
     /// per-topic Beta collapses to uniform).
     ///
     /// `progress` takes a ``(iteration, total, info)`` callback (see
-    /// ``topica.progress``); pass ``True``/``False`` to force the bar on or off, and a
+    /// ``tbci.progress``); pass ``True``/``False`` to force the bar on or off, and a
     /// ``KeyboardInterrupt`` raised from the callback aborts the fit.
     #[pyo3(signature = (data, times=None, *, timestamps=None, iters=1000, progress=None))]
     fn fit(
@@ -375,7 +375,7 @@ impl TopicsOverTime {
         Ok(self.fitted_model()?.fit_history.clone())
     }
 
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]
@@ -385,7 +385,7 @@ impl TopicsOverTime {
     /// Alias of :attr:`converged` under the name that says what the flag means:
     /// True only if the fit early-stopped on `convergence_tol`; False when the
     /// full `iters` ran. `converged` is kept as an alias (issue #755).
-    /// :func:`topica.stop_reason` turns this flag into a plain-language summary of
+    /// :func:`tbci.stop_reason` turns this flag into a plain-language summary of
     /// why the fit stopped (tolerance met, ``iters`` cap hit, or no early-stop
     /// criterion for this model).
     #[getter]

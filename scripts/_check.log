@@ -1,0 +1,104 @@
+    Checking pytbci v0.0.1 (F:\pytbci)
+warning: unused imports: `AtomicBool` and `Ordering`
+ --> src\python\mod.rs:5:25
+  |
+5 | use std::sync::atomic::{AtomicBool, Ordering};
+  |                         ^^^^^^^^^^  ^^^^^^^^
+  |
+  = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `std::sync::Once`
+ --> src\python\mod.rs:6:5
+  |
+6 | use std::sync::Once;
+  |     ^^^^^^^^^^^^^^^
+
+warning: unused import: `PyReadonlyArray1`
+  --> src\python\mod.rs:13:43
+   |
+13 | use numpy::{PyArray1, PyArray2, PyArray3, PyReadonlyArray1, PyReadonlyArray2, ToPyArray};
+   |                                           ^^^^^^^^^^^^^^^^
+
+warning: function `default_concentration_max` is never used
+   --> src\python\mod.rs:374:4
+    |
+374 | fn default_concentration_max() -> f64 {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `default_pseudo_doc_prior` is never used
+   --> src\python\mod.rs:543:4
+    |
+543 | fn default_pseudo_doc_prior() -> f64 {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: variants `Glob` and `Regex` are never constructed
+     --> src\python\mod.rs:11138:5
+      |
+11133 | pub(crate) enum SeedMatch {
+      |                 --------- variants in this enum
+...
+11138 |     Glob,
+      |     ^^^^
+...
+11141 |     Regex,
+      |     ^^^^^
+      |
+      = note: `SeedMatch` has a derived impl for the trait `Clone`, but this is intentionally ignored during dead code analysis
+
+warning: associated function `parse` is never used
+     --> src\python\mod.rs:11145:19
+      |
+11144 | impl SeedMatch {
+      | -------------- associated function in this implementation
+11145 |     pub(crate) fn parse(s: &str) -> PyResult<Self> {
+      |                   ^^^^^
+
+warning: function `py_num_pseudo` is never used
+  --> src\python\error.rs:75:15
+   |
+75 | pub(crate) fn py_num_pseudo(ob: &Bound<'_, PyAny>) -> PyResult<usize> {
+   |               ^^^^^^^^^^^^^
+
+warning: function `py_num_super` is never used
+  --> src\python\error.rs:78:15
+   |
+78 | pub(crate) fn py_num_super(ob: &Bound<'_, PyAny>) -> PyResult<usize> {
+   |               ^^^^^^^^^^^^
+
+warning: function `py_num_sub` is never used
+  --> src\python\error.rs:81:15
+   |
+81 | pub(crate) fn py_num_sub(ob: &Bound<'_, PyAny>) -> PyResult<usize> {
+   |               ^^^^^^^^^^
+
+warning: function `py_depth` is never used
+  --> src\python\error.rs:84:15
+   |
+84 | pub(crate) fn py_depth(ob: &Bound<'_, PyAny>) -> PyResult<usize> {
+   |               ^^^^^^^^
+
+warning: associated function `from_inner` is never used
+   --> src\python\corpus.rs:254:19
+    |
+250 | impl Corpus {
+    | ----------- associated function in this implementation
+...
+254 |     pub(crate) fn from_inner(inner: corpus::Corpus) -> Self {
+    |                   ^^^^^^^^^^
+
+warning: function `peek_model_tag` is never used
+  --> src\python\save.rs:64:15
+   |
+64 | pub(crate) fn peek_model_tag(path: &str) -> PyResult<u8> {
+   |               ^^^^^^^^^^^^^^
+
+warning: constant `DEFAULT_CONCENTRATION_MAX` is never used
+   --> src\python\mod.rs:174:18
+    |
+174 | pub(crate) const DEFAULT_CONCENTRATION_MAX: f64 = 1e6;
+    |                  ^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: `pytbci` (lib) generated 14 warnings (run `cargo fix --lib -p pytbci` to apply 3 suggestions)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.05s

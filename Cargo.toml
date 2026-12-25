@@ -1,0 +1,38 @@
+[package]
+name = "pytbci"
+version = "0.0.1"
+edition = "2021"
+description = "Text-Based Causal Inference: text topic measurement and causal-learning adapters with a Rust core"
+license = "Apache-2.0"
+readme = "README.md"
+
+[lib]
+name = "tbci"
+path = "src/lib.rs"
+crate-type = ["cdylib", "rlib"]
+
+[workspace]
+members = ["crates/tbci-core"]
+resolver = "2"
+
+[dependencies]
+tbci-core = { path = "crates/tbci-core", features = ["serde"] }
+rand = "0.8"
+rand_chacha = "0.3"
+rand_pcg = "0.3"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+bincode = "1"
+rayon = "1"
+matrixmultiply = { version = "0.3", features = ["threading"] }
+
+pyo3 = { version = "0.22", features = ["abi3-py38"], optional = true }
+numpy = { version = "0.22", optional = true }
+flate2 = { version = "1", optional = true }
+
+[features]
+python = ["dep:pyo3", "dep:numpy", "dep:flate2", "pyo3/extension-module"]
+
+[profile.release]
+lto = true
+codegen-units = 1
