@@ -291,7 +291,12 @@ class DocumentMap(Panel):
             fig = self._to_html_body(**kwargs)
             self._finish_plotly(fig)
             if path is not None:
-                fig.write_html(path)
+                options = dict(kwargs)
+                config = dict(options.pop("config", None) or {})
+                config.setdefault("responsive", True)
+                config.setdefault("displaylogo", False)
+                options["config"] = config
+                fig.write_html(path, **options)
         return fig
 
     def _to_html_body(self, **kwargs):
@@ -356,9 +361,9 @@ class DocumentMap(Panel):
             ))
         theme.plotly_layout(
             fig, title=theme.tr(self.title, "文档地图"), subtitle=self._subtitle(),
-            height=590, width=980,
+            height=590,
             showlegend=self.highlight_topic is not None or categorical,
-            margin=dict(l=76, r=44, t=112, b=64),
+            margin=dict(l=76, r=44, b=64),
         )
         fig.update_xaxes(
             title_text=theme.tr("Dimension 1", "维度1"), showticklabels=False, ticks="",

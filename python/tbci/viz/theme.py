@@ -949,6 +949,75 @@ def auto_legend(ax, *args, **kwargs):
         return ax.legend(*args, **fallback)
 
 
+def _plotly_text_width(text, size, bold=False):
+    """Estimate rendered pixel width without depending on a font engine."""
+    total = 0.0
+    for ch in str(text):
+        code = ord(ch)
+        if code >= 0x2E80:
+            total += size * (1.0 if bold else 0.98)
+        elif ch in "ilI.,:;|!'` ":
+            total += size * 0.30
+        elif ch in "mwMW@#%&":
+            total += size * 0.88
+        elif ch.isupper():
+            total += size * (0.68 if bold else 0.62)
+        else:
+            total += size * (0.58 if bold else 0.53)
+    return total
+
+
+def _wrap_plotly_segment(text, max_px, size, bold):
+    import re
+
+    tokens = re.findall(r"[A-Za-z0-9_@#%&.\-+/]+|\s+|.", text)
+    lines = []
+    current = ""
+    for token in tokens:
+        if token.isspace():
+            if current:
+                current += " "
+            continue
+        candidate = current + token
+        if current.strip() and _plotly_text_width(candidate, size, bold) > max_px:
+            lines.append(current.strip())
+            current = token
+        else:
+            current = candidate
+    if current.strip():
+        lines.append(current.strip())
+    return lines or [str(text).strip()]
+
+
+def plotly_text_lines(text, max_px, size, bold=False):
+    """Break a Plotly title or subtitle into lines that fit the figure width."""
+    raw = str(text).strip()
+    if not raw or "<" in raw or ">" in raw:
+        return [raw] if raw else []
+    lines = []
+    current = ""
+    for part in [item.strip() for item in raw.split(" · ")]:
+        if not part:
+            continue
+        chunks = _wrap_plotly_segment(part, max_px, size, bold)
+        for index, chunk in enumerate(chunks):
+            if index == 0 and current:
+                candidate = current + " · " + chunk
+                if _plotly_text_width(candidate, size, bold) <= max_px:
+                    current = candidate
+                    continue
+                lines.append(current)
+                current = chunk
+            elif current:
+                lines.append(current)
+                current = chunk
+            else:
+                current = chunk
+    if current:
+        lines.append(current)
+    return lines or [raw]
+
+
 def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
                   margin=None, subtitle=None, caption=None, font=None):
     """Apply the academic plate style to a Plotly figure in place."""
@@ -972,12 +1041,34 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
         subtitle = None
     elif subtitle is not None and not str(subtitle).strip():
         subtitle = None
-    title_text = title or ""
-    if title and subtitle:
+    resolved_margin = dict(margin or dict(
+        l=64, r=22, t=84 if (title and subtitle) else (62 if title else 34), b=54,
+    ))
+    if width is not None:
+        available = int(width) - int(resolved_margin.get("l", 64)) - int(resolved_margin.get("r", 22)) - 36
+        wrap_px = max(240, min(available, 640))
+    else:
+        wrap_px = 420
+    title_lines = plotly_text_lines(title, wrap_px, 19, True) if title else []
+    subtitle_lines = plotly_text_lines(subtitle, wrap_px, 12, False) if subtitle else []
+    title_text = ""
+    if title_lines:
         title_text = (
-            f"<span style='font-size:19px;font-weight:700;color:{t['ink']}'>{title}</span>"
-            f"<br><span style='font-size:12px;font-weight:400;color:{t['muted']}'>{subtitle}</span>"
+            f"<span style='font-size:19px;font-weight:700;color:{t['ink']}'>"
+            + "<br>".join(title_lines) + "</span>"
         )
+    if title_lines and subtitle_lines:
+        title_text += (
+            f"<br><span style='font-size:12px;font-weight:400;color:{t['muted']}'>"
+            + "<br>".join(subtitle_lines) + "</span>"
+        )
+    if title is not None:
+        header = 10 + 26 * max(len(title_lines), 1) + 14
+        if subtitle_lines:
+            header += 5 + 17 * len(subtitle_lines)
+        if showlegend:
+            header += 30
+        resolved_margin["t"] = max(int(resolved_margin.get("t", 0)), int(header))
     axis = dict(
         showgrid=True, gridcolor=t["grid"], gridwidth=0.8,
         zeroline=False,
@@ -987,9 +1078,6 @@ def plotly_layout(fig, *, title=None, height=None, width=None, showlegend=True,
         title_font=dict(size=12.5, color=t["ink_soft"]),
         automargin=True,
     )
-    resolved_margin = dict(margin or dict(
-        l=64, r=22, t=84 if (title and subtitle) else (62 if title else 34), b=54,
-    ))
     if title is None:
         resolved_margin["t"] = min(resolved_margin.get("t", 34), 34)
     if caption is not None and str(caption).strip():

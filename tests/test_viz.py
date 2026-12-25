@@ -711,6 +711,30 @@ def test_plotly_document_map_style_override_and_hidden_header(lda):
     assert fig_hidden.layout.margin.t <= 34
 
 
+def test_plotly_long_title_subtitle_wrap_and_responsive_html(lda, tmp_path):
+    subtitle = (
+        "document embeddings · PCA · 68% of variance in two axes · "
+        "showing 480 of 480 documents · each point is one document"
+    )
+    title = "Document coordinate map with an intentionally long academic title"
+    panel = viz.DocumentMap(
+        lda, method="pca", title=title, subtitle=subtitle, caption="Map caption",
+    )
+    fig = panel.to_html()
+    text = fig.layout.title.text or ""
+    subtitle_lines = theme.plotly_text_lines(subtitle, 420, 12)
+    assert len(subtitle_lines) >= 2
+    assert all(theme._plotly_text_width(line, 12) <= 420 for line in subtitle_lines)
+    assert "<br>" in text
+    assert fig.layout.width is None
+    assert fig.layout.margin.t >= 112
+    path = tmp_path / "map.html"
+    panel.to_html(str(path))
+    html = path.read_text(encoding="utf-8")
+    assert "responsive" in html
+    assert "width:980px" not in html
+
+
 def test_palette_extension_has_perceptual_separation_at_sixteen_topics():
     original = viz.get_palette()
     try:

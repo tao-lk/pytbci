@@ -17,6 +17,31 @@ from _demo_data import ROOT, add_data_args, add_viz_args, prepare_from_args
 from _demo_io import print_failures, summarize
 from _demo_viz import configure_viz
 
+STYLE_TEXT = {
+    "zh": {
+        "title": "自定义标题",
+        "subtitle": "自定义副标题",
+        "caption": "自定义图注",
+        "map_title": "文档坐标地图",
+        "map_subtitle": "文档嵌入 · PCA · 两轴解释68%方差 · 每点为一篇文档",
+        "map_caption": "地图图注",
+        "dashboard_title": "自定义图版",
+        "dashboard_subtitle": "自定义图版副标题",
+        "dashboard_caption": "自定义图版图注",
+    },
+    "en": {
+        "title": "Custom title",
+        "subtitle": "Custom subtitle",
+        "caption": "Custom caption",
+        "map_title": "Document coordinate map",
+        "map_subtitle": "document embeddings · PCA · 68% of variance in 2 axes · each point is one document",
+        "map_caption": "Map caption",
+        "dashboard_title": "Custom diagnostic plate",
+        "dashboard_subtitle": "Custom plate subtitle",
+        "dashboard_caption": "Custom plate caption",
+    },
+}
+
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
@@ -31,6 +56,7 @@ def main(argv=None):
     out_dir = Path(args.style_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     prefix = args.lang + "_"
+    labels = STYLE_TEXT[args.lang]
     started = time.time()
     checks = []
 
@@ -52,17 +78,18 @@ def main(argv=None):
     def custom_style():
         panel = viz.TermBarchart(
             model, topic=0, n=5,
-            title="自定义标题", subtitle="自定义副标题", caption="自定义图注",
+            title=labels["title"], subtitle=labels["subtitle"], caption=labels["caption"],
             font=args.font,
         )
         fig = panel.to_png(None)
         fig.canvas.draw()
         texts = {t.get_text(): t for t in fig.findobj(Text) if t.get_text()}
-        for key in ("自定义标题", "自定义副标题", "自定义图注"):
-            if key not in texts:
-                raise AssertionError("missing styled text: %s" % key)
-            if args.font not in texts[key].get_fontfamily():
-                raise AssertionError("font override missing on %s" % key)
+        for key in ("title", "subtitle", "caption"):
+            expected = labels[key]
+            if expected not in texts:
+                raise AssertionError("missing styled text: %s" % expected)
+            if args.font not in texts[expected].get_fontfamily():
+                raise AssertionError("font override missing on %s" % expected)
         target = out_dir / (prefix + "style_custom.png")
         panel.to_png(str(target))
         plt.close(fig)
@@ -99,21 +126,27 @@ def main(argv=None):
 
     def plotly_style():
         panel = viz.DocumentMap(
-            model, method="pca", title="地图标题", subtitle="地图副标题",
-            caption="地图图注", font=args.font,
+            model, method="pca", title=labels["map_title"],
+            subtitle=labels["map_subtitle"], caption=labels["map_caption"],
+            font=args.font,
         )
+        target = out_dir / (prefix + "style_document_map.html")
         fig = panel.to_html()
-        if "地图标题" not in (fig.layout.title.text or ""):
+        title_text = fig.layout.title.text or ""
+        if labels["map_title"] not in title_text:
             raise AssertionError("plotly custom title missing")
-        if "地图副标题" not in (fig.layout.title.text or ""):
+        if labels["map_subtitle"].split(" · ")[0] not in title_text:
             raise AssertionError("plotly custom subtitle missing")
-        if not any("地图图注" in (a.text or "") for a in fig.layout.annotations):
+        if not any(labels["map_caption"] in (a.text or "") for a in fig.layout.annotations):
             raise AssertionError("plotly custom caption missing")
         if args.font not in fig.layout.font.family:
             raise AssertionError("plotly font override missing")
-        target = out_dir / (prefix + "style_document_map.html")
-        fig.write_html(str(target))
-
+        if fig.layout.width is not None:
+            raise AssertionError("plotly document map kept a fixed width")
+        panel.to_html(str(target))
+        html = target.read_text(encoding="utf-8")
+        if "responsive" not in html or "width:980px" in html:
+            raise AssertionError("plotly document map HTML is not responsive")
         hidden = viz.DocumentMap(
             model, method="pca", title=None, subtitle=None, caption=None,
         ).to_html()
@@ -121,23 +154,26 @@ def main(argv=None):
             raise AssertionError("hidden plotly title remained")
         if hidden.layout.margin.t > 34:
             raise AssertionError("hidden plotly header kept extra margin")
-        return {"artifacts": [str(target)]}
+        return {"artifacts": [str(target)], "title_margin": fig.layout.margin.t}
 
     def dashboard_style():
         target = out_dir / (prefix + "style_dashboard.html")
         dash = viz.dashboard(
             model, data.docs, groups=data.groups, timestamps=data.timestamps,
-            font=args.font, title="自定义图版", subtitle="自定义图版副标题",
-            caption="自定义图版图注",
+            font=args.font, title=labels["dashboard_title"],
+            subtitle=labels["dashboard_subtitle"],
+            caption=labels["dashboard_caption"],
         )
         dash.to_html(str(target))
         plt.close("all")
         text = target.read_text(encoding="utf-8")
-        for key in ("自定义图版", "自定义图版副标题", "自定义图版图注", args.font):
-            if key not in text:
-                raise AssertionError("dashboard custom style missing: %s" % key)
-        if text.count("自定义图版图注") != 1:
+        for key in ("dashboard_title", "dashboard_subtitle", "dashboard_caption"):
+            if labels[key] not in text:
+                raise AssertionError("dashboard custom style missing: %s" % labels[key])
+        if text.count(labels["dashboard_caption"]) != 1:
             raise AssertionError("dashboard caption duplicated")
+        if args.lang == "en" and "自定义图版" in text:
+            raise AssertionError("english dashboard contains chinese style labels")
         return {"artifacts": [str(target)]}
 
     def multicolor():
