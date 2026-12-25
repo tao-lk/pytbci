@@ -18,6 +18,7 @@ from ._compat import as_float_1d, as_float_2d, names_for
 from ._distributions import normal_ppf
 from ._design import add_constant_for_prediction
 from ._linalg import pinv, symmetrize
+from ._unsupported import UnsupportedOperation
 
 _COLLINEAR = 1e-9
 
@@ -153,6 +154,122 @@ def _predict_logit(beta, covariates):
         x = x.reshape(-1, 1)
     linear = float(beta[0]) + x @ np.asarray(beta[1:], dtype=np.float64)
     return _expit(linear)
+
+
+def _normal_cdf_array(values):
+    arr = np.asarray(values, dtype=np.float64)
+    flat = arr.ravel()
+    out = np.array([
+        0.5 * math.erfc(-float(value) / math.sqrt(2.0)) for value in flat
+    ], dtype=np.float64)
+    return out.reshape(arr.shape)
+
+
+def _normal_pdf_array(values):
+    arr = np.asarray(values, dtype=np.float64)
+    return np.exp(-0.5 * arr * arr) / math.sqrt(2.0 * math.pi)
+
+
+def _probit_pieces(eta, t):
+    cdf = np.clip(_normal_cdf_array(eta), 1e-300, 1.0 - 1e-16)
+    cdf_neg = np.clip(_normal_cdf_array(-eta), 1e-300, 1.0 - 1e-16)
+    loglik = float(np.sum(t * np.log(cdf) + (1.0 - t) * np.log(cdf_neg)))
+    pdf = _normal_pdf_array(eta)
+    denom = np.maximum(cdf * (1.0 - cdf), 1e-300)
+    score = (t - cdf) * pdf / denom
+    weight = pdf * pdf / denom
+    return loglik, score, weight
+
+
+def fit_probit(covariates, treatment, *, max_iter=200):
+    """Fit a probit propensity model P(T=1|X)=Phi(a+Xb) by Fisher scoring.
+
+    Uses the same standardization and collinear-column omission as
+    :func:`fit_logit`, with step halving to keep the log likelihood monotone.
+    """
+    x = np.asarray(covariates, dtype=np.float64)
+    if x.ndim == 1:
+        x = x.reshape(-1, 1)
+    if x.ndim != 2:
+        raise ValueError("covariates must be one- or two-dimensional")
+    t = as_float_1d(treatment, "treatment")
+    if x.shape[0] != t.shape[0]:
+        raise ValueError("covariates and treatment must have the same length")
+    if not np.all(np.isfinite(x)) or not np.all(np.isfinite(t)):
+        raise ValueError("covariates and treatment must be finite")
+    if not np.all((t == 0.0) | (t == 1.0)):
+        raise ValueError("treatment must be binary 0/1")
+    if np.unique(t).size < 2:
+        raise ValueError("treatment must contain both treated and control units")
+    n, k = x.shape
+    mean = x.mean(axis=0) if k else np.zeros(0)
+    sd = x.std(axis=0) if k else np.zeros(0)
+    varies = sd > 1e-12 * np.maximum(np.abs(mean), 1.0)
+    scale = np.where(varies, sd, 1.0)
+    z = (x - mean) / scale
+    design = np.column_stack([np.ones(n), z])
+    keep = np.concatenate([[True], varies])
+    keep[keep] = _independent_columns(design[:, keep])
+    keep[0] = True
+    a_mat = design[:, keep]
+    gamma = np.zeros(a_mat.shape[1])
+    loglik, score, weight = _probit_pieces(a_mat @ gamma, t)
+    converged = False
+    iterations = 0
+    for iterations in range(1, int(max_iter) + 1):
+        grad = a_mat.T @ score
+        info = (a_mat * weight[:, None]).T @ a_mat
+        try:
+            delta = np.linalg.solve(info, grad)
+        except np.linalg.LinAlgError:
+            delta = np.linalg.lstsq(info, grad, rcond=None)[0]
+        decrement = float(grad @ delta)
+        step = 1.0
+        trial = gamma + delta
+        new = _probit_pieces(a_mat @ trial, t)
+        for _ in range(40):
+            trial = gamma + step * delta
+            new = _probit_pieces(a_mat @ trial, t)
+            if np.isfinite(new[0]) and new[0] >= loglik - 1e-12 * abs(loglik):
+                break
+            step /= 2.0
+        gain = new[0] - loglik
+        gamma = trial
+        loglik, score, weight = new
+        if abs(decrement) < 1e-10 or abs(gain) <= 1e-13 * (abs(loglik) + 1.0):
+            converged = True
+            break
+    fitted = _normal_cdf_array(a_mat @ gamma)
+    if not converged:
+        warnings.warn(
+            "the probit propensity model did not converge in %d Fisher steps"
+            % int(max_iter),
+            RuntimeWarning,
+            stacklevel=2,
+        )
+    kept = np.flatnonzero(keep[1:])
+    back = np.zeros((k + 1, a_mat.shape[1]))
+    back[0, 0] = 1.0
+    for col, j in enumerate(kept, start=1):
+        back[j + 1, col] = 1.0 / scale[j]
+        back[0, col] = -mean[j] / scale[j]
+    beta = back @ gamma
+    return {
+        "beta": beta,
+        "fitted": fitted,
+        "omitted": [j for j in range(k) if not keep[j + 1]],
+        "loglik": loglik,
+        "iterations": iterations,
+        "converged": converged,
+    }
+
+
+def _predict_probit(beta, covariates):
+    x = np.asarray(covariates, dtype=np.float64)
+    if x.ndim == 1:
+        x = x.reshape(-1, 1)
+    linear = float(beta[0]) + x @ np.asarray(beta[1:], dtype=np.float64)
+    return _normal_cdf_array(linear)
 
 
 class PropensityScoreResult(object):
@@ -439,11 +556,113 @@ def _predict_outcome(coef, x_new):
     return float(coef[0]) + x_new @ coef[1:]
 
 
-def _aipw_nuisance(x, y, t, train, test, outcome_x):
+def _glm_loglik(eta, y, model):
+    if model == "logit":
+        mu = np.clip(_expit(eta), 1e-300, 1.0 - 1e-16)
+        return float(np.sum(y * np.log(mu) + (1.0 - y) * np.log(1.0 - mu)))
+    if model == "probit":
+        cdf = np.clip(_normal_cdf_array(eta), 1e-300, 1.0 - 1e-16)
+        cdf_neg = np.clip(_normal_cdf_array(-eta), 1e-300, 1.0 - 1e-16)
+        return float(np.sum(y * np.log(cdf) + (1.0 - y) * np.log(cdf_neg)))
+    mu = np.exp(np.clip(eta, -50.0, 50.0))
+    return float(np.sum(y * np.log(mu) - mu))
+
+
+def _glm_pieces(eta, y, model):
+    if model == "logit":
+        mu = _expit(eta)
+        return mu, y - mu, mu * (1.0 - mu)
+    if model == "probit":
+        cdf = np.clip(_normal_cdf_array(eta), 1e-300, 1.0 - 1e-16)
+        pdf = _normal_pdf_array(eta)
+        denom = np.maximum(cdf * (1.0 - cdf), 1e-300)
+        return cdf, (y - cdf) * pdf / denom, pdf * pdf / denom
+    mu = np.exp(np.clip(eta, -50.0, 50.0))
+    return mu, y - mu, mu
+
+
+def _glm_predict_eta(eta, model):
+    if model == "logit":
+        return _expit(eta)
+    if model == "probit":
+        return _normal_cdf_array(eta)
+    return np.exp(np.clip(eta, -50.0, 50.0))
+
+
+def _fit_outcome_glm(x_train, y_train, model, *, max_iter=300, tol=1e-12):
+    design = np.column_stack([np.ones(x_train.shape[0], dtype=np.float64), x_train])
+    beta = np.zeros(design.shape[1], dtype=np.float64)
+    if model == "poisson":
+        beta[0] = math.log(max(float(np.mean(y_train)), 1e-3))
+    else:
+        mean_y = float(np.clip(np.mean(y_train), 1e-6, 1.0 - 1e-6))
+        if model == "logit":
+            beta[0] = math.log(mean_y / (1.0 - mean_y))
+        else:
+            beta[0] = 0.0
+    eta = design @ beta
+    loglik = _glm_loglik(eta, y_train, model)
+    for _ in range(int(max_iter)):
+        _, score_eta, weight_eta = _glm_pieces(eta, y_train, model)
+        grad = design.T @ score_eta
+        info = (design * weight_eta[:, None]).T @ design
+        try:
+            delta = np.linalg.solve(info, grad)
+        except np.linalg.LinAlgError:
+            delta = np.linalg.lstsq(info, grad, rcond=None)[0]
+        step = 1.0
+        accepted = False
+        for _ in range(40):
+            trial = beta + step * delta
+            trial_eta = design @ trial
+            trial_ll = _glm_loglik(trial_eta, y_train, model)
+            if np.isfinite(trial_ll) and trial_ll >= loglik - 1e-12 * abs(loglik):
+                beta = trial
+                eta = trial_eta
+                gain = trial_ll - loglik
+                loglik = trial_ll
+                accepted = True
+                break
+            step /= 2.0
+        if not accepted:
+            break
+        if float(np.max(np.abs(step * delta))) < tol or abs(gain) <= tol * (
+            abs(loglik) + 1.0
+        ):
+            break
+    return beta
+
+
+def _predict_outcome_glm(beta, x_new, model):
+    design = np.column_stack([np.ones(x_new.shape[0], dtype=np.float64), x_new])
+    return _glm_predict_eta(design @ beta, model)
+
+
+def _aipw_outcome_fit(x_train, y_train, model):
+    if model == "linear":
+        return _fit_outcome_ols(x_train, y_train)
+    return _fit_outcome_glm(x_train, y_train, model)
+
+
+def _aipw_outcome_predict(coef, x_new, model):
+    if model == "linear":
+        return _predict_outcome(coef, x_new)
+    return _predict_outcome_glm(coef, x_new, model)
+
+
+def _aipw_propensity_fit(ps_model, x_train, t_train):
+    if ps_model == "logit":
+        fit = fit_logit(x_train, t_train)
+        return _predict_logit, fit["beta"]
+    fit = fit_probit(x_train, t_train)
+    return _predict_probit, fit["beta"]
+
+
+def _aipw_nuisance(x, y, t, train, test, outcome_x, outcome_model, ps_model):
     if not np.any(train & (t == 1.0)) or not np.any(train & (t == 0.0)):
         raise ValueError("each cross-fitting training fold must contain both arms")
-    ps_fit = fit_logit(x[train], t[train])
-    e_test = _predict_logit(ps_fit["beta"], x[test])
+    ps_predict, ps_beta = _aipw_propensity_fit(ps_model, x[train], t[train])
+    e_test = ps_predict(ps_beta, x[test])
     mu1 = np.empty(int(np.sum(test)), dtype=np.float64)
     mu0 = np.empty(int(np.sum(test)), dtype=np.float64)
     for arm, target in ((1.0, mu1), (0.0, mu0)):
@@ -451,8 +670,8 @@ def _aipw_nuisance(x, y, t, train, test, outcome_x):
         if int(np.sum(arm_train)) < 3:
             target[:] = float(np.mean(y[arm_train]))
         else:
-            coef = _fit_outcome_ols(outcome_x[arm_train], y[arm_train])
-            target[:] = _predict_outcome(coef, outcome_x[test])
+            coef = _aipw_outcome_fit(outcome_x[arm_train], y[arm_train], outcome_model)
+            target[:] = _aipw_outcome_predict(coef, outcome_x[test], outcome_model)
     return e_test, mu0, mu1
 
 
@@ -482,10 +701,31 @@ def aipw(y, treat, covariates, *, estimand="ATE", ps_covariates=None,
     estimand = str(estimand).upper()
     if estimand not in ("ATE", "ATT"):
         raise ValueError("estimand must be ATE or ATT")
-    if str(outcome_model).lower() != "linear":
-        raise NotImplementedError("only the linear outcome model is implemented")
-    if str(ps_model).lower() != "logit":
-        raise NotImplementedError("only the logit propensity model is implemented")
+    outcome_name = str(outcome_model).strip().lower()
+    outcome_options = ("linear", "logit", "probit", "poisson")
+    if outcome_name not in outcome_options:
+        return UnsupportedOperation(
+            "aipw",
+            "outcome_model=%r is not implemented" % outcome_model,
+            alternatives=["use outcome_model='linear' or call aipw with a supported GLM"],
+            supported_options=outcome_options,
+        )
+    ps_name = str(ps_model).strip().lower()
+    ps_options = ("logit", "probit")
+    if ps_name not in ps_options:
+        return UnsupportedOperation(
+            "aipw",
+            "ps_model=%r is not implemented" % ps_model,
+            alternatives=["use ps_model='logit' or ps_model='probit'"],
+            supported_options=ps_options,
+        )
+    if outcome_name in ("logit", "probit") and (
+            float(np.min(y_arr)) < 0.0 or float(np.max(y_arr)) > 1.0):
+        raise ValueError(
+            "outcome_model=%r requires an outcome in [0, 1]" % outcome_name
+        )
+    if outcome_name == "poisson" and float(np.min(y_arr)) < 0.0:
+        raise ValueError("outcome_model='poisson' requires a non-negative outcome")
     if ps_covariates is None:
         xp = x
     else:
@@ -520,20 +760,22 @@ def aipw(y, treat, covariates, *, estimand="ATE", ps_covariates=None,
         for fold in range(int(n_folds)):
             test = fold_ids == fold
             train = ~test
-            e_test, m0_test, m1_test = _aipw_nuisance(xp, y_arr, t_arr, train, test, xo)
+            e_test, m0_test, m1_test = _aipw_nuisance(
+                xp, y_arr, t_arr, train, test, xo, outcome_name, ps_name,
+            )
             e_hat[test] = e_test
             mu0_hat[test] = m0_test
             mu1_hat[test] = m1_test
     else:
-        ps_fit = fit_logit(xp, t_arr)
-        e_hat[:] = _predict_logit(ps_fit["beta"], xp)
+        ps_predict, ps_beta = _aipw_propensity_fit(ps_name, xp, t_arr)
+        e_hat[:] = ps_predict(ps_beta, xp)
         for arm, target in ((1.0, mu1_hat), (0.0, mu0_hat)):
             arm_mask = t_arr == arm
             if int(np.sum(arm_mask)) < 3:
                 target[:] = float(np.mean(y_arr[arm_mask]))
             else:
-                coef = _fit_outcome_ols(xo[arm_mask], y_arr[arm_mask])
-                target[:] = _predict_outcome(coef, xo)
+                coef = _aipw_outcome_fit(xo[arm_mask], y_arr[arm_mask], outcome_name)
+                target[:] = _aipw_outcome_predict(coef, xo, outcome_name)
 
     n_clipped = int(np.sum((e_hat < lo) | (e_hat > hi)))
     if lo > 0.0 or hi < 1.0:
@@ -574,8 +816,8 @@ def aipw(y, treat, covariates, *, estimand="ATE", ps_covariates=None,
             "cross_fit": bool(cross_fit),
             "seed": seed,
             "trim": trim,
-            "outcome_model": "linear",
-            "ps_model": "logit",
+            "outcome_model": outcome_name,
+            "ps_model": ps_name,
         },
     )
 

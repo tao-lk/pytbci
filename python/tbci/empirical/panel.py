@@ -1,13 +1,14 @@
 """Panel fixed-effects estimation compatible with linearmodels PanelOLS.
 
 The implementation covers unweighted one-way and two-way fixed-effects models
-with unadjusted, heteroskedastic and one- or two-way clustered covariance.
-Degrees-of-freedom and small-sample corrections follow linearmodels 7.1.
-Unsupported branches raise explicit errors instead of silently falling back.
+with unadjusted, heteroskedastic, one- or two-way clustered, Driscoll-Kraay
+and entity autocorrelation-robust covariance. Degrees-of-freedom and
+small-sample corrections follow linearmodels 7.1.
 """
 
 from __future__ import annotations
 
+import math
 from typing import List, Optional, Sequence
 
 import numpy as np
@@ -91,11 +92,73 @@ def _normalize_cov_type(cov_type):
         return "robust"
     if value in ("clustered", "cluster", "one_way", "oneway"):
         return "clustered"
-    if value in ("kernel", "driscoll_kraay", "dk", "ac", "autocorrelated"):
-        raise NotImplementedError(
-            "cov_type=%r is not implemented in tbci.empirical.PanelOLS" % cov_type
-        )
+    if value in ("kernel", "driscoll_kraay", "dk"):
+        return "kernel"
+    if value in ("ac", "autocorrelated"):
+        return "ac"
     raise ValueError("unsupported cov_type %r" % cov_type)
+
+
+def _select_bandwidth(bandwidth, nperiods):
+    if bandwidth is None:
+        value = float(np.floor(4.0 * (nperiods / 100.0) ** (2.0 / 9.0)))
+    else:
+        if isinstance(bandwidth, bool):
+            raise TypeError("bandwidth must be a non-negative number")
+        value = float(bandwidth)
+        if not np.isfinite(value) or value < 0.0:
+            raise ValueError("bandwidth must be a non-negative finite number")
+    if value >= nperiods:
+        raise ValueError(
+            "bandwidth %.6g must be below the number of time periods %d"
+            % (value, nperiods)
+        )
+    return value
+
+
+def _kernel_weights(name, bandwidth, nlags):
+    key = str(name or "newey-west").strip().lower().replace("_", "-")
+    if key in ("bartlett", "newey-west"):
+        return 1.0 - np.arange(int(bandwidth) + 1, dtype=np.float64) / (
+            float(int(bandwidth)) + 1.0
+        )
+    if key in ("parzen", "gallant"):
+        z = np.arange(int(bandwidth) + 1, dtype=np.float64) / (
+            float(int(bandwidth)) + 1.0
+        )
+        weights = 1.0 - 6.0 * z ** 2 + 6.0 * z ** 3
+        upper = z > 0.5
+        weights[upper] = 2.0 * (1.0 - z[upper]) ** 3
+        return weights
+    if key in ("qs", "quadratic-spectral", "andrews"):
+        if bandwidth == 0:
+            weights = np.zeros(nlags + 1, dtype=np.float64)
+            weights[0] = 0.0
+            return weights
+        z = np.arange(nlags + 1, dtype=np.float64) / float(bandwidth)
+        weights = 6.0 * math.pi * z / 5.0
+        weights[0] = 1.0
+        if nlags >= 1:
+            denom = weights[1:] ** 2
+            weights[1:] = 3.0 / denom * (
+                np.sin(weights[1:]) / weights[1:] - np.cos(weights[1:])
+            )
+        return weights
+    raise ValueError("unsupported kernel %r" % name)
+
+
+def _cov_kernel(scores, weights):
+    n = scores.shape[0]
+    k = len(weights)
+    if k > n:
+        raise ValueError(
+            "kernel weights length %d exceeds the %d available lags" % (k, n)
+        )
+    result = scores.T @ scores
+    for lag in range(1, k):
+        product = scores[lag:].T @ scores[:-lag]
+        result = result + weights[lag] * (product + product.T)
+    return result / float(n)
 
 
 def _cluster_union_ids(encoded):
@@ -272,8 +335,18 @@ class PanelOLS(object):
 
     def fit(self, cov_type="unadjusted", *, debiased=True, auto_df=True,
             count_effects=True, clusters=None, cluster_entity=False,
-            cluster_time=False, group_debias=False):
+            cluster_time=False, group_debias=False, kernel=None,
+            bandwidth=None):
         cov_name = _normalize_cov_type(cov_type)
+        if cov_name not in ("kernel", "ac") and (
+                kernel is not None or bandwidth is not None):
+            raise ValueError("kernel and bandwidth apply only to kernel or ac covariance")
+        if cov_name in ("kernel", "ac"):
+            # Validate kernel and bandwidth before any estimation work.
+            bw_value = _select_bandwidth(bandwidth, self._n_time)
+            _kernel_weights(kernel, bw_value, self.nobs - 1)
+        else:
+            bw_value = None
         if matrix_rank(self._x) < self._x.shape[1]:
             raise ValueError("exog is rank deficient")
         y_t, x_t = self._transform()
@@ -332,6 +405,42 @@ class PanelOLS(object):
             scores = x_t * eps[:, None]
             meat = scale * (scores.T @ scores)
             cov = bread @ meat @ bread
+        elif cov_name in ("kernel", "ac"):
+            scores = x_t * eps[:, None]
+            xpxi = np.linalg.inv(x_t.T @ x_t / float(nobs))
+            if cov_name == "kernel":
+                order = np.argsort(self._time_codes, kind="stable")
+                sorted_codes = self._time_codes[order]
+                starts = np.concatenate([
+                    np.array([0], dtype=np.int64),
+                    np.flatnonzero(sorted_codes[1:] != sorted_codes[:-1]) + 1,
+                ])
+                grouped = np.add.reduceat(scores[order], starts, axis=0)
+                weights = _kernel_weights(kernel, bw_value, grouped.shape[0] - 1)
+                meat = _cov_kernel(grouped, weights) * (
+                    float(grouped.shape[0]) / float(nobs)
+                )
+            else:
+                all_weights = _kernel_weights(kernel, bw_value, nobs - 1)
+                order = np.lexsort((self._time_codes, self._entity_codes))
+                sorted_entities = self._entity_codes[order]
+                starts = np.concatenate([
+                    np.array([0], dtype=np.int64),
+                    np.flatnonzero(sorted_entities[1:] != sorted_entities[:-1]) + 1,
+                ])
+                ends = np.concatenate([
+                    starts[1:], np.array([nobs], dtype=np.int64),
+                ])
+                ordered_scores = scores[order]
+                meat_sum = np.zeros((k, k), dtype=np.float64)
+                for start, end in zip(starts, ends):
+                    entity_scores = ordered_scores[start:end]
+                    weights = all_weights[:entity_scores.shape[0]]
+                    entity_meat = _cov_kernel(entity_scores, weights)
+                    meat_sum += entity_meat * float(entity_scores.shape[0])
+                meat = meat_sum / float(nobs)
+            meat = meat * scale
+            cov = (xpxi @ meat @ xpxi) / float(nobs)
         else:
             scores = x_t * eps[:, None]
             if cluster_encoded.shape[1] == 1:

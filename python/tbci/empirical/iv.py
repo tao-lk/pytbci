@@ -33,6 +33,7 @@ from ._linalg import (
     symmetrize,
 )
 from ._result import EmpiricalResult, TestStatistic
+from ._unsupported import UnsupportedOperation
 
 
 _COV_ALIASES_UNADJUSTED = (
@@ -145,6 +146,21 @@ class IVResult(EmpiricalResult):
 
     def ar_test(self, value=None):
         return self.anderson_rubin_wald(value=value)
+
+    def predict(self, exog=None, endog=None, *, params=None):
+        if endog is not None or params is not None:
+            values = self.params if params is None else params
+            if self._iv_model is not None:
+                return self._iv_model.predict(
+                    values, exog=exog, endog=endog
+                )
+            blocks = []
+            if exog is not None:
+                blocks.append(np.asarray(exog, dtype=np.float64))
+            blocks.append(np.asarray(endog, dtype=np.float64))
+            matrix = np.hstack([block.reshape(-1, 1) if block.ndim == 1 else block for block in blocks])
+            return matrix @ np.asarray(values, dtype=np.float64).reshape(-1)
+        return super(IVResult, self).predict(exog)
 
     def weak_instrument_summary(self, f_threshold=10.0):
         fs = self.first_stage()
@@ -351,6 +367,7 @@ class IV2SLS(object):
             rank=matrix_rank(x), ncols=int(x.shape[1]),
         )
         self._rank = matrix_rank(x)
+        self._last_result = None
 
     def _weighted_data(self):
         root_w = np.sqrt(self._weights)
@@ -359,14 +376,24 @@ class IV2SLS(object):
 
     def fit(self, *, cov_type="robust", debiased=False, clusters=None,
             extra_df=0, use_t=None, method="pinv", **cov_config):
+        raw_cov = str(cov_type).strip().lower().replace("-", "_")
+        if raw_cov in ("kernel", "driscoll_kraay", "dk", "ac", "autocorrelated"):
+            return UnsupportedOperation(
+                "IV2SLS.fit",
+                "cov_type=%r is not implemented for the native IV estimator"
+                % cov_type,
+                alternatives=[
+                    "use cov_type='robust' for heteroskedasticity",
+                    "use cov_type='clustered' with clusters for dependence",
+                ],
+                supported_options=["unadjusted", "robust", "clustered"],
+            )
         cov_name = _normalize_iv_cov_type(cov_type)
         if method is None:
             method = "pinv"
         method_value = str(method).lower()
-        if method_value != "pinv":
-            raise NotImplementedError(
-                "IV2SLS currently implements only the linearmodels pinv path"
-            )
+        if method_value not in ("pinv", "qr"):
+            raise ValueError('method must be "pinv" or "qr"')
         if cov_config:
             allowed = {"extra_df", "debiased", "clusters", "center"}
             unknown = sorted(set(cov_config) - allowed)
@@ -379,17 +406,32 @@ class IV2SLS(object):
         if nobs - k - int(extra_df) <= 0:
             raise ValueError("the small-sample covariance needs more observations than regressors")
         scale = float(nobs) / float(nobs - k - int(extra_df)) if debiased else 1.0
-        pinvz = pinv(wz)
-        # Keep the arithmetic order of linearmodels.iv.model._kclass_pinv.
-        xpz = wx.T @ wz
-        pinvz_x = pinvz @ wx
-        xpz_pinvz_x = xpz @ pinvz_x
-        p1 = xpz_pinvz_x
-        p2 = xpz @ (pinvz @ wy)
-        beta = np.linalg.inv(p1) @ p2
-        xhat = wz @ pinvz_x
+        if method_value == "qr":
+            q_z, r_z = np.linalg.qr(wz, mode="reduced")
+            diag_z = np.abs(np.diag(r_z))
+            if diag_z.size == 0 or np.min(diag_z) <= 1e-12 * max(1.0, np.max(diag_z)):
+                raise ValueError("instrument matrix is rank deficient for method='qr'")
+            qx = q_z.T @ wx
+            qy = q_z.T @ wy
+            q_a, r_a = np.linalg.qr(qx, mode="reduced")
+            diag_a = np.abs(np.diag(r_a))
+            if diag_a.size == 0 or np.min(diag_a) <= 1e-12 * max(1.0, np.max(diag_a)):
+                raise ValueError("regressor matrix is rank deficient for method='qr'")
+            beta = np.linalg.solve(r_a, q_a.T @ qy)
+            xhat = q_z @ qx
+            v = (xhat.T @ xhat) / float(nobs)
+        else:
+            pinvz = pinv(wz)
+            # Keep the arithmetic order of linearmodels.iv.model._kclass_pinv.
+            xpz = wx.T @ wz
+            pinvz_x = pinvz @ wx
+            xpz_pinvz_x = xpz @ pinvz_x
+            p1 = xpz_pinvz_x
+            p2 = xpz @ (pinvz @ wy)
+            beta = np.linalg.inv(p1) @ p2
+            xhat = wz @ pinvz_x
+            v = xpz_pinvz_x / float(nobs)
         eps = wy - wx @ beta
-        v = xpz_pinvz_x / float(nobs)
         vinv = np.linalg.inv(v)
         if cov_name == "unadjusted":
             s2 = float(eps @ eps) / float(nobs)
@@ -475,7 +517,7 @@ class IV2SLS(object):
                 "s2": resid_ss / float(nobs) * scale,
                 "cluster_counts": cluster_counts,
                 "kappa": 1.0,
-                "fit_method": "pinv",
+                "fit_method": method_value,
                 "endog_names": list(self.endog_names),
                 "exog_names": list(self.exog_names),
                 "instrument_names": list(self.instrument_names),
@@ -486,6 +528,8 @@ class IV2SLS(object):
             "clusters": clusters,
             "extra_df": int(extra_df),
         }
+        result.fit_method = method_value
+        self._last_result = result
         return result
 
     def _model_f_test(self, beta, cov, debiased):
@@ -705,7 +749,57 @@ class IV2SLS(object):
             stat, k_instr, name="Anderson-Rubin Wald test", dist="chi2",
         )
 
-    def predict(self, exog=None, endog=None, instruments=None):
-        raise NotImplementedError(
-            "use IVResult.predict with a fitted result or compute X @ params directly"
-        )
+    def predict(self, params=None, *, exog=None, endog=None):
+        """Predict fitted values for new exogenous and endogenous regressors.
+
+        Parameters may be supplied explicitly in the linearmodels order
+        ``[exog, endog]``; when omitted, the coefficients of the most recent
+        fit are used. Omitting both regressor blocks predicts on the
+        estimation sample.
+        """
+        if params is None:
+            if self._last_result is None:
+                raise ValueError(
+                    "params is required before the model has been fitted"
+                )
+            values = self._last_result.params
+        else:
+            values = np.asarray(params, dtype=np.float64).reshape(-1)
+        if exog is None and endog is None:
+            blocks = [
+                column for column in (self._exog, self._endog)
+                if column.shape[1] > 0
+            ]
+            matrix = np.hstack(blocks) if blocks else np.empty((self.nobs, 0))
+        else:
+            pieces = []
+            rows = None
+            for name, block, width in (
+                ("exog", exog, self._exog.shape[1]),
+                ("endog", endog, self._endog.shape[1]),
+            ):
+                if block is None:
+                    if width == 0:
+                        continue
+                    rows_name = name
+                    raise ValueError("%s is required" % rows_name)
+                arr = np.asarray(block, dtype=np.float64)
+                if arr.ndim == 1:
+                    arr = arr.reshape(-1, 1)
+                if arr.ndim != 2:
+                    raise ValueError("%s must be two-dimensional" % name)
+                if rows is None:
+                    rows = arr.shape[0]
+                elif arr.shape[0] != rows:
+                    raise ValueError("exog and endog must have the same number of rows")
+                pieces.append(arr)
+            if not pieces:
+                matrix = np.empty((0, 0), dtype=np.float64)
+            else:
+                matrix = np.hstack(pieces)
+        if matrix.shape[1] != values.shape[0]:
+            raise ValueError(
+                "regressors must have %d columns in [exog, endog] order"
+                % values.shape[0]
+            )
+        return matrix @ values

@@ -153,8 +153,17 @@ def test_weak_instrument_summary_and_validation():
         IV2SLS(y, exog, endog2, instr)
     with pytest.raises(ValueError):
         IV2SLS(y, exog, endog, instr).fit(cov_type="clustered")
-    with pytest.raises(NotImplementedError):
-        IV2SLS(y, exog, endog, instr).fit(method="qr")
+    qr_result = IV2SLS(y, exog, endog, instr).fit(method="qr")
+    pinv_result = IV2SLS(y, exog, endog, instr).fit(method="pinv")
+    assert qr_result.fit_method == "qr"
+    np.testing.assert_allclose(qr_result.params, pinv_result.params, atol=1e-10)
+    np.testing.assert_allclose(qr_result.cov, pinv_result.cov, atol=1e-10)
+    predicted = IV2SLS(y, exog, endog, instr).fit().predict(
+        exog=exog[:4], endog=endog[:4]
+    )
+    np.testing.assert_allclose(predicted, (np.column_stack([exog, endog]) @ pinv_result.params)[:4], atol=1e-12)
+    with pytest.raises(ValueError):
+        IV2SLS(y, exog, endog, instr).fit(method="unknown")
     with pytest.raises(ValueError):
         IV2SLS(np.column_stack([y, y]), exog, endog, instr)
 

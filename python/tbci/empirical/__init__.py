@@ -22,6 +22,7 @@ from ._distributions import (
     t_sf,
 )
 from ._result import EmpiricalResult, TestStatistic
+from ._unsupported import UnsupportedOperation, is_unsupported
 from .did import event_study, pretrend_test, twfe_did
 from .diagnostics import (
     DesignDiagnostics,
@@ -52,6 +53,7 @@ from .matching import (
     PropensityScoreResult,
     aipw,
     fit_logit,
+    fit_probit,
     ipw,
     nearest_neighbor_match,
     propensity_score,
@@ -67,7 +69,7 @@ __all__ = [
     "IV2SLS", "IVResult", "FirstStageResults",
     "PanelOLS", "PanelResult",
     "twfe_did", "event_study", "pretrend_test",
-    "fit_logit", "propensity_score", "ps_weights",
+    "fit_logit", "fit_probit", "propensity_score", "ps_weights",
     "standardized_mean_differences", "ipw", "aipw",
     "nearest_neighbor_match", "PropensityScoreResult", "EffectResult",
     "AIPWResult", "MatchResult",
@@ -80,7 +82,7 @@ __all__ = [
     "clone_estimator", "resolve_learner",
     "DMLEstimate", "DoubleMLPLR", "DoubleMLIRM", "DoubleMLPLIV", "DoubleMLIIVM",
     "TLearner", "SLearner", "XLearner", "DRLearner",
-    "EmpiricalResult", "TestStatistic",
+    "EmpiricalResult", "TestStatistic", "UnsupportedOperation", "is_unsupported",
     "normal_cdf", "normal_sf", "normal_ppf",
     "t_cdf", "t_sf", "t_ppf",
     "chi2_cdf", "chi2_sf", "chi2_ppf",

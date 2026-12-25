@@ -163,11 +163,29 @@ def test_rd_validation_errors():
         rdrobust(y[:-1], x)
 
 
-def test_rd_matches_statspai_when_available():
+_RD_REFERENCE = [
+    ({}, 1.974288322717805, 0.33139128343273955, 0.52513098226383614),
+    ({"c": 0.3}, -0.5638546777973108, 0.36631127328502278, 0.43869017694592877),
+    ({"covs": ["z1", "z2"]}, 1.9916443563955477, 0.25065365464757294, 0.53417810551781808),
+    ({"cluster": "cluster"}, 1.9773317738580316, 0.35704917763103622, 0.55340397097188643),
+    ({"weights": "weights"}, 2.2445897170777775, 0.39382439341095599, 0.50844654473408901),
+    ({"fuzzy": "treat"}, 1.9789111017319632, 0.34831789542474734, 0.52513098226383614),
+    ({"h": 0.5, "b": 0.8}, 1.9743667008830301, 0.33529137287267136, 0.5),
+    ({"h": 0.5, "rho": 0.7}, 1.9675989620113445, 0.35447133319867846, 0.5),
+    ({"p": 2, "deriv": 1}, -5.445331013423024, 3.0344822953092065, 0.76168527815858622),
+    ({"vce": "hc1"}, 1.9720715308827024, 0.35153989111011563, 0.53480718940246641),
+    ({"bwselect": "msetwo"}, 1.8126346710475687, 0.29891970101473714, 0.37864464565125527),
+    ({"donut": 0.1}, 2.0611152405997859, 0.4678193845846505, 0.69974804908405153),
+    ({"kernel": "uniform"}, 2.0037633771652823, 0.27072102917662094, 0.5519847188878535),
+    ({"bwselect": "cerrd"}, 1.9571552701136627, 0.3601438917873086, 0.38487450364040432),
+]
+
+
+def test_rd_matches_statspai_reference():
+    # Reference values come from StatsPAI 1.43.1. Older StatsPAI builds lack
+    # rdrobust, so every Python version falls back to the same frozen values.
     pandas = pytest.importorskip("pandas")
     statspai = pytest.importorskip("statspai")
-    if not hasattr(statspai, "rdrobust"):
-        pytest.skip("installed StatsPAI has no rdrobust")
     data = _rd_data(seed=123, n=500)
     df = pandas.DataFrame(
         dict(
@@ -175,23 +193,8 @@ def test_rd_matches_statspai_when_available():
             treat=data["treat"], cluster=data["cluster"], weights=data["weights"],
         )
     )
-    cases = [
-        {},
-        {"c": 0.3},
-        {"covs": ["z1", "z2"]},
-        {"cluster": "cluster"},
-        {"weights": "weights"},
-        {"fuzzy": "treat"},
-        {"h": 0.5, "b": 0.8},
-        {"h": 0.5, "rho": 0.7},
-        {"p": 2, "deriv": 1},
-        {"vce": "hc1"},
-        {"bwselect": "msetwo"},
-        {"donut": 0.1},
-        {"kernel": "uniform"},
-        {"bwselect": "cerrd"},
-    ]
-    for kw in cases:
+    has_rdrobust = hasattr(statspai, "rdrobust")
+    for kw, ref_estimate, ref_se, ref_h_left in _RD_REFERENCE:
         ours_kw = {}
         if "c" in kw:
             ours_kw["cutoff"] = kw["c"]
@@ -206,16 +209,20 @@ def test_rd_matches_statspai_when_available():
         for key in ("h", "b", "rho", "p", "deriv", "bwselect", "vce", "kernel", "donut"):
             if key in kw:
                 ours_kw[key] = kw[key]
-        try:
-            ref = statspai.rdrobust(
-                df, y="y", x="x", manipulation_test=False,
-                warn_mass_points=False, warn_weak_first_stage=False, **kw,
-            )
-        except TypeError:
-            pytest.skip("installed StatsPAI rdrobust lacks one of the tested options")
+        if has_rdrobust:
+            try:
+                ref = statspai.rdrobust(
+                    df, y="y", x="x", manipulation_test=False,
+                    warn_mass_points=False, warn_weak_first_stage=False, **kw,
+                )
+            except TypeError:
+                has_rdrobust = False
+            else:
+                ref_estimate = float(ref.estimate)
+                ref_se = float(ref.se)
+                ref_h = ref.model_info["bandwidth_h"]
+                ref_h_left = float(ref_h[0] if isinstance(ref_h, (tuple, list)) else ref_h)
         ours = rdrobust(data["y"], data["x"], warn_weak_first_stage=False, **ours_kw)
-        assert ours.estimate == pytest.approx(float(ref.estimate), rel=1e-8, abs=1e-10)
-        assert ours.se == pytest.approx(float(ref.se), rel=1e-8, abs=1e-10)
-        ref_h = ref.model_info["bandwidth_h"]
-        ref_hl = ref_h[0] if isinstance(ref_h, (tuple, list)) else ref_h
-        assert ours.h_left == pytest.approx(float(ref_hl), rel=1e-8, abs=1e-10)
+        assert ours.estimate == pytest.approx(ref_estimate, rel=1e-8, abs=1e-10)
+        assert ours.se == pytest.approx(ref_se, rel=1e-8, abs=1e-10)
+        assert ours.h_left == pytest.approx(ref_h_left, rel=1e-8, abs=1e-10)

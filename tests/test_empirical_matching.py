@@ -5,12 +5,14 @@ import pytest
 from tbci.empirical.matching import (
     aipw,
     fit_logit,
+    fit_probit,
     ipw,
     nearest_neighbor_match,
     propensity_score,
     ps_weights,
     standardized_mean_differences,
 )
+from tbci.empirical import UnsupportedOperation
 
 
 def _binary_data(seed=31, n=400):
@@ -148,8 +150,23 @@ def test_aipw_trimming_records_clipped_scores():
     assert result.n_clipped >= 0
     with pytest.raises(ValueError):
         aipw(y, d, x, estimand="ATC")
-    with pytest.raises(NotImplementedError):
-        aipw(y, d, x, outcome_model="logit")
+    y_binary = (y > np.median(y)).astype(np.float64)
+    logit = aipw(y_binary, d, x, outcome_model="logit", cross_fit=False)
+    assert logit.extras["outcome_model"] == "logit"
+    assert np.all((logit.mu1 >= 0.0) & (logit.mu1 <= 1.0))
+    probit = aipw(
+        y_binary, d, x, outcome_model="probit", ps_model="probit", cross_fit=False
+    )
+    assert probit.extras["ps_model"] == "probit"
+    assert np.all((probit.propensity > 0.0) & (probit.propensity < 1.0))
+    poisson = aipw(
+        np.maximum(y, 0.0), d, x, outcome_model="poisson", cross_fit=False
+    )
+    assert np.all(poisson.mu1 >= 0.0)
+    refused = aipw(y, d, x, ps_model="cloglog")
+    assert isinstance(refused, UnsupportedOperation)
+    assert refused.supported is False
+    assert "logit" in refused.to_dict()["supported_options"]
 
 
 def test_standardized_differences_and_nearest_neighbor_matching():

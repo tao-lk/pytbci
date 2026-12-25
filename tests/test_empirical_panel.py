@@ -150,3 +150,118 @@ def test_panel_validation_and_absorbed_columns():
         PanelOLS(y, absorbed, entity, time, entity_effects=True).fit()
     with pytest.raises(ValueError):
         PanelOLS(y, x, entity, time).fit(cov_type="clustered")
+
+
+def _linearmodels_version():
+    linearmodels = pytest.importorskip("linearmodels")
+    parts = linearmodels.__version__.split(".")
+    return tuple(int(part) for part in parts[:2])
+
+
+def _ac_kernel_weights(name, bandwidth, nlags):
+    lags = np.arange(nlags + 1, dtype=np.float64)
+    if name in ("bartlett", "parzen"):
+        m = min(nlags, int(bandwidth))
+        lags = lags[: m + 1]
+        if name == "bartlett":
+            weights = 1.0 - lags / (bandwidth + 1.0)
+        else:
+            z = lags / (bandwidth + 1.0)
+            weights = 1.0 - 6.0 * z ** 2 + 6.0 * z ** 3
+            weights[z > 0.5] = 2.0 * (1.0 - z[z > 0.5]) ** 3
+        out = np.zeros(nlags + 1, dtype=np.float64)
+        out[: m + 1] = weights
+        return out
+    if bandwidth == 0:
+        out = np.zeros(nlags + 1, dtype=np.float64)
+        out[0] = 1.0
+        return out
+    z = lags / float(bandwidth)
+    weights = 6.0 * np.pi * z / 5.0
+    weights[0] = 1.0
+    weights[1:] = 3.0 / weights[1:] ** 2 * (
+        np.sin(weights[1:]) / weights[1:] - np.cos(weights[1:])
+    )
+    return weights
+
+
+def _manual_ac_cov(y, x, entity, time, params, kernel, bandwidth):
+    """Independent two-way within AC covariance following linearmodels 7.1 semantics."""
+    entities = np.unique(entity)
+    times = np.unique(time)
+    columns = [(entity == value).astype(np.float64) for value in entities]
+    columns += [(time == value).astype(np.float64) for value in times[1:]]
+    dummies = np.column_stack(columns)
+    dummies_rank = np.linalg.matrix_rank(dummies)
+
+    def within(values):
+        return values - dummies @ np.linalg.lstsq(dummies, values, rcond=None)[0] + values.mean()
+
+    xt = np.column_stack([within(x[:, j]) for j in range(x.shape[1])])
+    yt = within(y)
+    eps = yt - xt @ params
+    scores = xt * eps[:, None]
+    n = scores.shape[0]
+    if bandwidth is None:
+        bandwidth = float(np.floor(4.0 * (len(times) / 100.0) ** (2.0 / 9.0)))
+    total = np.zeros((x.shape[1], x.shape[1]), dtype=np.float64)
+    for value in entities:
+        mask = entity == value
+        entity_scores = scores[mask][np.argsort(time[mask], kind="stable")]
+        weights = _ac_kernel_weights(kernel, bandwidth, entity_scores.shape[0] - 1)
+        acc = entity_scores.T @ entity_scores
+        for lag in range(1, entity_scores.shape[0]):
+            product = entity_scores[lag:].T @ entity_scores[:-lag]
+            acc = acc + weights[lag] * (product + product.T)
+        total += acc
+    meat = total / float(n)
+    n_eff = n - (dummies_rank - 1) - x.shape[1]
+    scale = float(n) / float(n_eff)
+    xpxi = np.linalg.inv(xt.T @ xt / float(n))
+    cov = (xpxi @ (meat * scale) @ xpxi) / float(n)
+    return (cov + cov.T) / 2.0
+
+
+@pytest.mark.parametrize("unbalanced", [False, True])
+def test_panel_kernel_and_ac_match_linearmodels(unbalanced):
+    y, x, entity, time, names = _panel_data(seed=15, unbalanced=unbalanced)
+    mod = _reference_panel(
+        y, x, entity, time, names, entity_effects=True, time_effects=True,
+    )
+    ours_model = PanelOLS(
+        y, x, entity, time, entity_effects=True, time_effects=True, columns=names,
+    )
+    for cov_type in ("kernel", "ac"):
+        for kernel in ("bartlett", "parzen", "qs"):
+            for bandwidth in (None, 2, 3):
+                kwargs = dict(cov_type=cov_type, kernel=kernel)
+                if bandwidth is not None:
+                    kwargs["bandwidth"] = bandwidth
+                ref = mod.fit(**kwargs)
+                ours = ours_model.fit(**kwargs)
+                np.testing.assert_allclose(ours.params, ref.params.values, rtol=1e-9, atol=1e-10)
+                ref_cov = ref.cov.values
+                # linearmodels 7.1 changed unbalanced AC from entity averages to score sums.
+                if cov_type == "ac" and unbalanced and _linearmodels_version() < (7, 1):
+                    ref_cov = _manual_ac_cov(
+                        y, x, entity, time, ref.params.values, kernel, bandwidth,
+                    )
+                np.testing.assert_allclose(ours.cov, ref_cov, rtol=1e-8, atol=1e-10)
+                np.testing.assert_allclose(
+                    ours.std_errors, np.sqrt(np.diag(ref_cov)), rtol=1e-8, atol=1e-10,
+                )
+
+
+def test_panel_kernel_aliases_and_validation():
+    y, x, entity, time = _panel_data(seed=16, with_constant=False)[:4]
+    result = PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="dk")
+    alias = PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="driscoll-kraay")
+    np.testing.assert_allclose(result.cov, alias.cov, rtol=1e-12, atol=1e-12)
+    ac = PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="autocorrelated")
+    assert ac.cov.shape == (2, 2)
+    with pytest.raises(ValueError):
+        PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="kernel", kernel="unknown")
+    with pytest.raises(ValueError):
+        PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="kernel", bandwidth=6)
+    with pytest.raises(ValueError):
+        PanelOLS(y, x, entity, time, entity_effects=True).fit(cov_type="robust", bandwidth=2)

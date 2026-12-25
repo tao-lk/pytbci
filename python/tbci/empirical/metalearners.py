@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from ._compat import as_float_1d, as_float_2d
+from ._unsupported import UnsupportedOperation, is_unsupported
 from .dml import _normalize_smpls
 from .learners import (
     LinearRegression,
@@ -26,6 +27,38 @@ from .learners import (
     clone_estimator,
     resolve_learner,
 )
+
+
+class _UnsupportedTreatment(Exception):
+    pass
+
+
+def _crump_threshold(propensities):
+    """Crump, Hotz, Imbens and Mitnik optimal propensity threshold.
+
+    Mirrors EconML 0.17.1 ``_calculate_crump_threshold`` for a binary
+    treatment: propensities are sorted by p * (1 - p) descending and the first
+    index where 1 / (p * (1 - p)) reaches twice its running average defines
+    gamma, then alpha = 1 / 2 - sqrt(1 / 4 - gamma).
+    """
+    prop = np.asarray(propensities, dtype=np.float64)
+    if prop.ndim == 1:
+        prop = np.column_stack([1.0 - prop, prop])
+    n = prop.shape[0]
+    sorted_props = np.sort(np.prod(prop, axis=1))[::-1]
+    sorted_inv = 1.0 / (sorted_props + (sorted_props == 0))
+    cum_avg = np.cumsum(sorted_inv) / np.arange(1, n + 1, dtype=np.float64)
+    threshold_index = n - 1
+    for index in range(n):
+        if sorted_props[index] == 0:
+            threshold_index = n - 1
+            break
+        if sorted_inv[index] >= 2.0 * cum_avg[index]:
+            threshold_index = index
+            break
+    gamma = sorted_props[threshold_index]
+    alpha = 0.5 - math.sqrt(max(0.0, 0.25 - gamma))
+    return max(0.0, alpha - 1e-10)
 
 
 def _check_outcome(Y):
@@ -60,7 +93,10 @@ def _encode_treatment(T):
         raise ValueError("T must contain only finite values")
     classes = np.unique(t)
     if classes.shape[0] != 2:
-        raise ValueError("binary treatment with exactly two values is required")
+        raise _UnsupportedTreatment(
+            "treatment has %d distinct values; the binary CATE interface "
+            "requires exactly two" % int(classes.shape[0])
+        )
     binary = (t == classes[1]).astype(np.float64)
     return binary, classes
 
@@ -123,12 +159,31 @@ def _positive_proba(model, X):
 
 class _BaseMetaLearner(object):
     _method_name = "meta"
+    _unsupported = None
 
     def _store_training(self, X, T, Y):
         self.Y_ = Y
         self.T_ = T
         self.X_ = X
         self.n_features_in_ = X.shape[1]
+
+    def _make_treatment_refusal(self, operation, exc):
+        return UnsupportedOperation(
+            operation,
+            str(exc),
+            alternatives=[
+                "binarize or collapse treatment levels before fitting",
+                "use a multi-arm estimator outside the binary meta-learner interface",
+            ],
+            supported_options=["exactly two treatment levels"],
+        )
+
+    def _treatment_refusal(self, exc):
+        refusal = self._make_treatment_refusal(
+            "%s.fit" % self._method_name, exc
+        )
+        self._unsupported = refusal
+        return refusal
 
     def _check_effect_X(self, X):
         if X is None:
@@ -141,22 +196,38 @@ class _BaseMetaLearner(object):
         return arr
 
     def effect(self, X=None):
-        raise NotImplementedError
+        if self._unsupported is not None:
+            return self._unsupported
+        return UnsupportedOperation(
+            "%s.effect" % self._method_name,
+            "the base meta-learner does not define an effect estimator",
+        )
 
     def predict(self, X=None):
         return self.effect(X)
 
     def ate(self, X=None):
         values = self.effect(X)
+        if is_unsupported(values):
+            return values
         return float(np.mean(values))
 
     def score(self, Y, T, X=None):
+        if self._unsupported is not None:
+            return self._unsupported
         y = _check_outcome(Y)
-        t, _ = _encode_treatment(T)
+        try:
+            t, _ = _encode_treatment(T)
+        except _UnsupportedTreatment as exc:
+            return self._make_treatment_refusal(
+                "%s.score" % self._method_name, exc
+            )
         x = self._check_effect_X(X)
         if x.shape[0] != y.shape[0]:
             raise ValueError("X must have one row per observation")
         tau = self.effect(x)
+        if is_unsupported(tau):
+            return tau
         treated = t == 1.0
         if not np.any(treated) or not np.any(~treated):
             raise ValueError("T must contain both treatment levels")
@@ -174,8 +245,12 @@ class TLearner(_BaseMetaLearner):
         self.models_spec = models
 
     def fit(self, Y, T, X=None):
+        self._unsupported = None
         y = _check_outcome(Y)
-        t, classes = _encode_treatment(T)
+        try:
+            t, classes = _encode_treatment(T)
+        except _UnsupportedTreatment as exc:
+            return self._treatment_refusal(exc)
         x = _check_covariates(X, y.shape[0], "X")
         if not np.any(t == 0.0) or not np.any(t == 1.0):
             raise ValueError("T must contain both treatment levels")
@@ -190,6 +265,8 @@ class TLearner(_BaseMetaLearner):
         return self
 
     def effect(self, X=None):
+        if self._unsupported is not None:
+            return self._unsupported
         x = self._check_effect_X(X)
         return _linear_predict(self.models_[1], x) - _linear_predict(self.models_[0], x)
 
@@ -203,8 +280,12 @@ class SLearner(_BaseMetaLearner):
         self.overall_model_spec = overall_model
 
     def fit(self, Y, T, X=None):
+        self._unsupported = None
         y = _check_outcome(Y)
-        t, classes = _encode_treatment(T)
+        try:
+            t, classes = _encode_treatment(T)
+        except _UnsupportedTreatment as exc:
+            return self._treatment_refusal(exc)
         if not np.any(t == 0.0) or not np.any(t == 1.0):
             raise ValueError("T must contain both treatment levels")
         if X is None:
@@ -220,6 +301,8 @@ class SLearner(_BaseMetaLearner):
         return self
 
     def effect(self, X=None):
+        if self._unsupported is not None:
+            return self._unsupported
         x = self._check_effect_X(X)
         ones = np.ones((x.shape[0], 1), dtype=np.float64)
         zeros = np.zeros((x.shape[0], 1), dtype=np.float64)
@@ -239,8 +322,12 @@ class XLearner(_BaseMetaLearner):
         self.propensity_spec = propensity_model
 
     def fit(self, Y, T, X=None):
+        self._unsupported = None
         y = _check_outcome(Y)
-        t, classes = _encode_treatment(T)
+        try:
+            t, classes = _encode_treatment(T)
+        except _UnsupportedTreatment as exc:
+            return self._treatment_refusal(exc)
         x = _check_covariates(X, y.shape[0], "X")
         if not np.any(t == 0.0) or not np.any(t == 1.0):
             raise ValueError("T must contain both treatment levels")
@@ -274,6 +361,8 @@ class XLearner(_BaseMetaLearner):
         return self
 
     def effect(self, X=None):
+        if self._unsupported is not None:
+            return self._unsupported
         x = self._check_effect_X(X)
         propensity = _positive_proba(self.propensity_model_, x)
         tau0 = _linear_predict(self.cate_controls_model_, x)
@@ -301,23 +390,31 @@ class DRLearner(_BaseMetaLearner):
             raise ValueError("min_propensity must lie between 0 and 0.5")
         if trimming_threshold is not None:
             if isinstance(trimming_threshold, bool) or not isinstance(trimming_threshold, (int, float)):
-                if trimming_threshold == "auto":
-                    raise NotImplementedError("automatic Crump trimming is not implemented")
-                raise TypeError("trimming_threshold must be a number or None")
-            if not (0.0 < float(trimming_threshold) < 0.5):
-                raise ValueError("trimming_threshold must lie between 0 and 0.5")
+                if trimming_threshold != "auto":
+                    raise TypeError("trimming_threshold must be a number, 'auto' or None")
+                self.trimming_threshold = "auto"
+            else:
+                if not (0.0 <= float(trimming_threshold) < 0.5):
+                    raise ValueError("trimming_threshold must lie between 0 and 0.5")
+                self.trimming_threshold = float(trimming_threshold)
+        else:
+            self.trimming_threshold = None
         self.model_propensity_spec = model_propensity
         self.model_regression_spec = model_regression
         self.model_final_spec = model_final
         self.n_folds = int(n_folds)
         self.random_state = random_state
         self.min_propensity = float(min_propensity)
-        self.trimming_threshold = None if trimming_threshold is None else float(trimming_threshold)
+        self.trimming_threshold_ = None
         self.smpls_input = smpls
 
     def fit(self, Y, T, X=None):
+        self._unsupported = None
         y = _check_outcome(Y)
-        t, classes = _encode_treatment(T)
+        try:
+            t, classes = _encode_treatment(T)
+        except _UnsupportedTreatment as exc:
+            return self._treatment_refusal(exc)
         x = _check_covariates(X, y.shape[0], "X")
         if not np.any(t == 0.0) or not np.any(t == 1.0):
             raise ValueError("T must contain both treatment levels")
@@ -348,9 +445,16 @@ class DRLearner(_BaseMetaLearner):
         y1 = mu1 + t * (y - mu1) / propensity
         pseudo = y1 - y0
         keep = np.ones(y.shape[0], dtype=bool)
+        threshold = None
         if self.trimming_threshold is not None:
-            threshold = self.trimming_threshold
-            keep = (raw_propensity >= threshold) & (raw_propensity <= 1.0 - threshold)
+            if self.trimming_threshold == "auto":
+                threshold = _crump_threshold(raw_propensity)
+            else:
+                threshold = float(self.trimming_threshold)
+            keep = (raw_propensity >= threshold) & (
+                raw_propensity <= 1.0 - threshold
+            )
+        self.trimming_threshold_ = threshold
         self.n_samples_original_ = int(y.shape[0])
         self.n_samples_trimmed_ = int(np.sum(~keep))
         if int(np.sum(keep)) < 2:
@@ -373,5 +477,7 @@ class DRLearner(_BaseMetaLearner):
         return self
 
     def effect(self, X=None):
+        if self._unsupported is not None:
+            return self._unsupported
         x = self._check_effect_X(X)
         return _linear_predict(self.model_final_, x)

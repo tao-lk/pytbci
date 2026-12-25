@@ -19,6 +19,7 @@ from ._compat import as_float_1d, as_float_2d, format_float, format_pvalue
 from ._distributions import normal_ppf
 from ._resample import repeated_folds, repeated_stratified_folds
 from ._result import EmpiricalResult
+from ._unsupported import UnsupportedOperation
 from .learners import (
     _is_classifier,
     _predict_proba_positive,
@@ -397,10 +398,20 @@ class DoubleMLPLR(object):
             raise ValueError('dml_procedure must be "dml1" or "dml2"')
         if score == "IV-type" and ml_g is None:
             raise ValueError("ml_g is required for the IV-type score")
+        self._unsupported = None
         binary_y = bool(np.all((self.y == 0.0) | (self.y == 1.0)) and np.unique(self.y).size <= 2)
         binary_d = bool(np.all((self.d == 0.0) | (self.d == 1.0)) and np.unique(self.d).size <= 2)
         if score == "IV-type" and binary_y:
-            raise ValueError('For score = "IV-type", additive probability models (binary outcomes) are not supported.')
+            self._unsupported = UnsupportedOperation(
+                "DoubleMLPLR.fit",
+                "the IV-type score is not defined for an additive probability "
+                "outcome model with binary y",
+                alternatives=[
+                    'use score="partialling out"',
+                    "use DoubleMLIRM for a binary outcome",
+                ],
+                supported_options=["partialling out"],
+            )
         self.score = score
         self.ml_l = _resolve_binary_learner(ml_l, binary_y, "ml_l", "the outcome")
         self.ml_m = _resolve_binary_learner(ml_m, binary_d, "ml_m", "the treatment")
@@ -428,6 +439,8 @@ class DoubleMLPLR(object):
         self.random_state = random_state
 
     def fit(self):
+        if self._unsupported is not None:
+            return self._unsupported
         n = self.y.shape[0]
         smpls_by_rep = _normalize_smpls(
             self.smpls_input, n, self.n_folds, self.n_rep,
@@ -625,13 +638,33 @@ class DoubleMLPLIV(object):
             raise ValueError('score must be "partialling out" or "IV-type"')
         if dml_procedure not in ("dml1", "dml2"):
             raise ValueError('dml_procedure must be "dml1" or "dml2"')
+        self._unsupported = None
         self.partial_x = bool(partial_x)
         self.partial_z = bool(partial_z)
         if not self.partial_x and not self.partial_z:
             raise ValueError("at least one of partial_x and partial_z must be True")
-        if self.partial_x and not self.partial_z:
-            if self.z.shape[1] > 1 and score == "IV-type":
-                raise ValueError('IV-type score requires a single instrument')
+        if (not self.partial_x) or (self.partial_z):
+            if score != "partialling out":
+                variant = "partial-Z" if self.partial_z and not self.partial_x else "partial-XZ"
+                self._unsupported = UnsupportedOperation(
+                    "DoubleMLPLIV.fit",
+                    "%s PLIV supports only the partialling out score" % variant,
+                    alternatives=['use score="partialling out"', "set partial_z=False"],
+                    supported_options=["partialling out"],
+                )
+        elif self.z.shape[1] > 1 and score == "IV-type":
+            self._unsupported = UnsupportedOperation(
+                "DoubleMLPLIV.fit",
+                "the partial-X IV-type score is implemented for a single instrument",
+                alternatives=['use score="partialling out" for multiple instruments'],
+                supported_options=["partialling out", "single-instrument IV-type"],
+            )
+        if self._unsupported is not None:
+            self.ml_l = None
+            self.ml_m = None
+            self.ml_r = None
+            self.ml_g = None
+        elif self.partial_x and not self.partial_z:
             if ml_l is None or ml_m is None or ml_r is None:
                 raise ValueError("partial-X PLIV requires ml_l, ml_m and ml_r")
             if score == "IV-type" and ml_g is None:
@@ -641,8 +674,6 @@ class DoubleMLPLIV(object):
             self.ml_r = resolve_learner(ml_r, "regressor")
             self.ml_g = resolve_learner(ml_g, "regressor") if score == "IV-type" else None
         elif self.partial_z and not self.partial_x:
-            if score != "partialling out":
-                raise ValueError('partial-Z PLIV supports only the partialling out score')
             if ml_r is None:
                 raise ValueError("partial-Z PLIV requires ml_r")
             self.ml_l = None
@@ -650,8 +681,6 @@ class DoubleMLPLIV(object):
             self.ml_r = resolve_learner(ml_r, "regressor")
             self.ml_g = None
         else:
-            if score != "partialling out":
-                raise ValueError('partial-XZ PLIV supports only the partialling out score')
             if ml_l is None or ml_m is None or ml_r is None:
                 raise ValueError("partial-XZ PLIV requires ml_l, ml_m and ml_r")
             self.ml_l = resolve_learner(ml_l, "regressor")
@@ -757,6 +786,8 @@ class DoubleMLPLIV(object):
         return psi_a, psi_b, predictions
 
     def fit(self):
+        if self._unsupported is not None:
+            return self._unsupported
         n = self.y.shape[0]
         smpls_by_rep = _normalize_smpls(
             self.smpls_input, n, self.n_folds, self.n_rep,

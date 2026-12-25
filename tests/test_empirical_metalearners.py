@@ -12,6 +12,7 @@ from tbci.empirical import (
     Ridge,
     SLearner,
     TLearner,
+    UnsupportedOperation,
     XLearner,
 )
 
@@ -189,8 +190,34 @@ def test_dr_learner_trimming_and_min_propensity():
     assert model.n_samples_original_ == y.shape[0]
     assert model.effect(x_test).shape == (x_test.shape[0],)
     assert np.all((model.propensity_ >= 0.05) & (model.propensity_ <= 0.95))
-    with pytest.raises(NotImplementedError):
-        DRLearner(trimming_threshold="auto").fit(y, t, x)
+    auto = DRLearner(
+        model_propensity=LogisticRegression(tol=1e-12),
+        trimming_threshold="auto",
+        min_propensity=0.05,
+        smpls=folds,
+    ).fit(y, t, x)
+    prop_sorted = np.sort(model.propensity_raw_ * (1.0 - model.propensity_raw_))[::-1]
+    inv = 1.0 / (prop_sorted + (prop_sorted == 0.0))
+    cum_avg = np.cumsum(inv) / np.arange(1, prop_sorted.size + 1)
+    index = prop_sorted.size - 1
+    for position in range(prop_sorted.size):
+        if prop_sorted[position] == 0.0:
+            index = prop_sorted.size - 1
+            break
+        if inv[position] >= 2.0 * cum_avg[position]:
+            index = position
+            break
+    expected_threshold = max(
+        0.0, 0.5 - np.sqrt(max(0.0, 0.25 - prop_sorted[index])) - 1e-10
+    )
+    expected_keep = (
+        (model.propensity_raw_ >= expected_threshold)
+        & (model.propensity_raw_ <= 1.0 - expected_threshold)
+    )
+    assert auto.trimming_threshold_ == pytest.approx(expected_threshold, abs=1e-12)
+    np.testing.assert_array_equal(auto.trim_mask_, expected_keep)
+    assert auto.n_samples_trimmed_ == int(np.sum(~expected_keep))
+    assert auto.effect(x_test).shape == (x_test.shape[0],)
     with pytest.raises(ValueError):
         DRLearner(trimming_threshold=0.6).fit(y, t, x)
     with pytest.raises(ValueError):
@@ -229,10 +256,14 @@ def test_treatment_encoding_accepts_two_arbitrary_labels():
 
 def test_meta_learner_validation_errors():
     y, t, x, x_test = _meta_data(seed=209)
-    with pytest.raises(ValueError):
-        TLearner().fit(y, np.ones_like(t), x)
-    with pytest.raises(ValueError):
-        TLearner().fit(y, np.arange(y.shape[0]) % 3, x)
+    single_refusal = TLearner().fit(y, np.ones_like(t), x)
+    assert isinstance(single_refusal, UnsupportedOperation)
+    assert single_refusal.supported is False
+    assert "two" in single_refusal.reason
+    assert isinstance(single_refusal.effect(x_test), UnsupportedOperation)
+    multi_refusal = TLearner().fit(y, np.arange(y.shape[0]) % 3, x)
+    assert isinstance(multi_refusal, UnsupportedOperation)
+    assert multi_refusal.to_dict()["status"] == "unsupported"
     with pytest.raises(ValueError):
         TLearner().fit(y, t, x[:-1])
     with pytest.raises(ValueError):
@@ -294,5 +325,6 @@ def test_meta_learner_score_matches_manual_mse():
     assert model.score(y, t, x) == pytest.approx(expected, abs=1e-10)
     with pytest.raises(ValueError):
         model.score(y[:10], t[:10], x[:9])
-    with pytest.raises(ValueError):
-        model.score(y, np.zeros_like(t), x)
+    refused_score = model.score(y, np.zeros_like(t), x)
+    assert isinstance(refused_score, UnsupportedOperation)
+    assert model.effect(x).shape == (x.shape[0],)

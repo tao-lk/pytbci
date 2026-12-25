@@ -14,6 +14,7 @@ from tbci.empirical import (
     DoubleMLPLIV,
     DoubleMLPLR,
     LogisticRegression,
+    UnsupportedOperation,
 )
 
 
@@ -178,10 +179,12 @@ def test_plr_iv_type_matches_manual_and_rejects_binary_outcome():
     assert result.se == pytest.approx(se, abs=1e-11)
     np.testing.assert_allclose(result.nuisance_predictions[0]["ml_g"], g_hat, atol=1e-10)
     binary_y = (y > np.median(y)).astype(np.float64)
-    with pytest.raises(ValueError):
-        DoubleMLPLR(
-            binary_y, d, x, ml_g="linear", score="IV-type", smpls=folds,
-        )
+    refused = DoubleMLPLR(
+        binary_y, d, x, ml_g="linear", score="IV-type", smpls=folds,
+    ).fit()
+    assert isinstance(refused, UnsupportedOperation)
+    assert refused.supported is False
+    assert "partialling out" in " ".join(refused.supported_options)
     with pytest.raises(ValueError):
         DoubleMLPLR(y, d, x, score="IV-type", smpls=folds)
 
@@ -342,11 +345,12 @@ def test_pliv_partial_x_multiple_instruments_matches_manual():
     assert result.coef == pytest.approx(theta, abs=1e-11)
     assert result.se == pytest.approx(se, abs=1e-11)
     np.testing.assert_allclose(result.nuisance_predictions[0]["ml_m"], m_hat, atol=1e-11)
-    with pytest.raises(ValueError):
-        DoubleMLPLIV(
-            y, d, x, z, ml_l="linear", ml_m="linear", ml_r="linear", ml_g="linear",
-            score="IV-type", smpls=folds,
-        )
+    refused = DoubleMLPLIV(
+        y, d, x, z, ml_l="linear", ml_m="linear", ml_r="linear", ml_g="linear",
+        score="IV-type", smpls=folds,
+    ).fit()
+    assert isinstance(refused, UnsupportedOperation)
+    assert "single instrument" in refused.reason
 
 
 def test_pliv_partial_z_matches_manual():
