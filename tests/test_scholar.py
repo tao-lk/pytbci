@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-import topica
+import tbci
 
 BLOCK0 = ["a", "b", "c", "d"]
 BLOCK1 = ["e", "f", "g", "h"]
@@ -30,7 +30,7 @@ def _corpus(n_per_group=40, dlen=30, seed=0, block_frac=0.85):
 
 def _fit(iters=120, seed=1, **kw):
     docs, X = _corpus()
-    m = topica.Scholar(2, covariate_names=["groupA", "groupB"], seed=seed, **kw)
+    m = tbci.Scholar(2, covariate_names=["groupA", "groupB"], seed=seed, **kw)
     m.fit(docs, covariates=X, iters=iters)
     return m, docs, X
 
@@ -93,7 +93,7 @@ def test_recovers_k4_prevalence_needs_more_epochs():
     fully separate the blocks; at 400 iters each covariate should raise its own
     topic's prevalence (argmax of covariate_effects row == that covariate's topic)."""
     docs, X = _corpus_k(k=4, seed=0)
-    m = topica.Scholar(4, seed=1)
+    m = tbci.Scholar(4, seed=1)
     m.fit(docs, covariates=X, iters=400)
     eff = m.covariate_effects  # (4, 4)
     tw = m.topic_word
@@ -113,7 +113,7 @@ def test_recovers_k4_prevalence_needs_more_epochs():
 def test_covariates_at_construction():
     """Covariates given at construction are used when fit() omits them."""
     docs, X = _corpus()
-    m = topica.Scholar(2, covariates=X, seed=1)
+    m = tbci.Scholar(2, covariates=X, seed=1)
     m.fit(docs, iters=40)
     assert m.covariate_effects.shape == (2, 2)
     # default names when none supplied
@@ -145,9 +145,9 @@ def test_seed_changes_fit():
 
 def test_save_load_roundtrip(tmp_path):
     m, docs, X = _fit()
-    p = tmp_path / "scholar.topica"
+    p = tmp_path / "scholar.tbci"
     m.save(str(p))
-    m2 = topica.Scholar.load(str(p))
+    m2 = tbci.Scholar.load(str(p))
     assert np.array_equal(m.topic_word, m2.topic_word)
     assert np.array_equal(m.covariate_effects, m2.covariate_effects)
     assert np.array_equal(m.doc_topic, m2.doc_topic)
@@ -185,7 +185,7 @@ def _label_corpus(n_per_class=50, k=3, dlen=30, seed=0, block_frac=0.9):
 
 def test_labels_only_predicts():
     docs, y = _label_corpus(k=3, seed=0)
-    m = topica.Scholar(3, seed=1)
+    m = tbci.Scholar(3, seed=1)
     m.fit(docs, labels=y, iters=400)
     assert m.classes == ["class0", "class1", "class2"]
     proba = m.predict_proba(docs)
@@ -199,7 +199,7 @@ def test_labels_only_predicts():
 def test_covariates_and_labels_compose():
     docs, y = _label_corpus(k=3, seed=1)
     X = np.eye(3)[[int(t[-1]) for t in y]]
-    m = topica.Scholar(3, seed=2)
+    m = tbci.Scholar(3, seed=2)
     m.fit(docs, covariates=X, labels=y, iters=400)
     assert m.covariate_effects.shape == (3, 3)
     assert m.classes == ["class0", "class1", "class2"]
@@ -210,7 +210,7 @@ def test_covariates_and_labels_compose():
 
 def test_predict_requires_labels():
     docs, X = _corpus()
-    m = topica.Scholar(2, seed=1)
+    m = tbci.Scholar(2, seed=1)
     m.fit(docs, covariates=X, iters=40)
     with pytest.raises(ValueError):
         m.predict(docs, X)  # fit without labels
@@ -220,11 +220,11 @@ def test_predict_requires_labels():
 
 def test_labels_save_load_roundtrip(tmp_path):
     docs, y = _label_corpus(k=3, seed=2)
-    m = topica.Scholar(3, seed=1)
+    m = tbci.Scholar(3, seed=1)
     m.fit(docs, labels=y, iters=120)
-    p = tmp_path / "scholar_lab.topica"
+    p = tmp_path / "scholar_lab.tbci"
     m.save(str(p))
-    m2 = topica.Scholar.load(str(p))
+    m2 = tbci.Scholar.load(str(p))
     assert m2.classes == m.classes
     assert np.array_equal(m.predict_proba(docs), m2.predict_proba(docs))
 
@@ -232,14 +232,14 @@ def test_labels_save_load_roundtrip(tmp_path):
 def test_single_class_labels_raises():
     docs, _ = _label_corpus(k=3, seed=0)
     y = ["only"] * len(docs)
-    m = topica.Scholar(3, seed=1)
+    m = tbci.Scholar(3, seed=1)
     with pytest.raises(ValueError):
         m.fit(docs, labels=y, iters=10)
 
 
 def test_missing_covariates_and_labels_raises():
     docs, _ = _corpus()
-    m = topica.Scholar(2, seed=1)
+    m = tbci.Scholar(2, seed=1)
     with pytest.raises(ValueError):
         m.fit(docs, iters=10)  # neither covariates, labels, nor content
 
@@ -266,7 +266,7 @@ def _content_corpus(n_per_group=60, dlen=25, seed=0, marker="wMARK", marker_frac
 
 def test_content_recovers_word_deviation():
     docs, TC, marker = _content_corpus(seed=0)
-    m = topica.Scholar(2, content_names=["g0", "g1"], seed=1)
+    m = tbci.Scholar(2, content_names=["g0", "g1"], seed=1)
     m.fit(docs, content=TC, iters=200)
     assert m.content_names == ["g0", "g1"]
     eff = m.content_effects
@@ -279,7 +279,7 @@ def test_content_recovers_word_deviation():
 
 def test_content_transform_and_interactions():
     docs, TC, _ = _content_corpus(seed=1)
-    m = topica.Scholar(2, interactions=True, seed=2)
+    m = tbci.Scholar(2, interactions=True, seed=2)
     m.fit(docs, content=TC, iters=60)
     th = m.transform(docs[:5], content=TC[:5])
     assert th.shape == (5, 2)
@@ -289,7 +289,7 @@ def test_content_transform_and_interactions():
 def test_all_three_roles_compose():
     docs, TC, _ = _content_corpus(seed=2)
     y = ["c" + str(int(t[1])) for t in TC]
-    m = topica.Scholar(2, seed=3)
+    m = tbci.Scholar(2, seed=3)
     m.fit(docs, covariates=TC, labels=y, content=TC, iters=200)
     assert m.covariate_effects.shape == (2, 2)
     assert m.content_effects.shape[0] == 2
@@ -300,11 +300,11 @@ def test_all_three_roles_compose():
 
 def test_content_save_load_roundtrip(tmp_path):
     docs, TC, _ = _content_corpus(seed=3)
-    m = topica.Scholar(2, interactions=True, seed=1)
+    m = tbci.Scholar(2, interactions=True, seed=1)
     m.fit(docs, content=TC, iters=80)
-    p = tmp_path / "scholar_content.topica"
+    p = tmp_path / "scholar_content.tbci"
     m.save(str(p))
-    m2 = topica.Scholar.load(str(p))
+    m2 = tbci.Scholar.load(str(p))
     assert np.array_equal(m.content_effects, m2.content_effects)
     assert np.array_equal(m.transform(docs[:4], content=TC[:4]),
                           m2.transform(docs[:4], content=TC[:4]))
@@ -312,9 +312,9 @@ def test_content_save_load_roundtrip(tmp_path):
 
 def test_content_determinism():
     docs, TC, _ = _content_corpus(seed=0)
-    a = topica.Scholar(2, seed=7)
+    a = tbci.Scholar(2, seed=7)
     a.fit(docs, content=TC, iters=60)
-    b = topica.Scholar(2, seed=7)
+    b = tbci.Scholar(2, seed=7)
     b.fit(docs, content=TC, iters=60)
     assert np.array_equal(a.content_effects, b.content_effects)
     assert np.array_equal(a.topic_word, b.topic_word)
@@ -322,7 +322,7 @@ def test_content_determinism():
 
 def test_covariate_row_mismatch_raises():
     docs, X = _corpus()
-    m = topica.Scholar(2, seed=1)
+    m = tbci.Scholar(2, seed=1)
     with pytest.raises(ValueError):
         m.fit(docs, covariates=X[:-1], iters=10)  # one fewer row than documents
 

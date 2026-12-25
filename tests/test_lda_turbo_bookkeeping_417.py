@@ -3,12 +3,12 @@ advanced the iteration counter by the merge stride and tested exact divisibility
 (iter.is_multiple_of(interval)), so any bookkeeping interval that did not divide
 the stride was subsampled or skipped entirely. The fix fires each scheduled event
 at the first reconciled window boundary at/after its scheduled iteration."""
-import topica
+import tbci
 
 
 def _fired_iters(merge_every, progress_interval, iters=200, threads=2):
     fired = []
-    m = topica.LDA(num_topics=4, seed=0)
+    m = tbci.LDA(num_topics=4, seed=0)
     docs = [[f"w{(i + d) % 12}" for i in range(8)] for d in range(60)]
     m.fit(
         docs,

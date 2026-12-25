@@ -6,7 +6,7 @@ model is unaffected, and the output API."""
 import numpy as np
 import pytest
 
-import topica
+import tbci
 
 ECON = ["tax", "market", "trade", "fiscal", "budget", "deficit"]
 SOC = ["abortion", "gay", "marriage", "church", "family", "prayer"]
@@ -27,7 +27,7 @@ def _corpus(seed=0):
 @pytest.fixture(scope="module")
 def cov_model():
     docs, party = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m.fit(docs, covariates=party.reshape(-1, 1), feature_names=["is_D"], iters=600)
     return m, docs, party
 
@@ -63,7 +63,7 @@ def test_strong_effect_is_significant(cov_model):
 
 def test_feature_effect_se_base_model_raises():
     docs, _ = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m.fit(docs, iters=200)
     with pytest.raises(RuntimeError):
         _ = m.feature_effect_se
@@ -78,14 +78,14 @@ def test_theta_tracks_covariate(cov_model):
 
 def test_deterministic(cov_model):
     m, docs, party = cov_model
-    m2 = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m2 = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m2.fit(docs, covariates=party.reshape(-1, 1), feature_names=["is_D"], iters=600)
     assert np.allclose(m.feature_effects, m2.feature_effects)
 
 
 def test_base_model_has_no_feature_effects():
     docs, _ = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m.fit(docs, iters=200)
     assert m.feature_names == []
     with pytest.raises(RuntimeError):
@@ -94,7 +94,7 @@ def test_base_model_has_no_feature_effects():
 
 def test_covariate_row_count_validated():
     docs, party = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     with pytest.raises(ValueError):
         m.fit(docs, covariates=party[:-1].reshape(-1, 1), iters=10)
 
@@ -141,7 +141,7 @@ def test_high_dim_covariate_fit_is_healthy_and_recovers_effect():
     planted level->topic effect is recovered directionally."""
     k, levels = 8, 15
     docs, X, keywords, level_pref = _onehot_corpus(3000, k, levels, seed=1)
-    m = topica.KeyATM(keywords, num_topics=k, seed=1, num_threads=2)
+    m = tbci.KeyATM(keywords, num_topics=k, seed=1, num_threads=2)
     m.fit(docs, covariates=X, iters=400)
 
     theta = m.doc_topic
@@ -174,7 +174,7 @@ def test_covariate_collapse_regression_at_scale():
         pytest.skip("slow scale test; set TOPICA_SLOW_TESTS=1 to run")
     k, levels = 31, 30
     docs, X, keywords, _ = _onehot_corpus(50000, k, levels, topic_alpha=0.7, seed=2)
-    m = topica.KeyATM(keywords, num_topics=k, seed=1, num_threads=8)
+    m = tbci.KeyATM(keywords, num_topics=k, seed=1, num_threads=8)
     m.fit(docs, covariates=X, iters=500)
     eff = _effective_topics(m.doc_topic)
     assert eff > k * 0.4, f"covariate theta collapsed at scale: eff#topics={eff:.1f}/{k}"
@@ -190,7 +190,7 @@ def test_feature_effect_se_is_invariant_to_trailing_sweeps():
     cov = party.reshape(-1, 1)
 
     def fit(iters):
-        m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+        m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
         m.fit(docs, covariates=cov, feature_names=["is_D"], iters=iters,
               optimize_interval=100, burn_in=100)
         return m
@@ -208,7 +208,7 @@ def test_feature_effect_se_is_none_without_optimization():
     # No optimize step ever runs (optimize_interval past iters), so an observed-
     # information SE would be meaningless: it must be None, not fabricated.
     docs, party = _corpus(seed=2)
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m.fit(docs, covariates=party.reshape(-1, 1), feature_names=["is_D"],
           iters=150, optimize_interval=10000, burn_in=50)
     assert m.feature_effect_se is None
@@ -219,7 +219,7 @@ def test_covariate_deadzone_warns_and_returns_null():
     # iters < burn_in + optimize_interval (250 at defaults) -> lambda is never
     # optimized -> all-zero feature_effects. This must WARN, not silently null out.
     docs, party = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     with pytest.warns(UserWarning, match="was never optimized"):
         m.fit(docs, covariates=party.reshape(-1, 1), feature_names=["is_D"], iters=100)
     assert np.all(m.feature_effects == 0.0)
@@ -229,7 +229,7 @@ def test_covariate_deadzone_warns_and_returns_null():
 def test_covariate_no_deadzone_warn_when_iters_sufficient(recwarn):
     # iters >= burn_in + optimize_interval -> lambda optimized -> no dead-zone warning.
     docs, party = _corpus()
-    m = topica.KeyATM(SEEDS, num_topics=2, seed=1)
+    m = tbci.KeyATM(SEEDS, num_topics=2, seed=1)
     m.fit(docs, covariates=party.reshape(-1, 1), feature_names=["is_D"], iters=300)
     assert not any("was never optimized" in str(w.message) for w in recwarn)
     assert not np.all(m.feature_effects == 0.0)
@@ -238,11 +238,11 @@ def test_covariate_no_deadzone_warn_when_iters_sufficient(recwarn):
 # --- #716-#6: user alpha is ignored under estimate_alpha ------------------------
 def test_alpha_ignored_warns_under_estimate_alpha():
     with pytest.warns(UserWarning, match="ignored when estimate_alpha"):
-        topica.KeyATM(SEEDS, num_topics=2, alpha=0.5)  # estimate_alpha defaults True
+        tbci.KeyATM(SEEDS, num_topics=2, alpha=0.5)  # estimate_alpha defaults True
 
 
 def test_alpha_honored_no_warn_when_estimate_alpha_false(recwarn):
-    topica.KeyATM(SEEDS, num_topics=2, alpha=0.5, estimate_alpha=False)
+    tbci.KeyATM(SEEDS, num_topics=2, alpha=0.5, estimate_alpha=False)
     assert not any("ignored when estimate_alpha" in str(w.message) for w in recwarn)
 
 
@@ -252,6 +252,6 @@ def test_severe_keyword_drop_warns():
     # effectively unseeded but keeps its label -> a distinct, louder warning.
     docs, _ = _corpus()
     seeds = {"economic": ["tax", "zzznope1", "zzznope2", "zzznope3"], "social": SOC[:4]}
-    m = topica.KeyATM(seeds, num_topics=2, seed=1)
+    m = tbci.KeyATM(seeds, num_topics=2, seed=1)
     with pytest.warns(UserWarning, match="weakly anchored"):
         m.fit(docs, iters=50)

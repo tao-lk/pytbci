@@ -20,7 +20,8 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-from topica import STM, stm
+from tbci import STM
+from tbci.core import stm
 
 # ---------------------------------------------------------------------------
 # Bilingual corpus vocabulary

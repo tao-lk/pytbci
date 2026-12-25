@@ -9,7 +9,7 @@ seed-independent and recovers non-degenerate group content.
 """
 
 import numpy as np
-import topica
+import tbci
 
 
 def _group_content_corpus(seed=0):
@@ -27,7 +27,7 @@ def _group_content_corpus(seed=0):
 
 
 def _fit(seed, docs, groups):
-    m = topica.STM(num_topics=2, seed=seed)  # init defaults to spectral
+    m = tbci.STM(num_topics=2, seed=seed)  # init defaults to spectral
     m.fit(docs, content=groups, iters=80)
     return m
 

@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from topica import Corpus
+from tbci import Corpus
 
 
 def test_doc_lengths_word_counts_are_numpy_arrays():

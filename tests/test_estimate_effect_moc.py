@@ -5,7 +5,8 @@ variational posterior, and spline/interaction design helpers.
 import numpy as np
 import pytest
 
-from topica import STM, CTM, stm
+from tbci import STM, CTM
+from tbci.core import stm
 
 
 @pytest.fixture(scope="module")

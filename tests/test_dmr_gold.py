@@ -1,6 +1,6 @@
-"""Offline gold-fixture parity for topica DMR vs Java MALLET (#271, Wave 1).
+"""Offline gold-fixture parity for tbci DMR vs Java MALLET (#271, Wave 1).
 
-Loads the committed gold (``parity/dmr_gold.npz`` + ``.json``), fits topica DMR on
+Loads the committed gold (``parity/dmr_gold.npz`` + ``.json``), fits tbci DMR on
 the frozen two-cluster corpus + binary covariate, aligns its topics to MALLET's
 frozen run, and asserts (a) the aligned topic-word cosine clears MALLET's own
 seed-to-seed floor (minus a small margin) and (b) the covariate's effect
@@ -8,7 +8,7 @@ seed-to-seed floor (minus a small margin) and (b) the covariate's effect
 
 This runs in CI WITHOUT MALLET / Java: the reference fit is frozen in the
 committed gold, so no ``mallet`` or ``java`` is shelled out at test time. The
-topica refit is fast (<1s), so it stays in the default suite.
+tbci refit is fast (<1s), so it stays in the default suite.
 """
 
 import sys
@@ -19,12 +19,11 @@ import numpy as np
 PARITY = Path(__file__).resolve().parents[1] / "parity"
 sys.path.insert(0, str(PARITY))
 
-import harness  # noqa: E402
-import dmr_gold  # noqa: E402
+import run_all  # noqa: E402
 
 
 def test_dmr_gold_present():
-    npz, js = harness.gold_paths("dmr")
+    npz, js = run_all.gold_paths("dmr")
     assert npz.exists(), (
         f"missing {npz}; regenerate with `python parity/dmr_gold.py --regenerate` "
         "(needs the mallet jars + javac)"
@@ -33,7 +32,7 @@ def test_dmr_gold_present():
 
 
 def test_dmr_gold_shapes():
-    arrays, meta = harness.load_gold("dmr")
+    arrays, meta = run_all.load_gold("dmr")
     mal_phi = arrays["mallet_phi"]
     words = arrays["words"]
     lam = arrays["mallet_lambda"]
@@ -42,18 +41,18 @@ def test_dmr_gold_shapes():
 
 
 def test_dmr_matches_committed_gold():
-    r = dmr_gold.run(verbose=False)
+    r = run_all.run_case("dmr")
     assert r["passes"], (
-        f"topica DMR vs MALLET cosine {r['cosine']:.4f} (bar {r['cosine_bar']:.4f}) "
-        f"or covariate effect MALLET {r['mallet_effect']:+.2f} / topica "
-        f"{r['topica_effect']:+.2f} (both must exceed 1.0); details: {r}"
+        f"tbci DMR vs MALLET cosine {r['cosine']:.4f} (bar {r['cosine_bar']:.4f}) "
+        f"or covariate effect MALLET {r['mallet_effect']:+.2f} / tbci "
+        f"{r['tbci_effect']:+.2f} (both must exceed 1.0); details: {r}"
     )
 
 
 def test_dmr_gold_is_non_vacuous():
     """A column-shuffled MALLET topic-word matrix must drop the aligned cosine
     below the bar — proving the topic gate discriminates a correct fit."""
-    arrays, meta = harness.load_gold("dmr")
+    arrays, meta = run_all.load_gold("dmr")
     mal_phi = arrays["mallet_phi"].astype(np.float64)
     self_cos = float(meta["mallet_self_cosine"])
     bar = self_cos - float(meta["margin"])
@@ -61,7 +60,7 @@ def test_dmr_gold_is_non_vacuous():
     rng = np.random.default_rng(0)
     shuffled = mal_phi[:, rng.permutation(mal_phi.shape[1])]
     cos = float(
-        (harness._row_normalize(mal_phi) @ harness._row_normalize(shuffled).T)
+        (run_all._row_normalize(mal_phi) @ run_all._row_normalize(shuffled).T)
         .max(axis=1).mean()
     )
     assert cos < bar, (

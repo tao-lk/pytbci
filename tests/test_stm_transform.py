@@ -4,9 +4,9 @@ Covers:
 - align_corpus drops OOV tokens and keeps in-vocabulary tokens.
 - model.transform(docs) with no covariates still works (baseline prior).
 - model.transform(docs, eta_prior_mean=...) uses the per-doc prior.
-- topica.stm.transform with a prevalence covariate shifts theta vs the
+- tbci.core.stm.transform with a prevalence covariate shifts theta vs the
   covariate-free baseline (when gamma is non-trivial).
-- topica.stm.transform with X= alias.
+- tbci.core.stm.transform with X= alias.
 - Pipeline: align_corpus -> covariate transform runs without error.
 - shape and row-sum invariants on all transform paths.
 """
@@ -17,8 +17,9 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-import topica
-from topica import STM, stm
+import tbci
+from tbci import STM
+from tbci.core import stm
 
 
 # ---------------------------------------------------------------------------
@@ -109,11 +110,11 @@ class TestAlignCorpus:
         aligned = stm.align_corpus(docs, model)
         assert len(aligned) == 3
 
-    def test_topica_top_level_export(self, fitted_stm_and_data):
-        """align_corpus is accessible as topica.align_corpus."""
+    def test_tbci_top_level_export(self, fitted_stm_and_data):
+        """align_corpus is accessible as tbci.shared.design.align_corpus."""
         model, _, _ = fitted_stm_and_data
         docs = [["alpha", "UNKNOWN"]]
-        result = topica.align_corpus(docs, model)
+        result = tbci.shared.design.align_corpus(docs, model)
         assert result == [["alpha"]]
 
     def test_all_oov_docs_become_empty(self, fitted_stm_and_data):

@@ -9,7 +9,7 @@ shared analysis surface.
 import numpy as np
 import pytest
 
-import topica
+import tbci
 
 
 A = ["cat", "dog", "pet", "kitten", "puppy", "vet"]
@@ -35,7 +35,7 @@ def _planted(n=84, seed=0):
 
 def _fit(**kw):
     docs, sent_seed, prev, truth = _planted()
-    m = topica.STS(num_topics=2, seed=1)
+    m = tbci.STS(num_topics=2, seed=1)
     m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=kw.get("iters", 25))
     return m, docs, truth
 
@@ -79,8 +79,8 @@ class TestFit:
 
     def test_deterministic(self):
         docs, sent_seed, prev, _ = _planted()
-        m1 = topica.STS(num_topics=2, seed=7)
-        m2 = topica.STS(num_topics=2, seed=7)
+        m1 = tbci.STS(num_topics=2, seed=7)
+        m2 = tbci.STS(num_topics=2, seed=7)
         m1.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15)
         m2.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15)
         np.testing.assert_allclose(m1.topic_word, m2.topic_word)
@@ -90,14 +90,14 @@ class TestFit:
 class TestAnalysisSurface:
     def test_flows_into_coherence_and_top_words(self):
         m, docs, _ = _fit()
-        cv = topica.coherence(m, docs, coherence_type="c_v", topn=4)
+        cv = tbci.shared.coherence.coherence(m, docs, coherence_type="c_v", topn=4)
         assert np.asarray(cv).shape == (2,)
         rows = m.top_words(3, weights=True)
         assert len(rows) == 2 and all(isinstance(w, str) for w, _ in rows[0])
 
     def test_no_prevalence_still_fits(self):
         docs, sent_seed, _, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, iters=15)  # no prevalence design
         assert m.doc_topic.shape == (len(docs), 2)
         assert m.sentiment.shape == (len(docs), 2)
@@ -106,13 +106,13 @@ class TestAnalysisSurface:
 class TestPersistenceAndTransform:
     def test_doc_names(self):
         docs, sent_seed, prev, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15)
         assert m.doc_names == [f"doc_{i}" for i in range(len(docs))]
 
     def test_transform_shape_and_normalization(self):
         docs, sent_seed, prev, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=20)
         held = [A[:4], B[:4], ["???", "out-of-vocab"]]
         th = m.transform(held)
@@ -127,11 +127,11 @@ class TestPersistenceAndTransform:
 
     def test_save_load_round_trip(self, tmp_path):
         docs, sent_seed, prev, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=20)
         p = str(tmp_path / "model.sts")
         m.save(p)
-        m2 = topica.STS.load(p)
+        m2 = tbci.STS.load(p)
         for attr in ("topic_word", "doc_topic", "sentiment", "eta_mean", "eta_cov"):
             np.testing.assert_array_equal(
                 np.asarray(getattr(m, attr)), np.asarray(getattr(m2, attr))
@@ -145,23 +145,23 @@ class TestPersistenceAndTransform:
 class TestErrors:
     def test_num_topics_too_small(self):
         with pytest.raises(ValueError):
-            topica.STS(num_topics=1)
+            tbci.STS(num_topics=1)
 
     def test_seed_length_mismatch(self):
         docs, _, prev, _ = _planted()
-        m = topica.STS(num_topics=2)
+        m = tbci.STS(num_topics=2)
         with pytest.raises(ValueError, match="sentiment_seed"):
             m.fit(docs, sentiment_seed=[0.0, 1.0], prevalence=prev)
 
     def test_effects_require_prevalence(self):
         docs, sent_seed, _, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, iters=10)
         with pytest.raises(RuntimeError, match="prevalence"):
             _ = m.prevalence_effects
 
     def test_getters_require_fit(self):
-        m = topica.STS(num_topics=2)
+        m = tbci.STS(num_topics=2)
         with pytest.raises(RuntimeError, match="not fitted"):
             _ = m.topic_word
 
@@ -181,7 +181,7 @@ class TestKappaEstimationAndReference:
     @pytest.mark.parametrize("mode", ["ridge", "lasso", "adjusted"])
     def test_each_estimator_fits_and_separates(self, mode):
         docs, sent_seed, prev, truth = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=25, kappa_estimation=mode)
         assert np.isfinite(m.topic_word).all()
         assert _sep(m, truth) > 0.9
@@ -189,26 +189,26 @@ class TestKappaEstimationAndReference:
     @pytest.mark.parametrize("ref", ["paper", "cran"])
     def test_reference_profiles_fit_finite_and_separate(self, ref):
         docs, sent_seed, prev, truth = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=25, reference=ref)
         assert np.isfinite(m.topic_word).all()
         assert np.isfinite(m.sentiment).all()
         assert _sep(m, truth) > 0.9
 
     def test_cran_profile_changes_the_fit(self):
-        # The reference profile must actually alter the solution vs the topica-native
+        # The reference profile must actually alter the solution vs the tbci-native
         # default (adjusted aggregation + damping + reference init).
         docs, sent_seed, prev, _ = _planted()
-        base = topica.STS(num_topics=2, seed=1)
+        base = tbci.STS(num_topics=2, seed=1)
         base.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=20)  # ridge, none
-        cran = topica.STS(num_topics=2, seed=1)
+        cran = tbci.STS(num_topics=2, seed=1)
         cran.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=20, reference="cran")
         assert not np.allclose(base.topic_word, cran.topic_word)
 
     def test_reference_profile_is_deterministic(self):
         docs, sent_seed, prev, _ = _planted()
-        m1 = topica.STS(num_topics=2, seed=1)
-        m2 = topica.STS(num_topics=2, seed=1)
+        m1 = tbci.STS(num_topics=2, seed=1)
+        m2 = tbci.STS(num_topics=2, seed=1)
         m1.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15, reference="cran")
         m2.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15, reference="cran")
         assert np.allclose(m1.topic_word, m2.topic_word)
@@ -216,13 +216,13 @@ class TestKappaEstimationAndReference:
     def test_bad_estimator_value_raises(self):
         docs, sent_seed, prev, _ = _planted()
         with pytest.raises(ValueError, match="kappa_estimation must be"):
-            topica.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
+            tbci.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
                               kappa_estimation="bogus")
 
     def test_bad_reference_value_raises(self):
         docs, sent_seed, prev, _ = _planted()
         with pytest.raises(ValueError, match="reference must be"):
-            topica.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
+            tbci.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
                               reference="bogus")
 
     @pytest.mark.parametrize(
@@ -240,7 +240,7 @@ class TestKappaEstimationAndReference:
     def test_conflicting_estimator_and_profile_raises(self, ref, bad_kappa):
         docs, sent_seed, prev, _ = _planted()
         with pytest.raises(ValueError, match="estimator"):
-            topica.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
+            tbci.STS(2).fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=2,
                               reference=ref, kappa_estimation=bad_kappa)
 
     @pytest.mark.parametrize("ref,ok_kappa", [("cran", "adjusted"), ("paper", "lasso")])
@@ -248,7 +248,60 @@ class TestKappaEstimationAndReference:
         # Passing the profile's own estimator explicitly is redundant but not a
         # conflict, so it must fit rather than raise.
         docs, sent_seed, prev, _ = _planted()
-        m = topica.STS(num_topics=2, seed=1)
+        m = tbci.STS(num_topics=2, seed=1)
         m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=10,
               reference=ref, kappa_estimation=ok_kappa)
         assert np.isfinite(m.topic_word).all()
+
+class TestPosteriorSamplingContract:
+    def _fitted(self):
+        m, _, _ = _fit()
+        return m
+
+    def test_posterior_theta_matches_sts_theta_samples(self):
+        from tbci.shared.effects import posterior_theta_samples, sts_theta_samples
+
+        m = self._fitted()
+        d, k = m.doc_topic.shape
+        post = posterior_theta_samples(m, nsims=7, seed=3)
+        sts = sts_theta_samples(m, nsims=7, seed=3)
+        assert post.shape == (7, d, k)
+        assert np.array_equal(post, sts)
+        np.testing.assert_allclose(post.sum(axis=2), 1.0, atol=1e-9)
+
+    def test_sentiment_samples_shape(self):
+        from tbci.shared.effects import sts_sentiment_samples
+
+        m = self._fitted()
+        d, k = m.doc_topic.shape
+        s = sts_sentiment_samples(m, nsims=6, seed=3)
+        assert s.shape == (6, d, k)
+
+    def test_joint_samples_return_pair(self):
+        from tbci.shared.effects import (
+            sts_joint_samples, sts_sentiment_samples, sts_theta_samples,
+        )
+
+        m = self._fitted()
+        theta_j, sent_j = sts_joint_samples(m, nsims=5, seed=3)
+        theta_ref = sts_theta_samples(m, nsims=5, seed=3)
+        sent_ref = sts_sentiment_samples(m, nsims=5, seed=3)
+        assert theta_j.shape == theta_ref.shape
+        assert sent_j.shape == sent_ref.shape
+        assert not np.array_equal(theta_j, theta_ref)
+        assert not np.array_equal(sent_j, sent_ref)
+
+    def test_keep_eta_cov_false_raises_for_all_samplers(self):
+        from tbci.shared.effects import (
+            posterior_theta_samples, sts_joint_samples, sts_sentiment_samples,
+            sts_theta_samples,
+        )
+
+        docs, sent_seed, prev, _ = _planted()
+        m = tbci.STS(num_topics=2, seed=1)
+        m.fit(docs, sentiment_seed=sent_seed, prevalence=prev, iters=15,
+              keep_eta_cov=False)
+        for fn in (posterior_theta_samples, sts_theta_samples,
+                   sts_sentiment_samples, sts_joint_samples):
+            with pytest.raises(ValueError, match='keep_eta_cov'):
+                fn(m, nsims=4, seed=0)

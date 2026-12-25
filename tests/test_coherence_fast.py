@@ -4,8 +4,8 @@ fallback exactly, and must be the path used when the extension is present."""
 import numpy as np
 import pytest
 
-import topica
-import topica._topica as ext
+import tbci
+import tbci._tbci as ext
 
 
 DOCS = (
@@ -16,17 +16,17 @@ DOCS = (
 
 
 def _fit():
-    m = topica.LDA(num_topics=4, seed=1)
+    m = tbci.LDA(num_topics=4, seed=1)
     m.fit(DOCS, iters=200)
     return m
 
 
 def _both_paths(model, ct, **kw):
-    fast = topica.coherence(model, DOCS, coherence_type=ct, **kw)
+    fast = tbci.shared.coherence.coherence(model, DOCS, coherence_type=ct, **kw)
     saved = ext.window_cooccurrence
     try:
         del ext.window_cooccurrence  # force the pure-Python fallback
-        slow = topica.coherence(model, DOCS, coherence_type=ct, **kw)
+        slow = tbci.shared.coherence.coherence(model, DOCS, coherence_type=ct, **kw)
     finally:
         ext.window_cooccurrence = saved
     return fast, slow

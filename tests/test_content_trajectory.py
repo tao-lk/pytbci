@@ -8,8 +8,8 @@ Hellinger/TV distances, and the design-preserving bootstrap CIs (the #340 fix).
 import numpy as np
 import pytest
 
-import topica
-from topica import content
+import tbci
+from tbci.shared import content
 
 
 def _drift_corpus(per_cell=60, seed=0):
@@ -33,7 +33,7 @@ def _drift_corpus(per_cell=60, seed=0):
 @pytest.fixture(scope="module")
 def fit():
     docs, grp, per, periods = _drift_corpus()
-    m = topica.STM(num_topics=3, seed=1)
+    m = tbci.STM(num_topics=3, seed=1)
     m.fit(docs, content=grp, content_time=per, content_prior="l1", iters=150)
     return m, docs, grp, per
 
@@ -117,7 +117,7 @@ def test_ci_requires_anchor_and_corpus(fit):
 
 def test_non_content_time_model_errors():
     docs = [["a", "b", "c"]] * 20 + [["x", "y", "z"]] * 20
-    m = topica.STM(num_topics=2, seed=1)
+    m = tbci.STM(num_topics=2, seed=1)
     m.fit(docs, content=["p"] * 20 + ["q"] * 20, iters=50)  # content but no content_time
     with pytest.raises(ValueError, match="content_time"):
         content.content_trajectory(m, ["a"], topic=0)
@@ -142,7 +142,7 @@ def test_content_prior_var_guard():
     docs, grp, per, _ = _drift_corpus(per_cell=8)
     for bad in (0.0, -1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="content_prior_var"):
-            topica.STM(num_topics=3, seed=1).fit(
+            tbci.STM(num_topics=3, seed=1).fit(
                 docs, content=grp, content_prior_var=bad, iters=5
             )
 
@@ -154,11 +154,11 @@ def test_content_smooth_guard():
     docs, grp, per, _ = _drift_corpus(per_cell=8)
     for bad in (-1.0, float("nan"), float("inf")):
         with pytest.raises(ValueError, match="content_smooth"):
-            topica.STM(num_topics=3, seed=1).fit(
+            tbci.STM(num_topics=3, seed=1).fit(
                 docs, content=grp, content_time=per, content_smooth=bad, iters=5
             )
     # 0.0 is accepted and fits.
-    topica.STM(num_topics=3, seed=1).fit(
+    tbci.STM(num_topics=3, seed=1).fit(
         docs, content=grp, content_time=per, content_smooth=0.0, iters=5
     )
 
@@ -186,6 +186,6 @@ def test_content_time_periods_order_numerically_not_lexically():
         for _ in range(6):
             docs.append(["econ", "jobs", "climate", "border"]); grp.append("Dem"); per.append(t)
             docs.append(["econ", "jobs", "border", "climate"]); grp.append("Rep"); per.append(t)
-    m = topica.STM(num_topics=2, seed=1).fit(docs, content=grp, content_time=per, iters=5)
+    m = tbci.STM(num_topics=2, seed=1).fit(docs, content=grp, content_time=per, iters=5)
     dem = [g.split("@")[1] for g in m.groups if g.startswith("Dem@")]
     assert dem == ["1", "2", "3", "10", "11", "12"], dem

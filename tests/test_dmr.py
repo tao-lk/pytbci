@@ -6,7 +6,7 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-from topica import DMR, Corpus, one_hot
+from tbci import DMR, Corpus, one_hot
 
 
 # ---------------------------------------------------------------------------
@@ -139,7 +139,7 @@ class TestCovariatePriorFaithfulness:
         assert np.abs(fe).max() < 10.0, f"lambda diverged: max|λ|={np.abs(fe).max()}"
 
     def test_dmr_reduces_to_lda_for_null_covariate(self):
-        from topica import LDA
+        from tbci import LDA
 
         docs, x = self._null_cov_corpus(seed=2)
         d = DMR(num_topics=2, seed=1)

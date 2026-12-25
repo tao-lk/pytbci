@@ -1,21 +1,21 @@
 """The covariate-design helpers `spline` and `interaction` are general (they
 build numpy design-matrix blocks usable by any covariate model), so they are
-exported at the top level as `topica.spline` / `topica.interaction`, not only
-under `topica.stm`. See the #137 follow-up.
+exported at the top level as `tbci.shared.design.spline` / `tbci.shared.design.interaction`, not only
+under `tbci.stm`. See the #137 follow-up.
 """
 
 import numpy as np
 
-import topica
+import tbci
 
 
 def test_spline_interaction_exported_at_top_level():
-    assert hasattr(topica, "spline"), "topica.spline should be a top-level export"
-    assert hasattr(topica, "interaction"), "topica.interaction should be top level"
+    assert hasattr(tbci, "spline"), "tbci.shared.design.spline should be a top-level export"
+    assert hasattr(tbci, "interaction"), "tbci.shared.design.interaction should be top level"
     # Same object as the namespaced helpers (re-export, not a copy). Their home is
-    # topica.design (#757); topica.stm re-exports them too.
-    assert topica.spline is topica.stm.spline is topica.design.spline
-    assert topica.interaction is topica.stm.interaction is topica.design.interaction
+    # tbci.shared.design.design (#757); tbci.stm re-exports them too.
+    assert tbci.shared.design.spline is tbci.core.stm.spline is tbci.shared.design.spline
+    assert tbci.shared.design.interaction is tbci.core.stm.interaction is tbci.shared.design.interaction
 
 
 def test_spline_block_drives_a_non_stm_covariate_model():
@@ -26,11 +26,11 @@ def test_spline_block_drives_a_non_stm_covariate_model():
             for i in range(60)]
     year = np.linspace(2000, 2020, len(docs))
 
-    basis, names = topica.spline(year, df=3)
+    basis, names = tbci.shared.design.spline(year, df=3)
     assert basis.shape == (len(docs), 3)
     assert len(names) == 3
 
-    m = topica.DMR(num_topics=2, seed=1)
+    m = tbci.DMR(num_topics=2, seed=1)
     m.fit(docs, basis, feature_names=names, iters=40)
     assert m.num_topics == 2
     tw = np.asarray(m.topic_word)
@@ -40,6 +40,6 @@ def test_spline_block_drives_a_non_stm_covariate_model():
 def test_interaction_block_shapes():
     a = np.array([0.0, 1.0, 0.0, 1.0])
     b = np.array([1.0, 1.0, 0.0, 0.0])
-    prod, names = topica.interaction(a, b)
+    prod, names = tbci.shared.design.interaction(a, b)
     np.testing.assert_array_equal(prod.ravel(), a * b)
     assert names == ["interaction"]

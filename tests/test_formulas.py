@@ -3,8 +3,8 @@
 import numpy as np
 import pytest
 
-import topica
-from topica import stm
+import tbci
+from tbci.core import stm
 
 pd = pytest.importorskip("pandas")
 pytest.importorskip("formulaic")
@@ -22,7 +22,7 @@ def frame():
 
 
 def test_design_matrix_strips_intercept_and_expands(frame):
-    X, names = topica.design_matrix("~ party * x", frame)
+    X, names = tbci.shared.design.design_matrix("~ party * x", frame)
     # No standalone intercept column (estimate_effect adds its own).
     assert not any(n.lower() == "intercept" for n in names)
     assert names == ["party[T.R]", "x", "party[T.R]:x"]
@@ -30,30 +30,30 @@ def test_design_matrix_strips_intercept_and_expands(frame):
 
 
 def test_design_matrix_spline_columns(frame):
-    X, names = topica.design_matrix("~ spline(year, df=3)", frame)
+    X, names = tbci.shared.design.design_matrix("~ spline(year, df=3)", frame)
     assert len(names) == 3
     assert all("spline(year" in n for n in names)
     assert X.shape == (20, 3)
 
 
 def test_standalone_spline_names_match_formula_convention(frame):
-    # #775 T4.2: topica.design.spline() names columns spline(<name>, df=<k>)[i] —
+    # #775 T4.2: tbci.shared.design.spline() names columns spline(<name>, df=<k>)[i] —
     # the same convention as the spline() term in a formula — instead of the old
     # spline_lin/spline_1/spline_2, so a raw-X design labels columns identically.
     year = frame["year"].to_numpy()
-    _, names = topica.design.spline(year, df=3, name="year")
+    _, names = tbci.shared.design.spline(year, df=3, name="year")
     assert names == ["spline(year, df=3)[0]", "spline(year, df=3)[1]", "spline(year, df=3)[2]"]
     # matches the formula path's column names exactly
-    _, form_names = topica.design_matrix("~ spline(year, df=3)", frame)
+    _, form_names = tbci.shared.design.design_matrix("~ spline(year, df=3)", frame)
     assert names == form_names
     # default name is "x"
-    _, dflt = topica.design.spline(year, df=2)
+    _, dflt = tbci.shared.design.spline(year, df=2)
     assert dflt == ["spline(x, df=2)[0]", "spline(x, df=2)[1]"]
 
 
 def test_formula_path_matches_manual_X(frame):
     theta = np.random.default_rng(0).dirichlet([1, 1, 1], size=20)
-    X, names = topica.design_matrix("~ party + x", frame)
+    X, names = tbci.shared.design.design_matrix("~ party + x", frame)
     manual = stm.estimate_effect(theta, X, feature_names=names)
     viaform = stm.estimate_effect(theta, data=frame, formula="~ party + x")
     for a, b in zip(manual, viaform):
@@ -67,7 +67,7 @@ def test_string_cluster_matches_array_cluster(frame):
     frame["blog"] = ["a", "b", "c", "d", "e"] * 4
     theta = np.random.default_rng(1).dirichlet([1, 1], size=20)
     by_name = stm.estimate_effect(theta, data=frame, formula="~ party", cluster="blog")
-    X, names = topica.design_matrix("~ party", frame)
+    X, names = tbci.shared.design.design_matrix("~ party", frame)
     by_array = stm.estimate_effect(
         theta, X, feature_names=names, cluster=frame["blog"].to_numpy()
     )
@@ -87,7 +87,7 @@ def test_design_matrix_data_first_gives_clear_error():
     """Calling design_matrix(data, formula) by mistake should raise a clear
     TypeError naming the correct order, not an opaque formulaic failure (#713-#9)."""
     import pandas as pd
-    from topica import design_matrix
+    from tbci.shared.design import design_matrix
     df = pd.DataFrame({"party": ["D", "R", "D", "R"]})
     with pytest.raises(TypeError, match="formula string"):
         design_matrix(df, "~ party")

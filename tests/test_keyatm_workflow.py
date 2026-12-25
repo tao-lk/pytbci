@@ -1,11 +1,11 @@
-"""keyATM workflow helpers (topica.keyatm): top_topics, by_strata,
+"""keyATM workflow helpers (tbci.keyatm): top_topics, by_strata,
 visualize_keywords, refine_keywords — the keyATM-flavored post-fit functions."""
 
 import numpy as np
 import pytest
 
-import topica
-from topica import keyatm
+import tbci
+from tbci.core import keyatm
 
 A = ["tax", "market", "trade"]
 B = ["war", "troop", "militari"]
@@ -44,7 +44,7 @@ def test_visualize_keywords_corpus_aware_of_pruning():
     raw_health = [r for r in raw["Health"] if r["keyword"] == "health"][0]
     assert raw_health["count"] > 0 and raw_health["in_vocab"]  # raw: looks fine
 
-    c = topica.Corpus.from_documents(docs, max_doc_fraction=0.5)  # prunes "health"
+    c = tbci.Corpus.from_documents(docs, max_doc_fraction=0.5)  # prunes "health"
     assert "health" not in c.vocabulary
     with pytest.warns(UserWarning, match="not in the corpus vocabulary"):
         vis = keyatm.visualize_keywords(c, seeds)
@@ -55,7 +55,7 @@ def test_visualize_keywords_corpus_aware_of_pruning():
 def test_refine_keywords_corpus_drops_pruned_seed():
     # #743: refine_keywords on the built Corpus drops a pruned seed too.
     docs = [["health", "care", "x"], ["health", "tax", "y"]] * 6
-    c = topica.Corpus.from_documents(docs, max_doc_fraction=0.5)  # prunes "health"
+    c = tbci.Corpus.from_documents(docs, max_doc_fraction=0.5)  # prunes "health"
     refined, dropped = keyatm.refine_keywords(c, {"Health": ["health", "care"]})
     assert "health" in dropped["Health"] and refined["Health"] == ["care"]
 
@@ -71,7 +71,7 @@ def test_refine_keywords_drops_rare_and_empty_sets():
 
 def test_top_topics_shape_and_sorting():
     docs, _ = _corpus()
-    m = topica.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
+    m = tbci.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
     m.fit(docs, iters=150)
     tt = keyatm.top_topics(m, n=2)
     assert len(tt) == len(docs)
@@ -90,7 +90,7 @@ def test_top_topics_from_raw_theta():
 
 def test_by_strata_recovers_group_structure():
     docs, strata = _corpus()
-    m = topica.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
+    m = tbci.KeyATM({"econ": A[:2], "war": B[:2]}, num_topics=4, seed=1)
     m.fit(docs, iters=200)
     res = keyatm.by_strata(m, strata)
     levels = {s.stratum: s for s in res}
@@ -116,7 +116,7 @@ def test_all_out_of_vocab_seeded_topic_raises(recwarn):
     # A seeded topic whose keywords are all out-of-vocabulary would leave a hole
     # in the keyword-topic prefix; the fit must raise cleanly, not panic (#418).
     docs, _ = _corpus()
-    m = topica.KeyATM({"econ": A[:2], "ghost": ["zzzznotaword"]}, num_topics=3, seed=1)
+    m = tbci.KeyATM({"econ": A[:2], "ghost": ["zzzznotaword"]}, num_topics=3, seed=1)
     with pytest.raises(ValueError, match="no keywords left in the vocabulary"):
         m.fit(docs, iters=3)
 
@@ -124,9 +124,9 @@ def test_all_out_of_vocab_seeded_topic_raises(recwarn):
 def test_duplicate_keyword_string_fits_without_panicking():
     # A repeated keyword string (or two surface forms that resolve to the same
     # vocabulary id) would reach the core's "keyword id listed more than once"
-    # invariant and panic across the FFI boundary. topica dedupes the resolved ids
+    # invariant and panic across the FFI boundary. tbci dedupes the resolved ids
     # first, so a duplicate is harmless and the fit completes cleanly (#418).
     docs, _ = _corpus()
-    m = topica.KeyATM({"econ": ["tax", "tax", "market"], "war": B}, num_topics=3, seed=1)
+    m = tbci.KeyATM({"econ": ["tax", "tax", "market"], "war": B}, num_topics=3, seed=1)
     m.fit(docs, iters=5)  # must not raise or panic
     assert np.isfinite(np.asarray(m.topic_word)).all()

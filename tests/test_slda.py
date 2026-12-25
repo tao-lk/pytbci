@@ -7,7 +7,7 @@ that prediction works on held-out documents, and that outputs/validation behave.
 import numpy as np
 import pytest
 
-from topica import SupervisedLDA, Corpus
+from tbci import SupervisedLDA, Corpus
 
 T0 = ["a", "b", "c", "d", "e", "f"]
 T1 = ["g", "h", "i", "j", "k", "l"]
@@ -94,7 +94,7 @@ class TestUncertainty:
 
     def test_coefficient_se_survives_save_load(self, fitted, tmp_path):
         m, _, _ = fitted
-        path = tmp_path / "slda.topica"
+        path = tmp_path / "slda.tbci"
         m.save(str(path))
         m2 = SupervisedLDA.load(str(path))
         np.testing.assert_array_equal(m.coefficient_se, m2.coefficient_se)

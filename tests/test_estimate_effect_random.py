@@ -10,7 +10,7 @@ import subprocess
 import numpy as np
 import pytest
 
-from topica import stm
+from tbci.core import stm
 
 
 def _sim(n=300, q=12, seed=0):

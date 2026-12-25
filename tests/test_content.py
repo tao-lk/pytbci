@@ -1,4 +1,4 @@
-"""Content-covariate diagnostics (topica.content).
+"""Content-covariate diagnostics (tbci.content).
 
 Validated by defining properties on synthetic content models: identical group
 wordings give zero polarization, disjoint group vocabularies give ~1, the group
@@ -10,9 +10,9 @@ quiet otherwise.
 import numpy as np
 import pytest
 
-import topica
-from topica import SAGE
-from topica import content
+import tbci
+from tbci import SAGE
+from tbci.shared import content
 
 
 # --------------------------------------------------------------------------- #
@@ -97,7 +97,7 @@ def test_group_topic_word_reads_sage():
             for i in range(80)]
     groups = ["L" if i % 2 else "R" for i in range(80)]
     m = SAGE(num_topics=3, seed=0)
-    m.fit(topica.Corpus.from_documents(docs), groups)
+    m.fit(tbci.Corpus.from_documents(docs), groups)
     beta, labels = content.group_topic_word(m)
     assert beta.shape[0] == 3 and beta.shape[1] == 2
     assert np.allclose(beta.sum(axis=2), 1.0, atol=1e-6)
@@ -121,7 +121,7 @@ def sts_model():
         t = rng.integers(0, 3)
         docs.append(list(rng.choice(vocabs[t], size=20)))
         sentiment.append(float(rng.uniform(-1, 1)))
-    m = topica.STS(num_topics=3, seed=1)
+    m = tbci.STS(num_topics=3, seed=1)
     m.fit(docs, sentiment_seed=sentiment, iters=40)
     return m
 
@@ -169,7 +169,7 @@ def sage_group_model():
         docs.append(base * 3)
         groups.append(g)
     m = SAGE(num_topics=4, seed=1)
-    m.fit(topica.Corpus.from_documents(docs), groups)
+    m.fit(tbci.Corpus.from_documents(docs), groups)
     return m, groups
 
 
@@ -183,8 +183,7 @@ def test_split_topics_returns_wellformed(sage_group_model):
 
 
 def test_content_is_a_namespace():
-    assert hasattr(topica, "content")
-    assert topica.content.topic_polarization is content.topic_polarization
+    assert tbci.shared.content.topic_polarization is content.topic_polarization
 
 
 # --------------------------------------------------------------------------- #
@@ -214,7 +213,7 @@ def test_stratified_coherence_is_group_weighted_average():
     grp = ["A"] * len(_DA) + ["B"] * len(_DB)
     sc = content.stratified_coherence(m, texts, grp, coherence_type="u_mass", n=3)
     assert sc.shape == (1,)
-    from topica.coherence import coherence as _coh
+    from tbci.shared.coherence import coherence as _coh
     ca = _coh([["a", "b", "c"]], _DA, coherence_type="u_mass", topn=3)[0]
     cb = _coh([["x", "y", "z"]], _DB, coherence_type="u_mass", topn=3)[0]
     lo, hi = sorted((ca, cb))
@@ -262,18 +261,3 @@ def test_content_diagnostics_table_columns():
     tbl2 = content.diagnostics(m, texts=texts, content=grp, coherence_type="u_mass")
     rows2 = tbl2.to_dict("records") if hasattr(tbl2, "to_dict") else tbl2
     assert "stratified_coherence" in rows2[0]
-
-
-def test_search_k_stratified_reports_polarization():
-    import topica
-    docs = [["a", "b", "c"] if i % 2 else ["x", "y", "z"] for i in range(60)]
-    corpus = topica.Corpus.from_documents(docs)
-    grp = ["L" if i % 2 else "R" for i in range(60)]
-    res = topica.search_k(corpus, ks=[2, 3], model="stm", content=grp,
-                                 coherence_type="stratified_c_npmi", iters=40)
-    rows = res.rows if hasattr(res, "rows") else res
-    assert all("polarization" in r for r in rows)
-    assert all(r["coherence_metric"] == "stratified_c_npmi" for r in rows)
-    # stratified without content is rejected
-    with pytest.raises(ValueError, match="stratified"):
-        topica.search_k(corpus, ks=[2], model="stm", coherence_type="stratified_c_v")

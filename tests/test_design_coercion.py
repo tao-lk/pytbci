@@ -8,8 +8,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import topica
-from topica import STM, estimate_effect
+import tbci
+from tbci import STM
+from tbci.shared.effects import estimate_effect
 
 
 @pytest.fixture(scope="module")
@@ -19,7 +20,7 @@ def corpus_meta():
         t = i % 2
         docs.append(["threat", "fear", "danger"] * 2 if t else ["calm", "neutral", "ok"] * 2)
         treat.append(t)
-    corpus = topica.Corpus.from_documents(docs)
+    corpus = tbci.Corpus.from_documents(docs)
     meta = pd.DataFrame({"treatment": treat})  # int64 column
     return corpus, meta
 

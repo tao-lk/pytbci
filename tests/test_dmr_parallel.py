@@ -19,8 +19,8 @@ Contract under test (identical to LDA's):
 import numpy as np
 import pytest
 
-import topica
-from topica import DMR
+import tbci
+from tbci import DMR
 
 
 def _make_corpus(seed=0, D=400, V=120, tokens=30):
@@ -102,9 +102,9 @@ def test_gdmr_forwards_num_threads():
     docs, X = _make_corpus()
     # 1-D continuous metadata for GDMR's Legendre basis.
     meta = X  # single continuous column in [0,1]
-    a = topica.GDMR(6, degrees=[2], seed=5, burn_in=20, num_threads=4)
+    a = tbci.GDMR(6, degrees=[2], seed=5, burn_in=20, num_threads=4)
     a.fit(docs, meta, iters=40, num_samples=2)
-    b = topica.GDMR(6, degrees=[2], seed=5, burn_in=20, num_threads=4)
+    b = tbci.GDMR(6, degrees=[2], seed=5, burn_in=20, num_threads=4)
     b.fit(docs, meta, iters=40, num_samples=2)
     assert a.settings["num_threads"] == 4
     assert np.array_equal(a.topic_word, b.topic_word)

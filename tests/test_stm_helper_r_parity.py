@@ -14,7 +14,8 @@ import subprocess
 import numpy as np
 import pytest
 
-from topica import stm
+from tbci.core import stm
+from tbci.shared import inspect as _inspect
 
 
 pytestmark = pytest.mark.parity
@@ -137,18 +138,18 @@ def r_stm_helper_outputs(tmp_path_factory):
 
 
 def test_calcfrex_selected_words_match_r_stm(r_stm_helper_outputs) -> None:
-    got = stm.frex(PHI, VOCAB, w=0.5, n=4)
+    got = _inspect.frex(PHI, VOCAB, w=0.5, n=4)
     expected_idx = r_stm_helper_outputs["calcfrex"] - 1
     for topic in range(PHI.shape[0]):
         expected_words = [VOCAB[i] for i in expected_idx[:4, topic]]
         got_words = [word for word, _ in got[topic]]
-        # FREX uses ECDF ranks, so ties are common. R and topica agree on the
+        # FREX uses ECDF ranks, so ties are common. R and tbci agree on the
         # selected tied words; their tie ordering is not a substantive contract.
         assert set(got_words) == set(expected_words)
 
 
 def test_label_topics_prob_frex_score_words_match_r_stm(r_stm_helper_outputs) -> None:
-    got = stm.label_topics(PHI, VOCAB, n=4)
+    got = _inspect.label_topics(PHI, VOCAB, n=4)
     for topic, row in enumerate(r_stm_helper_outputs["label_prob"]):
         assert [word for word, _ in got[topic]["prob"]] == row
     # FREX can have exact ties under stm's ECDF scoring. Compare the selected
@@ -162,7 +163,7 @@ def test_label_topics_prob_frex_score_words_match_r_stm(r_stm_helper_outputs) ->
 def test_topic_correlation_simple_method_matches_r_stm(r_stm_helper_outputs) -> None:
     got = stm.topic_correlation(THETA, threshold=0.05)
     np.testing.assert_allclose(got.cor, r_stm_helper_outputs["topic_cor"], atol=1e-8)
-    # R's posadj keeps a 1 on the diagonal; topica's public adjacency zeroes it.
+    # R's posadj keeps a 1 on the diagonal; tbci's public adjacency zeroes it.
     expected_adj = r_stm_helper_outputs["topic_adj"].copy()
     np.fill_diagonal(expected_adj, 0)
     np.testing.assert_array_equal(got.adjacency, expected_adj)

@@ -5,8 +5,8 @@ topic recovery, covariate recovery (the headline STM property), determinism,
 input type parity (Corpus vs list[list[str]]), multiple covariates,
 top_words, and coherence.
 
-NOTE: This file tests the STM *model class* (topica.STM).
-      tests/test_stm.py tests the topica.stm *analysis toolkit*.
+NOTE: This file tests the STM *model class* (tbci.STM).
+      tests/test_stm.py tests the tbci.stm *analysis toolkit*.
 """
 
 from __future__ import annotations
@@ -15,7 +15,8 @@ import numpy as np
 import numpy.testing as npt
 import pytest
 
-from topica import STM, Corpus, stm
+from tbci import STM, Corpus
+from tbci.core import stm
 
 
 # ---------------------------------------------------------------------------

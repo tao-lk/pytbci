@@ -1,7 +1,7 @@
-"""Tests for the topica.stm analysis toolkit.
+"""Tests for the tbci.stm analysis toolkit.
 
 Covers: estimate_effect, frex, label_topics, topic_correlation,
-find_thoughts, search_k, and _normal_ppf.
+find_thoughts, and _normal_ppf.
 """
 
 from __future__ import annotations
@@ -9,7 +9,9 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from topica import LDA, stm
+from tbci import LDA
+from tbci.core import stm
+from tbci.shared import inspect as _inspect
 
 
 # ---------------------------------------------------------------------------
@@ -285,33 +287,33 @@ class TestEstimateEffect:
 class TestFrex:
     def test_returns_k_lists(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
-        result = stm.frex(model.topic_word, model.vocabulary)
+        result = _inspect.frex(model.topic_word, model.vocabulary)
         assert len(result) == model.num_topics
 
     def test_each_list_has_n_or_fewer(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
         n = 5
-        result = stm.frex(model.topic_word, model.vocabulary, n=n)
+        result = _inspect.frex(model.topic_word, model.vocabulary, n=n)
         for topic_list in result:
             assert len(topic_list) <= n
 
     def test_words_in_vocabulary(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
         vocab_set = set(model.vocabulary)
-        for topic_list in stm.frex(model.topic_word, model.vocabulary):
+        for topic_list in _inspect.frex(model.topic_word, model.vocabulary):
             for word, _ in topic_list:
                 assert word in vocab_set
 
     def test_scores_descending(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
-        for topic_list in stm.frex(model.topic_word, model.vocabulary):
+        for topic_list in _inspect.frex(model.topic_word, model.vocabulary):
             scores = [s for _, s in topic_list]
             assert scores == sorted(scores, reverse=True)
 
     def test_space_topic_frex_words_are_space(self, synthetic_model_and_x, space_topic_idx):
         """FREX top words for the space topic are space words."""
         model, _ = synthetic_model_and_x
-        result = stm.frex(model.topic_word, model.vocabulary, n=5)
+        result = _inspect.frex(model.topic_word, model.vocabulary, n=5)
         space_frex_words = {w for w, _ in result[space_topic_idx]}
         assert len(space_frex_words & set(_SPACE_WORDS)) > 0, (
             f"Expected space FREX words, got {space_frex_words}"
@@ -320,8 +322,8 @@ class TestFrex:
     def test_default_weight(self, synthetic_model_and_x):
         """w=0.5 is the default; explicit call should match."""
         model, _ = synthetic_model_and_x
-        r1 = stm.frex(model.topic_word, model.vocabulary, w=0.5)
-        r2 = stm.frex(model.topic_word, model.vocabulary)
+        r1 = _inspect.frex(model.topic_word, model.vocabulary, w=0.5)
+        r2 = _inspect.frex(model.topic_word, model.vocabulary)
         for t in range(model.num_topics):
             assert [w for w, _ in r1[t]] == [w for w, _ in r2[t]]
 
@@ -333,17 +335,17 @@ class TestFrex:
 class TestLabelTopics:
     def test_returns_k_dicts(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
-        result = stm.label_topics(model.topic_word, model.vocabulary)
+        result = _inspect.label_topics(model.topic_word, model.vocabulary)
         assert len(result) == model.num_topics
 
     def test_dict_has_all_keys(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
-        for d in stm.label_topics(model.topic_word, model.vocabulary):
+        for d in _inspect.label_topics(model.topic_word, model.vocabulary):
             assert set(d.keys()) == {"prob", "frex", "lift", "score"}
 
     def test_each_value_is_list_of_pairs(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
-        for d in stm.label_topics(model.topic_word, model.vocabulary):
+        for d in _inspect.label_topics(model.topic_word, model.vocabulary):
             for key in ("prob", "frex", "lift", "score"):
                 for item in d[key]:
                     assert len(item) == 2
@@ -354,7 +356,7 @@ class TestLabelTopics:
     def test_prob_words_are_top_phi(self, synthetic_model_and_x):
         """prob words match descending argsort of phi for each topic."""
         model, _ = synthetic_model_and_x
-        result = stm.label_topics(model.topic_word, model.vocabulary, n=5)
+        result = _inspect.label_topics(model.topic_word, model.vocabulary, n=5)
         phi = model.topic_word
         vocab = model.vocabulary
         for t, d in enumerate(result):
@@ -366,7 +368,7 @@ class TestLabelTopics:
     def test_n_limits_list_length(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
         n = 3
-        result = stm.label_topics(model.topic_word, model.vocabulary, n=n)
+        result = _inspect.label_topics(model.topic_word, model.vocabulary, n=n)
         for d in result:
             for key in ("prob", "frex", "lift", "score"):
                 assert len(d[key]) <= n
@@ -447,190 +449,67 @@ class TestFindThoughts:
     def test_returns_n_or_fewer(self, synthetic_model_and_x, space_topic_idx):
         model, _ = synthetic_model_and_x
         n = 5
-        result = stm.find_thoughts(model.doc_topic, topic=space_topic_idx, n=n)
+        result = _inspect.find_thoughts(model.doc_topic, topic=space_topic_idx, n=n)
         assert len(result) <= n
 
     def test_sorted_descending_proportion(self, synthetic_model_and_x, space_topic_idx):
         model, _ = synthetic_model_and_x
-        result = stm.find_thoughts(model.doc_topic, topic=space_topic_idx, n=5)
+        result = _inspect.find_thoughts(model.doc_topic, topic=space_topic_idx, n=5)
         props = [p for _, p, _ in result]
         assert props == sorted(props, reverse=True)
 
     def test_doc_index_valid(self, synthetic_model_and_x, space_topic_idx):
         model, _ = synthetic_model_and_x
         n_docs = model.doc_topic.shape[0]
-        result = stm.find_thoughts(model.doc_topic, topic=space_topic_idx, n=5)
+        result = _inspect.find_thoughts(model.doc_topic, topic=space_topic_idx, n=5)
         for idx, _, _ in result:
             assert 0 <= idx < n_docs
 
     def test_text_is_none_when_not_provided(self, synthetic_model_and_x, space_topic_idx):
         model, _ = synthetic_model_and_x
-        result = stm.find_thoughts(model.doc_topic, topic=space_topic_idx, n=3)
+        result = _inspect.find_thoughts(model.doc_topic, topic=space_topic_idx, n=3)
         for _, _, text in result:
             assert text is None
 
     def test_text_passed_through(self, synthetic_model_and_x, space_topic_idx):
         model, _ = synthetic_model_and_x
         texts = [f"doc_{i}" for i in range(model.doc_topic.shape[0])]
-        result = stm.find_thoughts(model.doc_topic, texts=texts, topic=space_topic_idx, n=3)
+        result = _inspect.find_thoughts(model.doc_topic, texts=texts, topic=space_topic_idx, n=3)
         for idx, _, text in result:
             assert text == f"doc_{idx}"
 
     def test_out_of_range_topic_raises(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
         with pytest.raises(ValueError, match="out of range"):
-            stm.find_thoughts(model.doc_topic, topic=999, n=3)
+            _inspect.find_thoughts(model.doc_topic, topic=999, n=3)
 
     def test_negative_topic_raises(self, synthetic_model_and_x):
         model, _ = synthetic_model_and_x
         with pytest.raises(ValueError):
-            stm.find_thoughts(model.doc_topic, topic=-1, n=3)
+            _inspect.find_thoughts(model.doc_topic, topic=-1, n=3)
 
     def test_proportion_matches_theta(self, synthetic_model_and_x, space_topic_idx):
         """Returned proportions match the actual theta values."""
         model, _ = synthetic_model_and_x
-        result = stm.find_thoughts(model.doc_topic, topic=space_topic_idx, n=3)
+        result = _inspect.find_thoughts(model.doc_topic, topic=space_topic_idx, n=3)
         for idx, prop, _ in result:
             expected = float(model.doc_topic[idx, space_topic_idx])
             assert abs(prop - expected) < 1e-9
 
 
-# ---------------------------------------------------------------------------
-# search_k
-# ---------------------------------------------------------------------------
-
-class TestSearchK:
-    @pytest.fixture(scope="class")
-    def search_k_results(self):
-        """Run search_k on a small corpus; keep iterations tiny for speed."""
-        rng = np.random.default_rng(99)
-        # Small corpus: 40 docs, 2 topics of words
-        docs = []
-        for _ in range(20):
-            docs.append(list(rng.choice(["alpha", "beta", "gamma", "delta", "epsilon"], size=15, replace=True)))
-        for _ in range(20):
-            docs.append(list(rng.choice(["uno", "dos", "tres", "cuatro", "cinco"], size=15, replace=True)))
-        results = stm.search_k(
-            docs,
-            ks=[2, 3],
-            iters=100,
-            num_samples=2,
-            sample_interval=5,
-            seed=42,
-        )
-        return results
-
-    def test_one_dict_per_k(self, search_k_results):
-        assert len(search_k_results) == 2
-
-    def test_dict_has_required_keys(self, search_k_results):
-        for row in search_k_results:
-            assert "k" in row
-            assert "coherence" in row
-            assert "exclusivity" in row
-
-    def test_no_perplexity_without_held_out(self, search_k_results):
-        for row in search_k_results:
-            assert "perplexity" not in row
-
-    def test_k_values_correct(self, search_k_results):
-        ks = [r["k"] for r in search_k_results]
-        assert ks == [2, 3]
-
-    def test_coherence_is_nonpositive(self, search_k_results):
-        """UMass coherence is ≤ 0."""
-        for row in search_k_results:
-            assert row["coherence"] <= 0.0
-
-    def test_exclusivity_nonnegative(self, search_k_results):
-        # stm's exclusivity is a FREX summary over the top words (roughly [0, n]),
-        # not a [0, 1] mean.
-        for row in search_k_results:
-            assert row["exclusivity"] >= 0.0 and np.isfinite(row["exclusivity"])
-
-    def test_with_held_out_has_perplexity(self):
-        rng = np.random.default_rng(77)
-        docs = []
-        held = []
-        for _ in range(20):
-            docs.append(list(rng.choice(["alpha", "beta", "gamma"], size=10, replace=True)))
-        for _ in range(5):
-            held.append(list(rng.choice(["alpha", "beta", "gamma"], size=10, replace=True)))
-        results = stm.search_k(
-            docs,
-            ks=[2],
-            held_out=held,
-            iters=100,
-            num_samples=2,
-            sample_interval=5,
-            seed=42,
-        )
-        assert "perplexity" in results[0]
-        assert results[0]["perplexity"] > 0
-
-    def test_all_floats(self, search_k_results):
-        for row in search_k_results:
-            assert isinstance(row["coherence"], float)
-            assert isinstance(row["exclusivity"], float)
-
-    def test_search_k_with_content_covariates(self):
-        rng = np.random.default_rng(101)
-        docs = []
-        for _ in range(15):
-            docs.append(list(rng.choice(["alpha", "beta", "gamma"], size=10, replace=True)))
-        for _ in range(15):
-            docs.append(list(rng.choice(["uno", "dos", "tres"], size=10, replace=True)))
-        
-        # Prevalence design (30, 1)
-        X = np.array([1.0] * 15 + [0.0] * 15, dtype=np.float64).reshape(-1, 1)
-        # Content covariate
-        groups = ["en"] * 15 + ["es"] * 15
-
-        # Running search_k with stm model, prevalence, and content
-        with pytest.warns(UserWarning, match="Exclusivity and coherence calculations"):
-            results = stm.search_k(
-                docs,
-                ks=[2],
-                model="stm",
-                prevalence=X,
-                content=groups,
-                iters=10,
-                seed=42
-            )
-        assert len(results) == 1
-        assert results[0]["k"] == 2
-        assert "coherence" in results[0]
-        assert "exclusivity" in results[0]
-
-        # Also test with non-default coherence type (e.g. c_npmi)
-        with pytest.warns(UserWarning, match="Exclusivity and coherence calculations"):
-            results_npmi = stm.search_k(
-                docs,
-                ks=[2],
-                model="stm",
-                prevalence=X,
-                content=groups,
-                iters=10,
-                seed=42,
-                coherence_type="c_npmi"
-            )
-        assert len(results_npmi) == 1
-        assert results_npmi[0]["coherence_metric"] == "c_npmi"
-        assert -1.0 <= results_npmi[0]["coherence"] <= 1.0
-
 
 def test_stm_beta_init_warm_start():
     """STM accepts a caller-supplied base beta (the warm-start hook, issue #234B):
     injecting the spectral init reproduces the default spectral fit."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=60)
     X = x.reshape(-1, 1)
-    spec = topica.STM(num_topics=2, seed=1)
+    spec = tbci.STM(num_topics=2, seed=1)
     spec.fit(docs, prevalence=X, iters=0)  # pure spectral-init topic-word
-    warm = topica.STM(num_topics=2, seed=1)
+    warm = tbci.STM(num_topics=2, seed=1)
     warm.fit(docs, prevalence=X, iters=10, beta_init=spec.topic_word)
-    default = topica.STM(num_topics=2, seed=1)
+    default = tbci.STM(num_topics=2, seed=1)
     default.fit(docs, prevalence=X, iters=10)
     np.testing.assert_allclose(warm.topic_word, default.topic_word, atol=1e-9)
 
@@ -638,18 +517,18 @@ def test_stm_beta_init_warm_start():
 def test_stm_restarts_returns_best_bound():
     """STM.fit(restarts=N) fits N seeded inits and returns the best-bound model
     (the #871 multi-start reliability guard against catastrophic local optima)."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=60)
     X = x.reshape(-1, 1)
-    single = topica.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=30)
-    multi = topica.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=30, restarts=4)
-    assert isinstance(multi, topica.STM)
+    single = tbci.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=30)
+    multi = tbci.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=30, restarts=4)
+    assert isinstance(multi, tbci.STM)
     assert np.asarray(multi.topic_word).shape == np.asarray(single.topic_word).shape
     # restart 0 reuses the single fit's seed+init, so best-of-N is never worse.
     assert float(multi.bound) >= float(single.bound) - 1e-6
     # every restart inherits the constructor settings (not just num_topics).
-    shrunk = topica.STM(num_topics=2, seed=1, sigma_shrink=0.3).fit(
+    shrunk = tbci.STM(num_topics=2, seed=1, sigma_shrink=0.3).fit(
         docs, prevalence=X, iters=5, restarts=2
     )
     assert shrunk.settings["sigma_shrink"] == 0.3
@@ -657,28 +536,28 @@ def test_stm_restarts_returns_best_bound():
 
 def test_stm_restarts_rejects_beta_init():
     """A fixed beta_init makes every restart identical, so it is rejected."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=40)
     X = x.reshape(-1, 1)
-    b = topica.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=0).topic_word
+    b = tbci.STM(num_topics=2, seed=1).fit(docs, prevalence=X, iters=0).topic_word
     with pytest.raises(ValueError, match="restarts"):
-        topica.STM(num_topics=2, seed=1).fit(docs, prevalence=X, restarts=3, beta_init=b)
+        tbci.STM(num_topics=2, seed=1).fit(docs, prevalence=X, restarts=3, beta_init=b)
 
 
 def test_beta_from_reference_aligns_normalizes_and_seeds():
-    """beta_from_reference maps an external topic-word matrix onto topica's
+    """beta_from_reference maps an external topic-word matrix onto tbci's
     vocabulary (handling permutation + transpose) for beta_init replication (#871)."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=40)
-    corpus = topica.Corpus.from_documents(docs)
+    corpus = tbci.Corpus.from_documents(docs)
     vocab = list(corpus.vocabulary)
     V = len(vocab)
     ref_vocab = vocab[::-1]  # full permutation: every target word present
     beta = rng.random((2, V))
     beta /= beta.sum(axis=1, keepdims=True)
-    out = topica.stm.beta_from_reference(beta, ref_vocab, corpus)
+    out = tbci.core.stm.beta_from_reference(beta, ref_vocab, corpus)
     assert out.shape == (2, V)
     np.testing.assert_allclose(out.sum(axis=1), 1.0, atol=1e-9)
     # a target word's column equals the reference column for that same word.
@@ -686,69 +565,69 @@ def test_beta_from_reference_aligns_normalizes_and_seeds():
     np.testing.assert_allclose(out[:, 0], beta[:, i], atol=1e-12)
     # transposed (V x K) input is detected and fixed.
     np.testing.assert_allclose(
-        topica.stm.beta_from_reference(beta.T, ref_vocab, corpus), out, atol=1e-12
+        tbci.core.stm.beta_from_reference(beta.T, ref_vocab, corpus), out, atol=1e-12
     )
     # usable directly as a warm start.
-    m = topica.STM(num_topics=2, seed=1).fit(docs, prevalence=x.reshape(-1, 1),
+    m = tbci.STM(num_topics=2, seed=1).fit(docs, prevalence=x.reshape(-1, 1),
                                              iters=5, beta_init=out)
     assert np.asarray(m.topic_word).shape == (2, V)
 
 
 def test_beta_from_reference_warns_on_low_overlap():
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, _ = _make_synthetic_corpus(rng, n_per_class=30)
-    corpus = topica.Corpus.from_documents(docs)
+    corpus = tbci.Corpus.from_documents(docs)
     vocab = list(corpus.vocabulary)
     beta = rng.random((2, 2))
     with pytest.warns(UserWarning, match="vocabulary"):
-        topica.stm.beta_from_reference(beta, vocab[:2], corpus)
+        tbci.core.stm.beta_from_reference(beta, vocab[:2], corpus)
 
 
 def test_beta_from_reference_rejects_bad_input():
     """Log-scale, non-finite, zero-row, and duplicate-vocab inputs raise instead of
     silently flattening to a uniform init (#873 review)."""
-    import topica
+    import tbci
     vocab = ["a", "b", "c"]
     good = np.array([[0.2, 0.3, 0.5], [0.6, 0.2, 0.2]])
     with pytest.raises(ValueError, match="exp"):
-        topica.stm.beta_from_reference(np.log(good), vocab, vocab)
+        tbci.core.stm.beta_from_reference(np.log(good), vocab, vocab)
     with pytest.raises(ValueError, match="NaN"):
-        topica.stm.beta_from_reference(np.where(good > 0.5, np.nan, good), vocab, vocab)
+        tbci.core.stm.beta_from_reference(np.where(good > 0.5, np.nan, good), vocab, vocab)
     with pytest.raises(ValueError, match="all-zero"):
-        topica.stm.beta_from_reference(np.array([[0.0, 0.0, 0.0], [0.6, 0.2, 0.2]]), vocab, vocab)
+        tbci.core.stm.beta_from_reference(np.array([[0.0, 0.0, 0.0], [0.6, 0.2, 0.2]]), vocab, vocab)
     with pytest.raises(ValueError, match="duplicate"):
-        topica.stm.beta_from_reference(good, ["a", "a", "b"], vocab)
+        tbci.core.stm.beta_from_reference(good, ["a", "a", "b"], vocab)
 
 
 @pytest.mark.parametrize("bad", [0, -1, None, 2.7, "3", True])
 def test_stm_restarts_validates(bad):
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=20)
     with pytest.raises((TypeError, ValueError), match="restarts"):
-        topica.STM(num_topics=2).fit(docs, prevalence=x.reshape(-1, 1), iters=2, restarts=bad)
+        tbci.STM(num_topics=2).fit(docs, prevalence=x.reshape(-1, 1), iters=2, restarts=bad)
 
 
 @pytest.mark.parametrize("bad", [-0.1, 1.0, float("nan")])
 def test_stm_anchor_floor_validates(bad):
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=20)
     with pytest.raises(ValueError, match="spectral_anchor_min_doc_frac"):
-        topica.STM(num_topics=2).fit(docs, prevalence=x.reshape(-1, 1), iters=2,
+        tbci.STM(num_topics=2).fit(docs, prevalence=x.reshape(-1, 1), iters=2,
                                      spectral_anchor_min_doc_frac=bad)
 
 
 def test_stm_anchor_floor_default_is_inert_on_small_corpora():
     """Below ~333 documents the default 0.3% floor is one document, so the spectral
     init (and the fit) equals the unfloored R-stm path exactly (#874)."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=60)
     X = x.reshape(-1, 1)
-    a = topica.STM(num_topics=3).fit(docs, prevalence=X, iters=5)
-    b = topica.STM(num_topics=3).fit(docs, prevalence=X, iters=5,
+    a = tbci.STM(num_topics=3).fit(docs, prevalence=X, iters=5)
+    b = tbci.STM(num_topics=3).fit(docs, prevalence=X, iters=5,
                                      spectral_anchor_min_doc_frac=0.0)
     np.testing.assert_array_equal(np.asarray(a.topic_word), np.asarray(b.topic_word))
 
@@ -756,11 +635,11 @@ def test_stm_anchor_floor_default_is_inert_on_small_corpora():
 def test_content_kappa_reconstructs_content_beta():
     """SAGE kappa decomposition (issue #237): m + kappa_topic + kappa_cov +
     kappa_interaction, softmax over words, reproduces the per-group topic-word."""
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=60)
     groups = ["a" if xi == 1 else "b" for xi in x]
-    m = topica.STM(num_topics=2, seed=1)
+    m = tbci.STM(num_topics=2, seed=1)
     m.fit(docs, content=groups, iters=40)
     ck = m.content_kappa
     K, V, G = m.num_topics, len(m.vocabulary), len(m.groups)
@@ -778,24 +657,24 @@ def test_content_kappa_reconstructs_content_beta():
 
 
 def test_content_kappa_requires_content():
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=40)
-    m = topica.STM(num_topics=2, seed=1)
+    m = tbci.STM(num_topics=2, seed=1)
     m.fit(docs, prevalence=x.reshape(-1, 1), iters=20)  # prevalence, no content
     with pytest.raises(RuntimeError, match="without content"):
         _ = m.content_kappa
 
 
 def test_content_kappa_save_load(tmp_path):
-    import topica
+    import tbci
     rng = np.random.default_rng(0)
     docs, x = _make_synthetic_corpus(rng, n_per_class=50)
     groups = ["a" if xi == 1 else "b" for xi in x]
-    m = topica.STM(num_topics=2, seed=1)
+    m = tbci.STM(num_topics=2, seed=1)
     m.fit(docs, content=groups, iters=30)
     p = str(tmp_path / "m.tt")
     m.save(p)
-    loaded = topica.STM.load(p)
+    loaded = tbci.STM.load(p)
     for key in ("m", "kappa_topic", "kappa_cov", "kappa_interaction"):
         np.testing.assert_allclose(m.content_kappa[key], loaded.content_kappa[key])

@@ -1,4 +1,4 @@
-"""Tests for topica.predicted_prevalence.
+"""Tests for tbci.shared.effects.predicted_prevalence.
 
 Coverage:
 - STM: continuous curve and difference contrast (closes #35).
@@ -17,8 +17,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-import topica
-from topica.stm import _pooled_coefficients, estimate_effect, predicted_prevalence
+import tbci
+from tbci.shared.effects import _pooled_coefficients, estimate_effect, predicted_prevalence
 
 pd = pytest.importorskip("pandas")
 pytest.importorskip("formulaic")
@@ -63,7 +63,7 @@ def _make_docs_continuous(n=100, seed=1):
 @pytest.fixture(scope="module")
 def lda_model():
     docs, treat = _make_docs(n=100, seed=0)
-    m = topica.LDA(2, seed=1)
+    m = tbci.LDA(2, seed=1)
     m.fit(docs, iters=200)
     return m, treat
 
@@ -72,7 +72,7 @@ def lda_model():
 def stm_model():
     docs, treat = _make_docs(n=100, seed=0)
     X = treat.reshape(-1, 1)
-    m = topica.STM(2, seed=1)
+    m = tbci.STM(2, seed=1)
     m.fit(docs, X, prevalence_names=["treat"], iters=50)
     return m, treat
 
@@ -81,7 +81,7 @@ def stm_model():
 def stm_continuous_model():
     docs, x = _make_docs_continuous(n=100, seed=1)
     X = x.reshape(-1, 1)
-    m = topica.STM(2, seed=2)
+    m = tbci.STM(2, seed=2)
     m.fit(docs, X, prevalence_names=["x"], iters=50)
     return m, x
 
@@ -91,7 +91,7 @@ def keyatm_cov_model():
     docs, treat = _make_docs(n=100, seed=0)
     keywords = {"economics": ECON[:3], "military": MIL[:3]}
     X = treat.reshape(-1, 1)
-    m = topica.KeyATM(keywords, num_topics=2, seed=1)
+    m = tbci.KeyATM(keywords, num_topics=2, seed=1)
     m.fit(docs, covariates=X, feature_names=["treat"], iters=300)
     return m, treat
 
@@ -108,7 +108,7 @@ class TestLDA:
                                        at={"treat": 0.0}, nsims=10, n_sim=200, seed=0)
         assert isinstance(result, list)
         assert len(result) == 2  # two topics
-        assert all(isinstance(r, topica.PredictedPrevalence) for r in result)
+        assert all(isinstance(r, tbci.shared.effects.PredictedPrevalence) for r in result)
 
     def test_at_mode_value(self, lda_model):
         m, treat = lda_model
@@ -391,8 +391,8 @@ class TestSplineKnotReuse:
     def test_spline_uses_training_knots(self):
         """The basis evaluated on a subset of the training range must match the
         manually computed basis that uses the full-training-data knots."""
-        from topica.formulas import _KnotCapturingContext, design_matrix, design_matrix_predict
-        from topica.stm import spline
+        from tbci.shared.formulas import _KnotCapturingContext, design_matrix, design_matrix_predict
+        from tbci.shared.design import spline
 
         x_train = np.linspace(0.0, 10.0, 50)
         df_train = pd.DataFrame({"x": x_train})
@@ -421,7 +421,7 @@ class TestSplineKnotReuse:
     def test_naive_spline_would_differ(self):
         """Confirm the bug we guard against: naive re-evaluation of spline on the
         prediction grid produces different basis values than training knots."""
-        from topica.stm import spline
+        from tbci.shared.design import spline
 
         x_train = np.linspace(0.0, 10.0, 50)
         x_new = np.array([2.0, 5.0, 8.0])
@@ -461,7 +461,7 @@ class TestRefactorInvariance:
         """_pooled_coefficients returns (beta, Sigma, r2) with Sigma being
         a full (p, p) matrix, not just a diagonal."""
         import numpy as np
-        from topica.stm import _pooled_coefficients
+        from tbci.shared.effects import _pooled_coefficients
 
         rng = np.random.default_rng(42)
         n, p_raw = 50, 2
@@ -489,7 +489,7 @@ class TestRefactorInvariance:
     def test_estimate_effect_composition_still_works(self, stm_model):
         m, treat = stm_model
         X = treat.reshape(-1, 1)
-        from topica.stm import posterior_theta_samples
+        from tbci.shared.effects import posterior_theta_samples
         draws = posterior_theta_samples(m, nsims=20, seed=1)
         effects = estimate_effect(draws, X=X, feature_names=["treat"])
         assert len(effects) == m.num_topics
@@ -504,18 +504,18 @@ class TestRefactorInvariance:
 
 class TestExports:
     def test_toplevel_export(self):
-        assert hasattr(topica, "predicted_prevalence")
-        assert hasattr(topica, "PredictedPrevalence")
-        assert topica.predicted_prevalence is topica.stm.predicted_prevalence
-        assert topica.predicted_prevalence is topica.effects.predicted_prevalence
+        assert hasattr(tbci, "predicted_prevalence")
+        assert hasattr(tbci, "PredictedPrevalence")
+        assert tbci.shared.effects.predicted_prevalence is tbci.core.stm.predicted_prevalence
+        assert tbci.shared.effects.predicted_prevalence is tbci.shared.effects.effects.predicted_prevalence
 
     def test_stm_module_export(self):
-        assert hasattr(topica.stm, "predicted_prevalence")
-        assert hasattr(topica.stm, "PredictedPrevalence")
+        assert hasattr(tbci.stm, "predicted_prevalence")
+        assert hasattr(tbci.stm, "PredictedPrevalence")
 
     def test_effects_module_export(self):
-        assert hasattr(topica.effects, "predicted_prevalence")
-        assert hasattr(topica.effects, "PredictedPrevalence")
+        assert hasattr(tbci.shared.effects.effects, "predicted_prevalence")
+        assert hasattr(tbci.shared.effects.effects, "PredictedPrevalence")
 
 
 # ---------------------------------------------------------------------------
@@ -569,7 +569,7 @@ def _make_docs_party(n=120, seed=7):
 def lda_party_model():
     """LDA fitted on docs with a categorical 'party' covariate."""
     docs, parties, years = _make_docs_party(n=120, seed=7)
-    m = topica.LDA(2, seed=3)
+    m = tbci.LDA(2, seed=3)
     m.fit(docs, iters=200)
     meta = pd.DataFrame({"party": parties, "year": years})
     return m, meta
@@ -776,8 +776,8 @@ def test_spline_ci_is_scale_invariant():
         docs.append(rng.choice(heavy, 9).tolist() + rng.choice(light, 3).tolist())
     meta = pd.DataFrame({"day": day, "day_k": day / 1000.0})
 
-    m_raw = topica.STM(2, seed=5).fit(docs, formula="~ spline(day, df=4)", data=meta, iters=60)
-    m_k = topica.STM(2, seed=5).fit(docs, formula="~ spline(day_k, df=4)", data=meta, iters=60)
+    m_raw = tbci.STM(2, seed=5).fit(docs, formula="~ spline(day, df=4)", data=meta, iters=60)
+    m_k = tbci.STM(2, seed=5).fit(docs, formula="~ spline(day_k, df=4)", data=meta, iters=60)
     kw = dict(npoints=25, nsims=20, n_sim=800, seed=0)
     raw = predicted_prevalence(m_raw, formula="~ spline(day, df=4)", data=meta, continuous="day", **kw)
     scaled = predicted_prevalence(m_k, formula="~ spline(day_k, df=4)", data=meta, continuous="day_k", **kw)

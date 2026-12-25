@@ -6,7 +6,7 @@ lambda -- and therefore invariant to the sampling controls. It is also None when
 lambda was never optimized to a stationary point."""
 import numpy as np
 import pytest
-import topica
+import tbci
 
 
 def _corpus(seed=0, n=120, k=3, block=6):
@@ -32,7 +32,7 @@ def _corpus(seed=0, n=120, k=3, block=6):
 
 def _fit(sampler, num_samples, sample_interval, **kw):
     docs, feats = _corpus()
-    m = topica.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20,
+    m = tbci.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20,
                    sampler=sampler, **kw)
     m.fit(docs, features=feats, iters=80, num_samples=num_samples,
           sample_interval=sample_interval, keep_theta_draws=False)
@@ -68,7 +68,7 @@ def test_cvb0_se_is_invariant_to_trailing_non_optimize_sweeps():
     docs, feats = _corpus()
 
     def fit(iters):
-        m = topica.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20,
+        m = tbci.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20,
                        sampler="cvb0")
         m.fit(docs, features=feats, iters=iters, keep_theta_draws=False)
         return m
@@ -90,7 +90,7 @@ def test_no_optimization_yields_no_se():
     # optimize_interval=0 disables lambda optimization entirely: an observed-
     # information SE would be meaningless, so it must be None rather than fabricated.
     docs, feats = _corpus()
-    m = topica.DMR(num_topics=3, seed=42, optimize_interval=0, burn_in=20)
+    m = tbci.DMR(num_topics=3, seed=42, optimize_interval=0, burn_in=20)
     m.fit(docs, features=feats, iters=60, num_samples=2, sample_interval=10,
           keep_theta_draws=False)
     assert m.feature_effect_se is None
@@ -99,7 +99,7 @@ def test_no_optimization_yields_no_se():
 def test_zero_lbfgs_iters_yields_no_se():
     # lbfgs_iters=0 means lambda can never reach a stationary point.
     docs, feats = _corpus()
-    m = topica.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20, lbfgs_iters=0)
+    m = tbci.DMR(num_topics=3, seed=42, optimize_interval=10, burn_in=20, lbfgs_iters=0)
     m.fit(docs, features=feats, iters=60, num_samples=2, sample_interval=10,
           keep_theta_draws=False)
     assert m.feature_effect_se is None

@@ -1,7 +1,15 @@
-"""Shared fixtures for the topica test suite."""
+"""Shared fixtures for the tbci test suite."""
+from __future__ import annotations
+
+import sys
+from pathlib import Path
 
 import pytest
-from topica import Corpus
+from tbci import Corpus
+
+PARITY = Path(__file__).resolve().parents[1] / "parity"
+if str(PARITY) not in sys.path:
+    sys.path.insert(0, str(PARITY))
 
 
 def pytest_configure(config: pytest.Config) -> None:
