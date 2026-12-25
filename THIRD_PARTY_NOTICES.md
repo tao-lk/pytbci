@@ -1,6 +1,6 @@
 # 第三方代码与许可证声明
 
-本仓库主体使用顶层 `LICENSE` 中的许可证。`tbci.empirical` 中来自上游项目的算法与代码片段按下列来源逐项声明，未被复制的项目仅作为测试期金标准或公式参考，不随本包分发。
+本仓库主体使用顶层 `LICENSE` 中的许可证。`tbci.empirical` 中来自上游项目的算法与代码片段按下列来源逐项声明，未被复制的项目仅作为测试期金标准或公式参考，不随本包分发。本文件保留在源码仓库供许可证审查，由 `pyproject.toml` 的 `exclude` 排除出 wheel，不随发行包分发。
 
 ## StatsPAI
 
@@ -44,7 +44,7 @@ SOFTWARE.
 
 - 版本与来源：本地源码 `F:\因果学习算法包\03_准实验与计量\linearmodels`，版本 7.1，Git 提交 `7864297`；测试环境另安装 4.31 用于 Python 3.8 对照。
 - 许可证：BSD 三条款风格许可证，Copyright (c) 2017 Kevin Sheppard。
-- 使用方式：作为 OLS、WLS、稳健与聚类协方差、IV2SLS 与诊断、面板固定效应的公式和语义参考；没有直接复制源码文件，`_linalg.py`、`ols.py`、`iv.py`、`panel.py` 为独立 NumPy 实现。
+- 使用方式：作为 OLS、WLS、稳健与聚类协方差、IV2SLS 的pinv与QR求解、IV诊断、面板固定效应及Driscoll-Kraay与实体自相关协方差的公式和语义参考；没有直接复制源码文件，`_linalg.py`、`ols.py`、`iv.py`、`panel.py` 为独立 NumPy 实现。
 - 上游许可证全文：
 
 ```text

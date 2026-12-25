@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pytbci"
-version = "0.0.3"
+version = "0.0.4"
 description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
 readme = "README.md"
 license = { file = "LICENSE" }
@@ -27,6 +27,9 @@ include = [
     "python/tbci/shared/_data/stopwords_merged_manifest.json",
     "python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt",
     "python/tbci/shared/datasets/_data/*.csv",
+]
+exclude = [
+    "THIRD_PARTY_NOTICES.md",
 ]
 
 [tool.pytest.ini_options]
