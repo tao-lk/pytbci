@@ -9,7 +9,8 @@ __pycache__/
 .mypy_cache/
 .venv*/
 *.egg-info/
-/parity/data/
+/parity/data/*
+!/parity/data/poliblog.csv
 .upstream_deps/
 
 # 本地发布凭据与配置，不随公开仓库分发
