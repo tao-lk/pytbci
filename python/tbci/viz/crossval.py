@@ -132,7 +132,7 @@ class CrossValidationPlot(Panel):
             ax.set_xlim(-0.5, 0.5)
             ax.set_xticks([])
             ax.set_title(
-                f"{label} · {hint}", loc="left", fontsize=10.6,
+                f"{label} · {hint}", loc="center", fontsize=10.6,
                 color=t["ink_soft"], pad=8,
             )
             ax.set_ylabel(label, fontsize=10.6, color=t["muted"])
@@ -182,7 +182,7 @@ class CrossValidationPlot(Panel):
         ax.invert_yaxis()
         ax.tick_params(axis="y", length=0, pad=8)
         ax.set_xlabel(theme.tr("Sign agreement", "符号一致率"), fontsize=9.8, color=t["muted"])
-        ax.set_title(theme.tr("Covariate-effect sign agreement", "协变量效应符号一致率"), loc="left", fontsize=10.6,
+        ax.set_title(theme.tr("Covariate-effect sign agreement", "协变量效应符号一致率"), loc="center", fontsize=10.6,
                      color=t["ink_soft"], pad=8)
 
         ax = axes[1]
@@ -210,7 +210,7 @@ class CrossValidationPlot(Panel):
         ax.invert_yaxis()
         ax.tick_params(axis="y", length=0)
         ax.set_xlabel(theme.tr("Magnitude correlation · Pearson r", "幅度相关 · Pearson r"), fontsize=9.8, color=t["muted"])
-        ax.set_title(theme.tr("Covariate-effect magnitude correlation", "协变量效应幅度相关"), loc="left",
+        ax.set_title(theme.tr("Covariate-effect magnitude correlation", "协变量效应幅度相关"), loc="center",
                      fontsize=10.6, color=t["ink_soft"], pad=8)
         sub = (
             theme.tr("Covariate-effect stability, not predictive coverage · ", "协变量效应稳定性，非预测覆盖 · ") +
@@ -265,7 +265,7 @@ class CrossValidationPlot(Panel):
                 )
             ax.set_xlabel(theme.tr("Predicted · out-of-fold", "预测值 · 折外"), fontsize=9.8, color=t["muted"])
             ax.set_ylabel(theme.tr("Observed", "观测值"), fontsize=9.8, color=t["muted"])
-            ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="left", fontsize=10.6,
+            ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="center", fontsize=10.6,
                          color=t["ink_soft"], pad=8)
             theme.auto_legend(
                 ax, frameon=True, facecolor=t["surface"],
@@ -324,6 +324,6 @@ class CrossValidationPlot(Panel):
         ax.set_xticklabels([label for label, _, _ in available], fontsize=10.6, color=t["ink_soft"])
         ax.set_xlim(-0.55, len(available) - 0.45)
         ax.set_ylabel(theme.tr("Per-fold value", "逐折取值"), fontsize=9.8, color=t["muted"])
-        ax.set_title(theme.tr("Per-fold error spread", "逐折误差分布"), loc="left", fontsize=10.6,
+        ax.set_title(theme.tr("Per-fold error spread", "逐折误差分布"), loc="center", fontsize=10.6,
                      color=t["ink_soft"], pad=8)
         ax.margins(y=0.2)

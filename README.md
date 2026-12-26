@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 的发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.4`。核心数值计算由 Rust crate `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。它把主题模型、主题测量结果、因果适配层与计量估计器放进同一套可复现流程，同时保持核心导入轻量，运行期硬依赖只有 NumPy。
+`pytbci` 的发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.5`。核心数值计算由 Rust crate `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。它把主题模型、主题测量结果、因果适配层与计量估计器放进同一套可复现流程，同时保持核心导入轻量，运行期硬依赖只有 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 

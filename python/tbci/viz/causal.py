@@ -615,7 +615,7 @@ class CATEPlot(Panel):
         left.axvline(mean_cate, color=t["accent"], lw=1.8, zorder=4)
         left.set_xlabel(theme.tr("Estimated CATE", "估计CATE"))
         left.set_ylabel(theme.tr("Frequency", "频数"))
-        left.set_title(theme.tr("Distribution", "CATE分布"), loc="left",
+        left.set_title(theme.tr("Distribution", "CATE分布"), loc="center",
                        fontsize=10.6, color=t["ink_soft"], pad=8)
 
         theme.style_axes(right, grid="y", spines=("top", "right"))
@@ -632,7 +632,7 @@ class CATEPlot(Panel):
                 ys[c].std(ddof=1) / np.sqrt(max(c.size, 1)) if c.size > 1 else 0.0
                 for c in chunks
             ])
-            lo = np.clip(bmean - 1.96 * bse, None, None)
+            lo = bmean - 1.96 * bse
             hi = bmean + 1.96 * bse
             right.scatter(xs, ys, s=9, color=t["primary"], alpha=0.18,
                           linewidths=0, zorder=1)
@@ -642,7 +642,7 @@ class CATEPlot(Panel):
                            elinewidth=1.0, capsize=2.0, zorder=3)
             right.set_xlabel(self._covariate_name)
             right.set_title(theme.tr("CATE by covariate", "CATE随协变量变化"),
-                            loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
+                            loc="center", fontsize=10.6, color=t["ink_soft"], pad=8)
         else:
             sorted_cate = np.sort(cate)
             share = np.arange(1, sorted_cate.size + 1) / sorted_cate.size
@@ -651,7 +651,7 @@ class CATEPlot(Panel):
             right.axvline(mean_cate, color=t["accent"], lw=1.5, ls=(0, (3, 2)), zorder=1)
             right.set_xlabel(theme.tr("Estimated CATE", "估计CATE"))
             right.set_ylabel(theme.tr("Cumulative share", "累计占比"))
-            right.set_title(theme.tr("Sorted CATE", "CATE排序曲线"), loc="left",
+            right.set_title(theme.tr("Sorted CATE", "CATE排序曲线"), loc="center",
                             fontsize=10.6, color=t["ink_soft"], pad=8)
         right.axhline(0.0, color=t["zero"], lw=1.0, zorder=1)
         right.axhline(mean_cate, color=t["accent"], lw=1.2, ls=(0, (3, 2)), zorder=2)
@@ -720,13 +720,13 @@ class SyntheticControlPlot(Panel):
         theme.auto_legend(top, frameon=False, ncol=2)
         top.set_title(theme.tr("Observed and counterfactual trajectory",
                                "观测轨迹与反事实轨迹"),
-                      loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
+                      loc="center", fontsize=10.6, color=t["ink_soft"], pad=8)
         bottom.axhline(0.0, color=t["zero"], lw=1.0, zorder=1)
         bottom.plot(x, self._gap, color=t["accent"], lw=1.8, zorder=3)
         bottom.fill_between(x, 0.0, self._gap, color=t["accent"], alpha=0.13, lw=0)
         bottom.set_ylabel(theme.tr("Gap", "差距"))
         bottom.set_title(theme.tr("Treated minus synthetic", "处理单位减合成控制"),
-                         loc="left", fontsize=10.6, color=t["ink_soft"], pad=8)
+                         loc="center", fontsize=10.6, color=t["ink_soft"], pad=8)
         if numeric:
             bottom.set_xlabel(theme.tr("Time", "时间"))
         else:

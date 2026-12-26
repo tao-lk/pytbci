@@ -93,7 +93,7 @@ class PermutationTestPlot(Panel):
             else:
                 panel_title = f"{result.topic} · {_short(result.topic_name)}"
             ax.set_title(
-                panel_title, loc="left",
+                panel_title, loc="center",
                 fontsize=10.6, color=t["ink_soft"], pad=7,
             )
             if row == nrows - 1:

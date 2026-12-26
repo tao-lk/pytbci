@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.0.4
+version: 0.0.5
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。做主题建模、13个内置主题模型的选型与拟合、主题词表与文档主题分布读取、结果导出、主题可视化与Dashboard、五角色因果适配层、外置主题模型接入、计量与因果识别估计时先读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为结果/中介/暴露/混杂/机制、因果适配层、DML、断点回归、合成控制或面板DiD时使用。

@@ -525,6 +525,41 @@ def test_panel_titles_are_centered_and_large(lda):
     plt.close(fig)
 
 
+def test_every_subplot_heading_is_centered():
+    import ast
+    from pathlib import Path
+
+    root = Path(viz.__file__).parent
+    offenders = []
+    for path in sorted(root.glob("*.py")):
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if not isinstance(func, ast.Attribute) or func.attr != "set_title":
+                continue
+            for keyword in node.keywords:
+                if (
+                    keyword.arg == "loc"
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value == "left"
+                ):
+                    offenders.append(f"{path.name}:{node.lineno}")
+    assert not offenders
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    rows = [
+        {"k": 2, "coherence": -12.0, "exclusivity": 5.0, "perplexity": 100.0},
+        {"k": 4, "coherence": -10.0, "exclusivity": 6.0, "perplexity": 95.0},
+    ]
+    fig = viz.search_k(rows).to_png(None)
+    titled = [ax for ax in fig.axes if ax.get_title()]
+    assert titled
+    assert all(abs(float(ax.title.get_position()[0]) - 0.5) < 1e-6 for ax in titled)
+    plt.close(fig)
+
+
 def test_auto_legend_anchors_inside_axes_away_from_lines():
     plt = pytest.importorskip("matplotlib.pyplot")
     fig, ax = plt.subplots(figsize=(5.0, 3.4), layout="constrained")

@@ -172,7 +172,7 @@ class PrevalencePlot(Panel):
             else:
                 ax_title = f"{result.topic} · {result.topic_name}"
             ax.set_title(
-                ax_title, loc="left",
+                ax_title, loc="center",
                 fontsize=10.6, color=t["ink_soft"], pad=7,
             )
             if row == nrows - 1:

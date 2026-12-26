@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "pytbci"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "bincode",
  "flate2",
@@ -542,7 +542,7 @@ checksum = "61c41af27dd6d1e27b1b16b489db798443478cef1f06a660c96db617ba5de3b1"
 
 [[package]]
 name = "tbci-core"
-version = "0.0.4"
+version = "0.0.5"
 dependencies = [
  "rand",
  "rand_chacha",

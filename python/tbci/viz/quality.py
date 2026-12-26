@@ -279,7 +279,7 @@ class SearchK(Panel):
                     )
             ax.set_ylabel(label, fontsize=10.6, color=t["ink_soft"])
             ax.set_title(
-                f"{label} · {hint}", loc="left", fontsize=10.6,
+                f"{label} · {hint}", loc="center", fontsize=10.6,
                 color=t["muted"], pad=8,
             )
 
