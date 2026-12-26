@@ -1,4 +1,4 @@
-"""Contracts of the five-role causal layer (tbci.causal)."""
+"""Contracts of the five causal roles in tbci.causal."""
 
 from __future__ import annotations
 

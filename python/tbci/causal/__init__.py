@@ -1,4 +1,4 @@
-"""Five-role causal adaptation layer over tbci topic measurements."""
+"""Organization of tbci topic measurements into five causal roles."""
 
 from __future__ import annotations
 

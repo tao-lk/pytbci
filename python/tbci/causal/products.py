@@ -1,4 +1,4 @@
-"""Causal measurement products shared by the five-role causal layer."""
+"""Causal measurement results shared by the five causal roles."""
 
 from __future__ import annotations
 

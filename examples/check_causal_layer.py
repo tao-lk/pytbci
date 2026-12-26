@@ -1,4 +1,4 @@
-"""Check the five-role causal layer on fitted native topic models."""
+"""Check the five causal roles on fitted native topic models."""
 
 from __future__ import annotations
 

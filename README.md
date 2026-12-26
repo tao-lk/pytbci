@@ -2,17 +2,17 @@
 
 # pytbci
 
-**面向文本因果推断的主题测量、因果适配与计量识别工具包**
+**面向文本因果推断的主题测量、因果角色分类与计量识别工具包**
 
-`Python 3.8–3.12` · `13 个主题模型` · `五角色因果适配` · `NumPy 因果估计器` · `Apache-2.0`
+`Python 3.8–3.12` · `13 个主题模型` · `五类因果角色` · `NumPy 因果估计器` · `Apache-2.0`
 
 </div>
 
-`pytbci` 的发行名为 `pytbci`，导入名为 `tbci`，当前版本 `0.0.5`。核心数值计算由 Rust crate `tbci-core` 提供，Python 绑定通过单个 `cp38-abi3` wheel 覆盖 CPython 3.8 至 3.12。它把主题模型、主题测量结果、因果适配层与计量估计器放进同一套可复现流程，同时保持核心导入轻量，运行期硬依赖只有 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.0.5`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
-图 1　pytbci 的分层结构与数据流。输入文本与结构化字段进入主题测量层，主题结果可直接读取、导出和可视化，也可经五角色因果适配层接入 `tbci.empirical` 或外部因果估计器；随包 skill 在导入时按版本同步到用户目录。
+图 1　pytbci 的分层结构与数据流。输入文本与结构化字段进入主题测量模块；主题结果可直接读取、导出和可视化，也可通过五类因果角色模块与 `tbci.empirical` 或外部因果估计器衔接。随包提供的 skill 在导入时按版本同步至用户目录。
 
 ## 目录
 
@@ -21,25 +21,25 @@
 3. [快速开始](#3-快速开始)
 4. [13 个主题模型总览](#4-13-个主题模型总览)
 5. [文本预处理与停用词](#5-文本预处理与停用词)
-6. [五角色因果适配层](#6-五角色因果适配层)
+6. [五类因果角色模块](#6-五类因果角色模块)
 7. [计量与因果识别子包](#7-计量与因果识别子包)
 8. [示例与模板数据集](#8-示例与模板数据集)
-9. [等价性验证与边界](#9-等价性验证与边界)
+9. [等价性验证与适用范围](#9-等价性验证与适用范围)
 10. [结果导出](#10-结果导出)
 11. [可视化](#11-可视化)
-12. [保存格式与兼容](#12-保存格式与兼容)
-13. [不确定性边界](#13-不确定性边界)
+12. [保存格式与兼容性](#12-保存格式与兼容性)
+13. [不确定性适用范围](#13-不确定性适用范围)
 14. [文档与许可](#14-文档与许可)
 
 ## 1. 项目定位
 
-pytbci 面向三类任务：
+pytbci 面向三类研究任务：
 
-- **主题建模**：13 个原生主题模型覆盖无监督探索、协变量驱动、动态演化、关键词锚定、情感话语与监督主题模型。
-- **因果衔接**：`tbci.causal` 把主题分布整理成结果、中介、暴露、混杂与机制五类测量与设计产物，明确标记主题比例不确定性的来源。
-- **因果识别**：`tbci.empirical` 提供纯 NumPy 的线性模型、工具变量、面板与 DiD、断点回归、倾向得分、匹配、双重机器学习、元学习器、合成控制、因果发现与因果森林。
+- **主题建模**：13 个原生主题模型涵盖无监督探索、协变量解释、动态演化、关键词锚定、情感话语与监督主题模型。
+- **因果角色分类**：`tbci.causal` 将主题测量结果整理为五类因果角色，即暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism，并明确标识主题比例不确定性的来源。
+- **因果识别**：`tbci.empirical` 提供纯 NumPy 实现的线性模型、工具变量、面板数据与双重差分、断点回归、倾向得分、匹配、双重机器学习、元学习器、合成控制、因果发现与因果森林。
 
-设计上把“主题测量”“因果适配”“因果估计”和“呈现导出”分开：只做主题建模时无需进入因果层；做因果学习时也不强制使用内置主题模型，外部模型矩阵或适配器可以直接接入；结果导出与可视化都可以独立使用。
+设计上将主题测量、因果角色分类、因果估计与结果呈现彼此分离。仅进行主题建模时不需要使用因果角色模块；进行因果分析时也不强制使用内置主题模型，外部主题模型结果或转换器可直接用于后续分析；结果导出与可视化均可独立使用。
 
 ## 2. 安装
 
@@ -55,9 +55,9 @@ maturin develop --release
 
 ### 2.1 可选依赖
 
-| extra | 用途 |
+| 依赖组 extra | 用途 |
 | --- | --- |
-| `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 出图 |
+| `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 绘图 |
 | `formula` | `formulaic`，用于公式接口 |
 | `data` | `pandas`，用于 DataFrame 输入输出 |
 | `test` | `pytest` 与 `scipy`，用于测试与 Hungarian 对齐 |
@@ -67,18 +67,18 @@ pip install "pytbci[viz]"
 pip install "pytbci[formula,data]"
 ```
 
-### 2.2 随包 agent skill
+### 2.2 随包分发的 agent skill
 
-`python/tbci/skills/tbci/SKILL.md` 随 wheel 分发，`references/` 下四份细则一并打包：`models.md`、`causal-empirical.md`、`viz-export.md`、`pitfalls.md`。`import tbci` 时按 `tbci.__version__` 同步到 `~/.agents/skills/tbci`，已存在同版本时不覆盖。
+`python/tbci/skills/tbci/SKILL.md` 随 wheel 分发，`references/` 下四份参考文档一并打包：`models.md`、`causal-empirical.md`、`viz-export.md` 与 `pitfalls.md`。执行 `import tbci` 时，包按 `tbci.__version__` 将 skill 同步至 `~/.agents/skills/tbci`；目标目录已存在相同版本时不覆盖。
 
-设置环境变量 `TBCI_NO_SKILL=1` 可关闭自动同步。改了 skill 但未升包版本时，显式刷新：
+设置环境变量 `TBCI_NO_SKILL=1` 可关闭自动同步。修改 skill 但未提升包版本时，可显式刷新：
 
 ```python
 import tbci
 tbci._skill_install.install(tbci.__version__, force=True)
 ```
 
-skill 的作用是让使用本项目的编码助手先读选路、口径与最小可跑代码，再按需展开模型、因果、可视化与排错细则。它只使用仓库内相对路径，不改变 `tbci.__all__` 的公开面。
+skill 用于指导使用本项目的编码助手先确认模型选择、参数定义与最小可运行示例，再按需查阅模型、因果推断、可视化与故障诊断细则。skill 仅使用仓库内相对路径，不改变 `tbci.__all__` 的公共接口范围。
 
 ## 3. 快速开始
 
@@ -112,47 +112,47 @@ print(m.top_words(5))
 print(m.model_family)
 ```
 
-拟合后先读四个面：`topic_word` 是主题词矩阵，`doc_topic` 是文档主题比例，`vocabulary` 是词表，`top_words(n)` 是每主题前 `n` 个词。主题模型输出的是词项共现模式，不是自动完成的理论构念；主题命名需要结合主题词、代表文档与领域知识。
+拟合完成后应读取四项基本结果：`topic_word` 为主题-词项矩阵，`doc_topic` 为文档-主题分布，`vocabulary` 为词表，`top_words(n)` 为每个主题的前 `n` 个词项。主题模型输出的是词项共现的统计模式，不自动等同于理论构念；主题命名应结合主题词项、代表文档与领域知识完成。
 
 ![LDA 主题气泡图](docs/images/topic_bubble.png)
 
-图 2　中文模板数据上的 LDA 主题气泡图。气泡面积编码主题占比，配合主题词表与相似度矩阵检查主题健康度，再决定命名、合并或调整主题数。
+图 2　中文模板数据上的 LDA 主题气泡图。气泡面积表示主题比例，应结合主题词项表与相似度矩阵检查主题质量，再确定主题命名、主题合并或主题数调整。
 
 ## 4. 13 个主题模型总览
 
-| 档位 | 模型 | 定位 | `model_family` | 主题比例不确定性 |
+| 类别 | 模型 | 定位 | `model_family` | 主题比例不确定性来源 |
 | --- | --- | --- | --- | --- |
 | core | `STM` | 结构与内容协变量主题模型 | `logistic_normal` | 后验抽样，`posterior_theta_samples` |
-| core | `KeyATM` | 关键词锚定主题模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
-| core | `STS` | 情感话语扩展主题模型 | `logistic_normal` | 后验抽样，含主题与情感维度校验 |
-| design | `DMR` | 协变量驱动主题流行率模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
-| design | `GDMR` | 连续元数据光滑主题密度模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
-| design | `SAGE` | 内容调节与措辞差异模型 | `dirichlet` | 主题比例有后验，词分布为变分点估计 |
-| design | `DTM` | 动态主题模型 | `none` | 无主题比例后验，需外部 bootstrap |
-| design | `DETM` | 动态嵌入主题模型 | `none` | 无主题比例后验，需外部 bootstrap |
-| design | `TopicsOverTime` | 时间连续主题流行率模型 | `none` | 无主题比例后验，需外部 bootstrap |
-| measure | `LDA` | 无监督主题模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
+| core | `KeyATM` | 关键词锚定主题模型 | `dirichlet` | 后验抽样，优先读取 `theta_draws` |
+| core | `STS` | 情感话语扩展主题模型 | `logistic_normal` | 后验抽样，包含主题维度与情感维度 |
+| design | `DMR` | 协变量驱动的主题流行率模型 | `dirichlet` | 后验抽样，优先读取 `theta_draws` |
+| design | `GDMR` | 连续元数据光滑主题密度模型 | `dirichlet` | 后验抽样，优先读取 `theta_draws` |
+| design | `SAGE` | 内容调节与措辞差异模型 | `dirichlet` | 主题比例具有后验抽样，词项分布为变分点估计 |
+| design | `DTM` | 动态主题模型 | `none` | 无主题比例后验抽样，需外部自助抽样 |
+| design | `DETM` | 动态嵌入主题模型 | `none` | 无主题比例后验抽样，需外部自助抽样 |
+| design | `TopicsOverTime` | 时间连续主题流行率模型 | `none` | 无主题比例后验抽样，需外部自助抽样 |
+| measure | `LDA` | 无监督主题模型 | `dirichlet` | 后验抽样，优先读取 `theta_draws` |
 | measure | `CTM` | 相关主题模型 | `logistic_normal` | 变分 logistic-normal 后验抽样 |
-| measure | `Scholar` | 嵌入正则化主题模型 | `none` | 无主题比例后验，需外部 bootstrap |
-| measure | `SupervisedLDA` | 监督主题模型 | `dirichlet` | 后验抽样，优先 `theta_draws` |
+| measure | `Scholar` | 嵌入正则化主题模型 | `none` | 无主题比例后验抽样，需外部自助抽样 |
+| measure | `SupervisedLDA` | 监督主题模型 | `dirichlet` | 后验抽样，优先读取 `theta_draws` |
 
-选型要点：
+模型选择原则：
 
-- 无监督主题探索从 `LDA` 开始；主题之间允许相关时用 `CTM`。
-- 协变量进入主题流行率时用 `STM`、`DMR`、`GDMR`、`SAGE` 或 `STS`；需要关键词锚定时用 `KeyATM`。
-- 时间演化按口径分为 `DTM`、`DETM` 与 `TopicsOverTime`；三者都没有内置主题比例后验。
+- 无监督主题探索可从 `LDA` 开始；主题之间存在相关性时使用 `CTM`。
+- 协变量进入主题流行率时，可使用 `STM`、`DMR`、`GDMR`、`SAGE` 或 `STS`；需要关键词锚定时使用 `KeyATM`。
+- 时间演化模型按时间结构分为 `DTM`、`DETM` 与 `TopicsOverTime`，三者均不提供内置主题比例后验抽样。
 - `Scholar` 需要协变量或内容变量与嵌入输入；`SupervisedLDA` 需要文档级监督结局。
-- 固定随机种子并写进方法部分；查看收敛状态和迭代历史，不把未收敛拟合当结果。
+- 应固定随机种子并在方法部分报告；同时检查收敛状态与迭代历史，未收敛的拟合结果不得作为研究结论。
 
-完整签名与每模型输出见随包 skill 的 `models.md`。
+完整函数签名与模型输出见随包 skill 的 `models.md`。
 
 ![STM 协变量效应热图](docs/images/stm_effect_heatmap.png)
 
-图 3　中文模板数据上的 STM 协变量效应热图。颜色编码不同主题流行率对协变量的响应方向与强度，用于比较主题结构而非直接替代因果识别。
+图 3　中文模板数据上的 STM 协变量效应热图。颜色表示不同主题流行率对协变量的响应方向与强度，用于比较主题结构，不能替代因果识别。
 
 ## 5. 文本预处理与停用词
 
-停用词资源由 `scripts/update_stopwords.py` 合并去重生成，来源包括 `stopwords-iso`、NLTK 可用语言停用词、`stopwords-master` 中文词库与 jieba 已配置停用词。`tbci.shared.stopwords.stopwords("zh")` 与 `stopwords("en")` 默认读取合并后的词表，`merged=False` 可回到原始 ISO 词表。
+停用词资源由 `scripts/update_stopwords.py` 合并去重生成，来源包括 `stopwords-iso`、NLTK 可用语言停用词、`stopwords-master` 中文词库与 jieba 已配置停用词。`tbci.shared.stopwords.stopwords("zh")` 与 `stopwords("en")` 默认读取合并后的词表，`merged=False` 可返回原始 ISO 词表。
 
 ```python
 import tbci
@@ -177,13 +177,13 @@ tok = Tokenizer(
 docs = [tok("本文讨论基层治理与人工智能政策")]
 ```
 
-`tbci.shared.stopwords.filter_stopwords`、`tbci.tokenize` 与 `tbci.from_dataframe` 接受 `keep_words`、`custom_stopwords` 与 `domain_dict`。保留词优先级高于内置停用词和自定义停用词。
+`tbci.shared.stopwords.filter_stopwords`、`tbci.tokenize` 与 `tbci.from_dataframe` 接受 `keep_words`、`custom_stopwords` 与 `domain_dict`。保留词的优先级高于内置停用词与自定义停用词。
 
-`Tokenizer` 不绑定具体语言或分词实现。`backend` 支持 `regex`、`jieba`、`auto` 与自定义可调用对象；领域词典会作为保留词加入 jieba 私有分词器，避免领域词被切碎。未安装 jieba 时 `auto` 自动退回正则分词。
+`Tokenizer` 不绑定特定语言或分词实现。`backend` 支持 `regex`、`jieba`、`auto` 与自定义可调用对象；领域词典作为保留词加入 jieba 私有分词器，避免领域词被错误切分。未安装 jieba 时，`auto` 自动退回正则分词。
 
-## 6. 五角色因果适配层
+## 6. 五类因果角色模块
 
-`tbci.causal` 把 13 个模型的输出整理为结果、中介、暴露、混杂、机制五类测量与设计产物，只提供矩阵、抽样、设计表、折编号和分层结果，不拟合外部因果估计器，也不为无后验模型伪造区间。
+`tbci.causal` 将 13 个主题模型的输出整理为五类因果角色的测量结果与设计矩阵：暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism。该分类用于组织主题测量在因果分析中的常见用途，不替代识别假设与估计方法。该模块仅提供矩阵、抽样、设计表、折编号与分层结果，不拟合外部因果估计器，也不为无后验抽样的模型生成区间。
 
 ```python
 import tbci
@@ -195,26 +195,26 @@ measurement = causal.extract(m, corpus=docs, nsims=25, seed=0)
 print(measurement.uncertainty, measurement.theta.shape, measurement.theta_draws.shape)
 ```
 
-`causal.extract` 的 `uncertainty` 只取 `posterior`、`external_bootstrap`、`none` 三值。对 `DTM`、`DETM`、`TopicsOverTime`、`Scholar` 传入 `external_draws` 后标记为 `external_bootstrap`，形状必须为 `(S, D, K)`，每行非负且和为 1。`causal.topic_exposure` 在无抽样模型上拒绝多重插补并提示外部 bootstrap；`causal.topic_outcome` 在无抽样模型上省略 `ci_low` 与 `ci_high` 列。
+`causal.extract` 的 `uncertainty` 仅取 `posterior`、`external_bootstrap` 与 `none` 三个值。对 `DTM`、`DETM`、`TopicsOverTime` 与 `Scholar` 传入 `external_draws` 后，该字段标记为 `external_bootstrap`，其形状必须为 `(S, D, K)`，每行非负且行和为 1。`causal.topic_exposure` 在无抽样模型上拒绝多重插补并提示使用外部自助抽样；`causal.topic_outcome` 在无抽样模型上省略 `ci_low` 与 `ci_high` 两列。
 
-常用入口：
+主要函数：
 
 | 目标 | 函数 |
 | --- | --- |
-| 抽取主题测量与不确定性标记 | `causal.extract` |
-| 主题作为结果 | `causal.topic_outcome` |
-| 主题作为中介候选 | `causal.topic_mediator` |
-| 主题作为暴露 | `causal.topic_exposure` |
-| 主题作为混杂控制 | `causal.blind_topics` |
-| 构造交叉拟合折 | `causal.cross_fit_folds` |
-| 协变量设计矩阵 | `causal.adjusted_design` |
+| 抽取主题测量结果与不确定性标签 | `causal.extract` |
+| 主题作为结局变量 | `causal.topic_outcome` |
+| 主题作为中介变量候选 | `causal.topic_mediator` |
+| 主题作为暴露变量 | `causal.topic_exposure` |
+| 主题作为混杂变量控制 | `causal.blind_topics` |
+| 构造交叉拟合折编号 | `causal.cross_fit_folds` |
+| 构造协变量设计矩阵 | `causal.adjusted_design` |
 | 情感话语剖面与措辞对比 | `causal.sentiment_profile`、`causal.wording_contrast` |
 | 分层效应与时间轨迹 | `causal.stratified_effects`、`causal.time_trajectory` |
 | 内容轨迹与内容散度 | `causal.content_trajectory`、`causal.content_divergence` |
 
-### 6.1 外部主题模型接入
+### 6.1 外部主题模型的转换与纳入
 
-外置主题模型不需要继承或模仿 tbci 内部类型。`tbci.causal.adapters.ExternalTopicModel` 把外置拟合结果包装成与原生模型相同的读取面，再交给 `causal.extract` 和后续因果角色处理。
+外部主题模型不需要继承或模拟 `tbci` 内部类型。`tbci.causal.adapters.ExternalTopicModel` 将外部拟合结果转换为与原生模型一致的数据接口，再交由 `causal.extract` 与后续因果角色函数处理。
 
 ```python
 from tbci.causal.adapters import ExternalTopicModel, from_external_topic_model
@@ -225,17 +225,17 @@ external = ExternalTopicModel.from_sklearn(
 measurement = causal.extract(external, nsims=25, seed=0)
 ```
 
-- `from_matrices`、`from_sklearn`、`from_gensim` 与 `from_bertopic` 覆盖矩阵、sklearn 风格、gensim 风格与 BERTopic 风格结果；`from_external_topic_model` 支持 `backend="auto"` 自动识别与显式 `adapter`。
-- `doc_topic` 必填并自动按行归一化；`topic_word` 与 `vocabulary` 成对提供。
-- `theta_draws` 形状为 `(S, D, K)` 时 `causal.extract` 标记为 `external_bootstrap`，未提供时标记为 `none`。
-- BERTopic 的 `-1` 离群文档默认丢弃并在 `source["dropped_outliers"]` 记录数量；传入 `skip_outliers=False` 时遇到 `-1` 明确抛出 `ValueError`。
-- `register_topic_adapter`、`unregister_topic_adapter`、`list_topic_adapters` 支持注册自定义适配器；适配器可返回 `ExternalTopicModel` 或映射。
-- 需要把外置模型作为混杂控制时，在包装时声明 `treatment_blind=True`；未声明时 `causal.blind_topics` 拒绝把来源不明的外置模型当作无处理模型使用。
-- 适配层在导入时不加载 sklearn、gensim 或 BERTopic，只有调用对应预设方法时才读取传入对象的方法与属性。
+- `from_matrices`、`from_sklearn`、`from_gensim` 与 `from_bertopic` 分别支持矩阵、sklearn 风格、gensim 风格与 BERTopic 风格结果；`from_external_topic_model` 支持 `backend="auto"` 自动识别与显式指定 `adapter`。
+- `doc_topic` 为必填项，并按行归一化；`topic_word` 与 `vocabulary` 必须成对提供。
+- `theta_draws` 形状为 `(S, D, K)` 时，`causal.extract` 标记为 `external_bootstrap`；未提供时标记为 `none`。
+- BERTopic 的 `-1` 离群文档默认丢弃，并在 `source["dropped_outliers"]` 中记录数量；传入 `skip_outliers=False` 时，遇到 `-1` 将明确抛出 `ValueError`。
+- `register_topic_adapter`、`unregister_topic_adapter` 与 `list_topic_adapters` 用于注册、注销与列出自定义转换器；转换器可返回 `ExternalTopicModel` 或映射。
+- 将外部模型作为混杂变量控制时，应在转换对象时声明 `treatment_blind=True`；未声明时，`causal.blind_topics` 拒绝将来源不明的外部模型作为处理变量盲态主题使用。
+- 转换模块在导入时不加载 sklearn、gensim 或 BERTopic，仅在调用相应预设方法时读取传入对象的属性与方法。
 
 ## 7. 计量与因果识别子包
 
-`tbci.empirical` 是原生计量与因果识别子包，运行期只依赖 Python 标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。子包独立导入，不改变根 `tbci.__all__` 的 24 项契约，也不会让 `import tbci` 加载可选依赖。
+`tbci.empirical` 是原生计量经济与因果识别子包，运行时仅依赖 Python 标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。该子包独立导入，不改变根模块 `tbci.__all__` 的 24 项公共接口，也不会使 `import tbci` 加载可选依赖。
 
 ```python
 from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
@@ -246,18 +246,18 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 模块 | 主要接口 | 用途 |
 | --- | --- | --- |
 | 线性模型 | `OLS`、`WLS`、`ols`、`wls` | 参数估计、经典标准误、HC0 至 HC3、单向与双向聚类标准误 |
-| 工具变量 | `IV2SLS`、`IVResult`、`FirstStageResults` | 两阶段最小二乘、pinv 或 qr 求解、样本内与样本外预测、第一阶段诊断、弱工具检验、Anderson-Rubin 区间 |
+| 工具变量 | `IV2SLS`、`IVResult`、`FirstStageResults` | 两阶段最小二乘、pinv 或 qr 求解、样本内与样本外预测、第一阶段诊断、弱工具变量检验、Anderson-Rubin 区间 |
 | 面板数据 | `PanelOLS`、`PanelResult` | 单向与双向固定效应、within 变换、稳健、聚类、Driscoll-Kraay 与实体自相关协方差、within 与 inclusive R² |
 | 双重差分 | `twfe_did`、`event_study`、`pretrend_test` | TWFE 平均处理效应、事件研究动态效应、预趋势联合 Wald 检验 |
-| 断点回归 | `rdbwselect`、`rdrobust`、`BandwidthResult`、`RDResult` | CCT 带宽选择、偏差校正估计、最近邻与聚类方差、模糊断点 |
+| 断点回归 | `rdbwselect`、`rdrobust`、`BandwidthResult`、`RDResult` | CCT 带宽选择、偏差校正估计、最近邻与聚类方差、模糊断点回归 |
 | 倾向得分 | `fit_logit`、`fit_probit`、`propensity_score`、`ps_weights` | 逻辑与概率单位倾向得分、ATE/ATT/ATC/ATO/ATM 权重、重叠性截断 |
 | 匹配与 IPW | `nearest_neighbor_match`、`ipw`、`aipw`、`standardized_mean_differences` | 最近邻与卡尺匹配、逆概率加权、增广逆概率加权、线性与 GLM 结局模型、平衡性诊断 |
 | 诊断 | `vif`、`condition_number`、`design_diagnostics`、`balance_table`、`overlap_diagnostics` | 共线性、条件数、组间平衡、共同支撑与极端得分 |
-| 学习器 | `LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner` | 纯 NumPy 回归与分类学习器、参数克隆与学习器解析 |
+| 学习器 | `LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner` | 纯 NumPy 回归与分类学习器、参数复制与学习器解析 |
 | 双重机器学习 | `DMLEstimate`、`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` | Neyman 正交得分、交叉拟合、DML1 与 DML2、PLR/IRM/PLIV/IIVM |
-| 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理下的条件平均处理效应、交叉拟合、DR 伪结局与 Crump 自动裁剪 |
-| 能力协商 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛异常 |
-| 外部对接 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库只在接口内按需加载 |
+| 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理条件下的条件平均处理效应、交叉拟合、DR 伪结局与 Crump 自动截断 |
+| 不支持操作处理 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛出异常 |
+| 外部库结果转换 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库仅在调用相应函数时加载 |
 
 ### 7.2 线性模型与工具变量
 
@@ -290,11 +290,11 @@ print(iv.summary())
 print(iv.first_stage_diagnostics())
 ```
 
-`OLS` 与 `WLS` 支持 `cov_type` 取值 `nonrobust`、`HC0` 至 `HC3`、`cluster` 与 `clustered`；聚类协方差支持单向与双向聚类。`IV2SLS` 的 `cov_type` 支持 `unadjusted`、`robust`、`HC0` 至 `HC3` 与 `cluster`，求解方式支持 `method="pinv"` 与 `method="qr"`；`IV2SLS.predict` 按 `[exog, endog]` 顺序预测，默认使用最近一次拟合系数，不传新数据时返回拟合值；`cov_type` 为 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时返回 `UnsupportedOperation`，不抛异常。诊断对象提供第一阶段 F、偏 R² 与 Shea 偏 R²。
+`OLS` 与 `WLS` 的 `cov_type` 支持 `nonrobust`、`HC0` 至 `HC3`、`cluster` 与 `clustered`；聚类协方差支持单向与双向聚类。`IV2SLS` 的 `cov_type` 支持 `unadjusted`、`robust`、`HC0` 至 `HC3` 与 `cluster`，求解方式支持 `method="pinv"` 与 `method="qr"`；`IV2SLS.predict` 按 `[exog, endog]` 顺序预测，默认使用最近一次拟合系数，不传入新数据时返回拟合值；`cov_type` 为 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时返回 `UnsupportedOperation`，不抛出异常。诊断结果提供第一阶段 F 统计量、偏 R² 与 Shea 偏 R²。
 
 ![回归系数图](docs/images/causal_coef.png)
 
-图 4　中文模板数据上的回归系数森林图。点表示估计值，横线表示置信区间，用于检查效应方向、大小与不确定性，不替代识别假设与诊断。
+图 4　中文模板数据上的回归系数森林图。点表示估计值，横线表示置信区间，用于检查效应方向、大小与不确定性，不能替代识别假设与诊断。
 
 ### 7.3 面板固定效应与双重差分
 
@@ -317,7 +317,7 @@ print(panel.params, panel.std_errors)
 print(did.att, did.att_se, did.att_conf_int)
 ```
 
-`PanelOLS` 支持平衡与非平衡面板、`entity_effects`、`time_effects`、`debiased`、`auto_df`、`count_effects`、`group_debias`、稳健方差、单向聚类、双向聚类、显式多列聚类、Driscoll-Kraay 与实体自相关协方差。`cov_type` 取 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时支持 `kernel` 取 `bartlett`、`newey-west`、`parzen`、`gallant`、`qs`、`quadratic-spectral` 与 `andrews`，`bandwidth` 省略时使用 `floor(4 * (T / 100) ** (2 / 9))`。`twfe_did` 返回 `EmpiricalResult` 并附带 `att`、`att_se`、`att_conf_int`；`event_study` 支持相对时间窗口、端点分箱、基准期省略、预处理虚拟变量与 `pretrend_test` 联合检验。
+`PanelOLS` 支持平衡与非平衡面板、`entity_effects`、`time_effects`、`debiased`、`auto_df`、`count_effects`、`group_debias`、稳健方差、单向聚类、双向聚类、显式多列聚类、Driscoll-Kraay 与实体自相关协方差。`cov_type` 取 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时，`kernel` 支持 `bartlett`、`newey-west`、`parzen`、`gallant`、`qs`、`quadratic-spectral` 与 `andrews`；省略 `bandwidth` 时使用公式 `floor(4 * (T / 100) ** (2 / 9))`。`twfe_did` 返回 `EmpiricalResult` 并包含 `att`、`att_se` 与 `att_conf_int`；`event_study` 支持相对时间窗口、端点分箱、基准期省略、预处理虚拟变量与 `pretrend_test` 联合检验。
 
 ### 7.4 断点回归
 
@@ -333,7 +333,7 @@ bw = rdbwselect(y, x, bwselect="msetwo")
 print(bw.h_left, bw.h_right, bw.b_left, bw.b_right)
 ```
 
-`rdrobust` 默认执行 StatsPAI 同源的 CCT 三步带宽级联、偏差校正与稳健方差，支持三角核、均匀核与 Epanechnikov 核，支持 `mserd`、`msetwo`、`msesum`、`msecomb1`、`msecomb2` 与对应 CER 选择器；支持手动 `h`、`b`、`rho`、协变量、聚类、观测权重、donut、fuzzy 与 `vce` 取值 `nn`、`hc0` 至 `hc3`、`cr1` 至 `cr3`。返回值同时包含 `conventional_estimate`、`conventional_se` 与稳健结果 `estimate`、`se`。
+`rdrobust` 默认执行与 StatsPAI 同源的 CCT 三步带宽级联、偏差校正与稳健方差，支持三角核、均匀核与 Epanechnikov 核，支持 `mserd`、`msetwo`、`msesum`、`msecomb1`、`msecomb2` 及其 CER 选择器；支持手动指定 `h`、`b`、`rho`、协变量、聚类、观测权重、donut、fuzzy 与 `vce` 取值 `nn`、`hc0` 至 `hc3`、`cr1` 至 `cr3`。返回值同时包含常规估计结果 `conventional_estimate`、`conventional_se` 与偏差校正后的稳健结果 `estimate`、`se`。
 
 ### 7.5 倾向得分、匹配与诊断
 
@@ -353,7 +353,7 @@ overlap = overlap_diagnostics(ps.propensity, treat)
 print(overlap.summary())
 ```
 
-`propensity_score` 返回 `PropensityScoreResult`，`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重；`aipw` 默认执行交叉拟合与影响函数标准误，支持 `trim` 与 `seed`，`outcome_model` 可取 `linear`、`logit`、`probit`、`poisson`，`ps_model` 可取 `logit`、`probit`，`outcome_model` 或 `ps_model` 取其他值时返回 `UnsupportedOperation` 并列出可选值；`nearest_neighbor_match` 支持有放回与无放回、卡尺、精确匹配与多近邻；`standardized_mean_differences` 与 `balance_table` 报告逐协变量平衡性。`overlap_diagnostics` 报告共同支撑范围、越界比例、极端得分比例、直方图重叠系数与预警标记。
+`propensity_score` 返回 `PropensityScoreResult`；`ps_weights` 支持 `ATE`、`ATT`、`ATC`、`ATO`、`ATM` 与稳定化权重；`aipw` 默认执行交叉拟合与影响函数标准误，支持 `trim` 与 `seed`，`outcome_model` 可取 `linear`、`logit`、`probit`、`poisson`，`ps_model` 可取 `logit`、`probit`，取其他值时返回 `UnsupportedOperation` 并列出可选值；`nearest_neighbor_match` 支持有放回与无放回匹配、卡尺、精确匹配与多近邻匹配；`standardized_mean_differences` 与 `balance_table` 报告逐协变量平衡性。`overlap_diagnostics` 报告共同支撑范围、越界比例、极端得分比例、直方图重叠系数与预警标记。
 
 ### 7.6 双重机器学习
 
@@ -373,9 +373,9 @@ irm = DoubleMLIRM(y, binary_d, x, n_folds=5, random_state=7).fit()
 print(irm.coef, irm.se, irm.ci)
 ```
 
-`DoubleMLPLR` 支持 `partialling out` 与 `IV-type`，`DoubleMLIRM` 支持 `ATE` 与 `ATTE`、`normalize_ipw`、字典或数组权重；`DoubleMLPLIV` 支持 `partial_x`、`partial_z`、`partial_xz` 与单工具或多工具；`DoubleMLIIVM` 估计 LATE，支持 `always_takers`、`never_takers` 两个 subgroup 开关与 `normalize_ipw`。四个模型均支持 `dml_procedure` 取值 `dml1` 与 `dml2`、`n_folds`、`n_rep`、显式 `smpls` 与 `random_state`；`fit` 返回 `DMLEstimate`，保存 `coef`、`theta`、`se`、`t_stat`、`pval`、`ci`、`summary()` 与 `nuisance_predictions`、`psi`、`psi_a`、`psi_b`、`all_coef`、`all_se` 等诊断字段。
+`DoubleMLPLR` 支持 `partialling out` 与 `IV-type`；`DoubleMLIRM` 支持 `ATE` 与 `ATTE`、`normalize_ipw`、字典或数组权重；`DoubleMLPLIV` 支持 `partial_x`、`partial_z`、`partial_xz` 与单工具变量或多工具变量；`DoubleMLIIVM` 估计局部平均处理效应 LATE，支持 `always_takers`、`never_takers` 两个子组选项与 `normalize_ipw`。四个模型均支持 `dml_procedure` 取值 `dml1` 与 `dml2`、`n_folds`、`n_rep`、显式 `smpls` 与 `random_state`；`fit` 返回 `DMLEstimate`，保存 `coef`、`theta`、`se`、`t_stat`、`pval`、`ci`、`summary()` 与 `nuisance_predictions`、`psi`、`psi_a`、`psi_b`、`all_coef`、`all_se` 等诊断字段。
 
-默认学习器为纯 NumPy 实现：`ml_l`、`ml_m`、`ml_g` 可传 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传字符串简写 `linear`、`ridge`、`logistic` 或任意实现 scikit-learn 协议的估计器。分类器用于二值 0/1 变量；`DoubleMLPLR` 的 `IV-type` 遇到二值结局返回 `UnsupportedOperation`，不抛异常。`DoubleMLPLIV` 的多工具 `IV-type`、`partial_z` 或 `partial_xz` 配合 `IV-type` 同样返回 `UnsupportedOperation`，并在 `supported_options` 与 `alternatives` 中说明可用路径。`DoubleMLIRM` 与 `DoubleMLIIVM` 要求处理变量为 0/1；`DoubleMLIIVM` 要求工具变量为 0/1 且只有一列。
+默认学习器为纯 NumPy 实现，`ml_l`、`ml_m`、`ml_g` 可传入 `LinearRegression()`、`Ridge()`、`LogisticRegression()`，也可传入字符串简写 `linear`、`ridge`、`logistic` 或任意符合 scikit-learn 协议的估计器。分类器用于二值 0/1 变量；`DoubleMLPLR` 的 `IV-type` 遇到二值结局时返回 `UnsupportedOperation`，不抛出异常。`DoubleMLPLIV` 的多工具变量 `IV-type`、`partial_z` 或 `partial_xz` 配合 `IV-type` 时同样返回 `UnsupportedOperation`，并在 `supported_options` 与 `alternatives` 中说明可用方法。`DoubleMLIRM` 与 `DoubleMLIIVM` 要求处理变量为 0/1；`DoubleMLIIVM` 要求工具变量为 0/1 且仅有一列。
 
 ### 7.7 元学习器
 
@@ -391,11 +391,11 @@ dr_model = DRLearner(n_folds=3, random_state=7).fit(outcome, t, x)
 print(t_model.ate(x), x_model.effect(x)[:3], dr_model.ate(x))
 ```
 
-`TLearner` 分处理臂拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 用两臂结局模型差值构造插补效应，再以倾向得分加权两臂的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局并对其关于 `X` 做最终回归，`trimming_threshold` 支持 `None`、0 至 0.5 的浮点数或 `"auto"`，`"auto"` 复刻 EconML 0.17.1 的 Crump 最优裁剪阈值，并把阈值与裁剪掩码记录在 `trimming_threshold_` 与 `trim_mask_`。`DRLearner` 支持 `n_rep` 重复交叉拟合与 `agg` 或 `mc_agg` 取 `mean` 或 `median`，每轮独立交叉拟合后对倾向得分、`mu0` 与 `mu1` 聚合，再构造一次伪结局并拟合最终模型。四者均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为 0 和 1；处理变量不是恰好两个水平时，`fit` 返回 `UnsupportedOperation`，重复调用 `effect`、`ate`、`predict` 仍返回该拒绝对象，不会继续数值计算或抛出异常。多类别处理、连续处理元学习器与多维结局仍返回 `UnsupportedOperation`。
+`TLearner` 按处理组分别拟合结局模型；`SLearner` 将处理变量作为特征加入单一结局模型，允许 `X=None`；`XLearner` 利用两个处理组的结局模型差值构造插补效应，再以倾向得分加权两组的条件效应模型；`DRLearner` 交叉拟合倾向得分与结局均值，按 `min_propensity` 截断后构造伪结局，并对 `X` 做最终回归，`trimming_threshold` 支持 `None`、0 至 0.5 的浮点数或 `"auto"`，`"auto"` 复现 EconML 0.17.1 的 Crump 最优截断阈值，并将阈值与截断掩码记录在 `trimming_threshold_` 与 `trim_mask_` 中。`DRLearner` 支持 `n_rep` 重复交叉拟合与 `agg` 或 `mc_agg` 取 `mean` 或 `median`，每轮独立交叉拟合后对倾向得分、`mu0` 与 `mu1` 聚合，再构造一次伪结局并拟合最终模型。以上四个学习器均支持 `effect(X=None)`、`predict(X=None)`、`ate(X=None)` 与 `score(Y, T, X=None)`，二值处理标签按升序编码，不要求为 0 和 1；处理变量不是恰好两个水平时，`fit` 返回 `UnsupportedOperation`，重复调用 `effect`、`ate`、`predict` 仍返回该拒绝对象，不会继续数值计算或抛出异常。多类别处理、连续处理元学习器与多维结局仍返回 `UnsupportedOperation`。
 
-`UnsupportedOperation` 提供 `supported=False`、`operation`、`reason`、`supported_options`、`alternatives`、`summary()` 与 `to_dict()`；`bool(result)` 为 `False`，`is_unsupported(result)` 用于显式判定。格式错误、维度不匹配、缺失值与非有限值仍按常规输入契约抛出 `ValueError` 或 `TypeError`；模型能力或数据域不支持时返回该对象，不用异常表达能力缺失。
+`UnsupportedOperation` 提供 `supported=False`、`operation`、`reason`、`supported_options`、`alternatives`、`summary()` 与 `to_dict()`；`bool(result)` 为 `False`，`is_unsupported(result)` 用于显式判定。格式错误、维度不匹配、缺失值与非有限值仍按常规输入约定抛出 `ValueError` 或 `TypeError`；模型能力或数据域不支持时返回该对象，不以异常表达功能缺失。
 
-### 7.8 交错 DiD、合成控制与因果发现
+### 7.8 交错双重差分、合成控制与因果发现
 
 ```python
 from tbci.empirical import callaway_santanna, synthetic_control, pc_algorithm
@@ -415,11 +415,11 @@ pc = pc_algorithm(data, alpha=0.05)
 print(pc.n_edges, pc.skeleton)
 ```
 
-`callaway_santanna` 估计组别时期 ATT、事件研究与预趋势联合检验，支持 `nevertreated` 与 `notyettreated` 控制组、`universal` 与 `varying` 基期以及聚类影响函数；`sun_abraham` 估计交互加权事件研究；`goodman_bacon` 输出平衡面板 TWFE 分解诊断。协变量、抽样权重、重复截面、不平衡面板、乘数自举带与 `ref_p != -1` 返回 `UnsupportedOperation`。
+`callaway_santanna` 估计组别-时期 ATT、事件研究与预趋势联合检验，支持 `nevertreated` 与 `notyettreated` 控制组、`universal` 与 `varying` 基期以及聚类影响函数；`sun_abraham` 估计交互加权事件研究；`goodman_bacon` 输出平衡面板 TWFE 分解诊断。协变量、抽样权重、重复截面、不平衡面板、乘数自助抽样带与 `ref_p != -1` 返回 `UnsupportedOperation`。
 
-`synthetic_control` 实现 Abadie-Diamond-Hainmueller 权重、`equal`、`regression`、`nested` 与 `auto` 的 V 选择、纯 NumPy 单纯形最小二乘与 Nelder-Mead 外层搜索、安慰剂与留一推断。默认开启安慰剂或留一推断且有效供体少于 2 个时返回 `UnsupportedOperation`；处理组或有效供体的预处理期协变量有缺失时同样返回 `UnsupportedOperation`。
+`synthetic_control` 实现 Abadie-Diamond-Hainmueller 权重、`equal`、`regression`、`nested` 与 `auto` 的 V 选择、纯 NumPy 单纯形最小二乘与 Nelder-Mead 外层搜索、安慰剂与留一推断。默认开启安慰剂或留一推断且有效供体少于 2 个时返回 `UnsupportedOperation`；处理组或有效供体的预处理期协变量存在缺失值时同样返回 `UnsupportedOperation`。
 
-`pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek R1 至 R4 定向规则，支持 `forbidden` 与 `required` 背景边，结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+`pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek R1 至 R4 定向规则，支持 `forbidden` 与 `required` 背景边；结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
 
 ### 7.9 因果森林
 
@@ -435,9 +435,9 @@ linear_forest = LinearMomentForest(
 ).fit(y, t, x, y_res=y_res, t_res=t_res)
 ```
 
-`CausalForest` 以处理残差平方为 Hessian、处理残差乘结局残差为梯度矩构造 honest 森林，输出条件平均处理效应与森林方差；`LinearMomentForest` 以处理残差乘增广协变量矩阵作为矩设计，叶节点给出局部线性参数，可用于高维异质效应。两者共享 honest 子样本拆分、矩损失梯度与 Hessian 分裂、交叉拟合线性局部中心化、显式 `y_res` 与 `t_res` 输入、最大特征数与最小叶样本约束。当前叶子方差使用稳健三明治加树间方差，未宣称与 EconML GRF 方差定义逐值等价。结局模型非 `linear`、连续处理配逻辑倾向、线性矩设计协变量超过 20 个或样本不足以支持 honest 拆分时返回 `UnsupportedOperation`。
+`CausalForest` 以处理残差平方为 Hessian、处理残差与结局残差乘积为梯度矩构造 honest 森林，输出条件平均处理效应与森林方差；`LinearMomentForest` 以处理残差乘增广协变量矩阵作为矩设计，叶节点给出局部线性参数，可用于高维异质效应估计。两者共享 honest 子样本划分、矩损失梯度与 Hessian 分裂、交叉拟合线性局部中心化、显式 `y_res` 与 `t_res` 输入、最大特征数与最小叶样本约束。当前叶子方差使用稳健三明治方差加树间方差，未声明与 EconML GRF 方差定义逐值等价。结局模型非 `linear`、连续处理配逻辑倾向、线性矩设计协变量超过 20 个或样本不足以支持 honest 划分时返回 `UnsupportedOperation`。
 
-### 7.10 外部库对接
+### 7.10 外部库结果转换
 
 核心估计器不导入外部库。`tbci.empirical.interop` 提供显式转换：
 
@@ -453,11 +453,11 @@ summary = to_result_dict(fit)
 external = to_external_result(fit)
 ```
 
-`as_arrays` 接受 NumPy 数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 仅在调用时导入 pandas；`from_statsmodels_result`、`from_linearmodels_result` 与 `from_statspai_result` 使用鸭子类型读取外部拟合结果，不使外部库成为运行期依赖；`to_external_result` 输出统一 `ExternalResult` 并支持复制、字典与鸭子类型标量结果输入，`to_statspai_result` 仅在调用且安装 StatsPAI 时导入其 `CausalResult`。`tbci.empirical.capabilities` 提供 `list_capabilities`、`get_capability` 与 `capability_matrix`，集中登记各能力模块、入口、支持选项与拒绝边界。
+`as_arrays` 接受 NumPy 数组、映射或 DataFrame 形状对象并拒绝非有限值；`to_dataframe` 仅在调用时导入 pandas；`from_statsmodels_result`、`from_linearmodels_result` 与 `from_statspai_result` 使用鸭子类型读取外部拟合结果，不使外部库成为运行时依赖；`to_external_result` 输出统一 `ExternalResult`，并支持复制、字典与鸭子类型标量结果输入；`to_statspai_result` 仅在调用且安装 StatsPAI 时导入其 `CausalResult`。`tbci.empirical.capabilities` 提供 `list_capabilities`、`get_capability` 与 `capability_matrix`，集中登记各功能模块、函数、支持选项与拒绝条件。
 
-### 7.11 外部因果算法接入
+### 7.11 外部因果估计算法的转换
 
-`tbci.empirical.adapters` 提供与主题模型适配层对称的解耦入口，把外部函数、第三方估计器或自定义算法接到统一结果容器，不在导入期加载外部包。
+`tbci.empirical.adapters` 提供与主题模型转换模块对应的独立接口，将外部函数、第三方估计器或自定义算法转换至统一结果对象，且不在导入时加载外部包。
 
 ```python
 import numpy as np
@@ -479,24 +479,24 @@ register_causal_estimator("demo_mean_diff", mean_diff, overwrite=True)
 result = fit_causal_estimator("demo_mean_diff", y, d)
 ```
 
-- `normalize_external_output` 把带 `estimate` 的映射或对象规范为 `ExternalResult`；不带 `estimate` 的映射保留为多参数摘要；原生 `EmpiricalResult`、`ExternalResult` 与 `UnsupportedOperation` 原样返回；带 `params` 与 `cov`、`params` 与 `cov_params` 或 `to_dict` 的结果分别按 linearmodels、statsmodels 或字典结果转换。
-- `CallableEstimator` 支持 `.fit` 返回规范化结果、`.fit_raw` 返回外部原始对象、`.describe` 输出描述信息；`adapt_external_estimator` 只包装不注册。
-- `register_causal_estimator` 可作装饰器，支持 `overwrite`、`result_adapter` 与 `metadata`；`get_causal_estimator`、`list_causal_estimators`、`describe_causal_estimator` 与 `unregister_causal_estimator` 管理注册表。
-- 外置函数返回 `UnsupportedOperation` 时，适配层原样传递拒绝对象，不继续估计也不抛出异常。
-- 对照 parity 与 benchmark 可选安装 `doubleml`、`econml`、`statsmodels`、`linearmodels`、`statspai`；运行期估计器与示例不依赖这些库。
+- `normalize_external_output` 将包含 `estimate` 的映射或对象规范为 `ExternalResult`；不包含 `estimate` 的映射保留为多参数摘要；原生 `EmpiricalResult`、`ExternalResult` 与 `UnsupportedOperation` 原样返回；包含 `params` 与 `cov`、`params` 与 `cov_params` 或 `to_dict` 的结果分别按 linearmodels、statsmodels 或字典结果转换。
+- `CallableEstimator` 支持 `.fit` 返回规范化结果、`.fit_raw` 返回外部原始对象、`.describe` 输出描述信息；`adapt_external_estimator` 仅转换不注册。
+- `register_causal_estimator` 可用作装饰器，支持 `overwrite`、`result_adapter` 与 `metadata`；`get_causal_estimator`、`list_causal_estimators`、`describe_causal_estimator` 与 `unregister_causal_estimator` 用于管理注册表。
+- 外部函数返回 `UnsupportedOperation` 时，转换模块原样传递拒绝对象，不继续估计也不抛出异常。
+- 进行一致性对照或性能基准测试时，可选安装 `doubleml`、`econml`、`statsmodels`、`linearmodels` 与 `statspai`；运行时估计器与示例不依赖这些库。
 
 ## 8. 示例与模板数据集
 
-`examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行是一篇真实文本，80 个单元乘 6 个时期构成平衡面板，字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性边界见 `examples/README.md`。
+`examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
 
 | 文件 | 来源与预处理 | 结构 |
 | --- | --- | --- |
-| `zh_template.csv` | 26 个中文政策文档拆出的真实段落，jieba 分词并加入领域词典 | 480 行，32 列 |
-| `en_template.csv` | 英文政治博客语料，nltk 分词与停用词处理 | 480 行，33 列，含 `source_blog` |
+| `zh_template.csv` | 26 个中文政策文档拆分的真实段落，采用 jieba 分词并加入领域词典 | 480 行，32 列 |
+| `en_template.csv` | 英文政治博客语料，采用 nltk 分词与停用词处理 | 480 行，33 列，含 `source_blog` |
 
-文本列、来源列与语言元数据取自真实语料；`unit_id`、`time`、`first_treat`、`did_treat`、`event_time`、`treatment`、`instrument`、`running`、`rd_treat`、`y_continuous`、`y_binary`、`y_rd`、`y_panel`、`y_scm`、`text_score` 等因果与面板列围绕真实文本生成，用于端到端调试，不代表真实观测因果效应。`event_time` 保存首次处理期，永不受处理行为空；`y_panel` 含单位固定效应、时期固定效应、队列异质动态效应与共同处理项；`y_scm` 仅让 `unit_id=0` 在第 3 期后受到处理。
+文本列、来源列与语言元数据取自真实语料；`unit_id`、`time`、`first_treat`、`did_treat`、`event_time`、`treatment`、`instrument`、`running`、`rd_treat`、`y_continuous`、`y_binary`、`y_rd`、`y_panel`、`y_scm`、`text_score` 等因果与面板列围绕真实文本生成，用于全流程调试，不代表真实观测因果效应。`event_time` 保存首次处理时期，永不受处理行为空；`y_panel` 包含单位固定效应、时期固定效应、队列异质动态效应与共同处理项；`y_scm` 仅使 `unit_id=0` 在第 3 期后受到处理。
 
-在仓库根目录执行检查脚本：
+在仓库根目录执行检查程序：
 
 ```powershell
 python examples/check_topic_models.py --lang zh --json-out examples/output/zh_topic_models.json
@@ -510,27 +510,27 @@ python examples/check_exports.py --lang zh
 python examples/check_style_options.py --lang zh
 ```
 
-各检查脚本相互独立，共享 `examples/_demo_data.py`、`_demo_causal.py`、`_demo_viz.py` 与 `_demo_io.py` 中的加载、拟合、可视化和归档函数。默认参数下中文与英文均通过主题模型 13/13、因果层 9/9、计量与因果估计 36/36、外置 NMF 主题模型接入、主题与模型可视化 39/39、计量因果可视化 7/7、导出 14/14、Dashboard 3/3 与样式选项 6/6。`check_*` 脚本统一支持 `--lang zh|en`、`--topic-rows`、`--max-vocab`、`--quick` 与 `--palette dawn|autumn|ggstyle|ocean`；可视化和导出脚本分别支持 `--viz-dir` 与 `--export-dir`。`--lang` 同时驱动图件文字语言，单次产物只输出一种语言。默认可视化需要 `viz` extra 中的 matplotlib 与 plotly。
+各检查程序相互独立，共享 `examples/_demo_data.py`、`_demo_causal.py`、`_demo_viz.py` 与 `_demo_io.py` 中的数据加载、模型拟合、可视化与结果归档函数。默认参数下中文与英文均通过主题模型 13/13、五类因果角色 9/9、计量与因果估计 36/36、外部 NMF 主题模型转换、主题与模型可视化 39/39、计量因果可视化 7/7、导出 14/14、Dashboard 3/3 与样式选项 6/6。`check_*` 程序统一支持 `--lang zh|en`、`--topic-rows`、`--max-vocab`、`--quick` 与 `--palette dawn|autumn|ggstyle|ocean`；可视化和导出程序分别支持 `--viz-dir` 与 `--export-dir`。`--lang` 同时控制图件文字语言，单次输出仅使用一种语言。默认可视化需要 `viz` 依赖组中的 matplotlib 与 plotly。
 
-## 9. 等价性验证与边界
+## 9. 等价性验证与适用范围
 
 - OLS、WLS、HC0 至 HC3、单向与双向聚类与 statsmodels、linearmodels 对照。
-- IV2SLS、诊断、面板固定效应与 TWFE 双向去均值与 linearmodels 对照；IV 的 `pinv` 与 `qr` 参数一致，`qr` 与 `pinv` 以及 linearmodels 对照通过；`PanelOLS` 的 Driscoll-Kraay 与实体自相关协方差在 `bartlett`、`parzen`、`qs` 核和默认或显式带宽下与 linearmodels 逐元素一致；DiD 与直接面板虚拟变量回归及手算 Wald 二次型对齐。
-- 断点回归的数值核来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，只替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 对照误差在 1e-10 以内。
-- 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 估计值和标准误差异在 1e-7 以内；默认路径不调用外部库，所有公开接口在 Python 3.8 至 3.12 使用同一算法分支。
-- 学习器与 scikit-learn 对照：线性与岭回归差异约 1e-14，逻辑回归在统一 Newton 型求解下预测差异约 4e-7；测试期对照不使 scikit-learn 成为运行期依赖。
+- IV2SLS、诊断、面板固定效应与 TWFE 双向去均值与 linearmodels 对照；IV 的 `pinv` 与 `qr` 参数一致，`qr` 与 `pinv` 以及 linearmodels 对照通过；`PanelOLS` 的 Driscoll-Kraay 与实体自相关协方差在 `bartlett`、`parzen`、`qs` 核和默认或显式带宽下与 linearmodels 逐元素一致；DiD 与直接面板虚拟变量回归及手算 Wald 二次型一致。
+- 断点回归的数值核心来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，仅替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 的对照误差小于 1e-10。
+- 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 的估计值和标准误差异小于 1e-7；默认路径不调用外部库，所有公共接口在 Python 3.8 至 3.12 使用同一算法分支。
+- 学习器与 scikit-learn 对照：线性与岭回归差异约 1e-14，逻辑回归在统一 Newton 型求解下预测差异约 4e-7；测试期对照不使 scikit-learn 成为运行时依赖。
 - 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 53 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
-- 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝边界与能力注册表测试。
-- `parity/run_empirical.py` 固化为可重复对照入口，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制与因果发现九组；默认从 CLI 参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 和 `PYTBCI_PARITY_DEPS` 发现上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 写出机器可读报告，任一对照失败时退出码为 1。
-- `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时不外推为跨版本性能结论。
-- `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体能力。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
-- 面板与 DiD 假设无时变混杂并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定倾向得分模型；断点回归需要运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 场景仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
-- DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本切分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DR 学到的最终回归仍是设定依赖的投影，不应外推到共同支撑之外。
+- 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝条件与功能注册表测试。
+- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制与因果发现九组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
+- `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
+- `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
+- 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
+- DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本划分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DRLearner 的最终回归仍是设定依赖的投影，不应外推至共同支撑之外。
 - `THIRD_PARTY_NOTICES.md` 随源码仓库、sdist 与 wheel 分发，供许可证审查与再分发时保留。
 
 ## 10. 结果导出
 
-`tbci.export` 不随 `import tbci` 自动加载，需显式导入，核心导出只用标准库 `csv`、`json`、`numpy`，不依赖 pandas 或 matplotlib：
+`tbci.export` 不随 `import tbci` 自动加载，需显式导入；核心导出仅使用标准库 `csv`、`json` 与 `numpy`，不依赖 pandas 或 matplotlib。
 
 ```python
 import tbci
@@ -540,9 +540,9 @@ model = tbci.LDA(num_topics=2, seed=13).fit(docs)
 files = export.export_model(model, "output/lda", topn=20, doc_meta={"doc_id": ids})
 ```
 
-- `export_model` 写出 `topic_word.csv` 长表、`doc_topic.csv` 文档主题概率表、`top_words.csv`、`topic_summary.csv`、全精度 `arrays.npz` 与 `manifest.json`。
-- 可选模型专属表按真实拟合状态优雅输出：GDMR 连续元数据响应、CTM 主题相关、STM 与 STS 流行率系数与情感结果、KeyATM 关键词率与时间片段表、SAGE 内容系数、DTM 时间切片词分布与漂移表、DETM 时变词分布、TopicsOverTime 时间参数、SupervisedLDA 系数与常数、Scholar 协变量与内容效应；未拟合时间信息的 KeyATM 不访问时间属性，不因原理上不支持的输出中断整包导出。
-- `export_topic_word`、`export_doc_topic`、`export_top_words`、`export_topic_summary`、`export_panel` 可单独调用；`export_panel` 把任意面板的 `to_frame` 数据表写成 CSV 或 JSON。
+- `export_model` 输出 `topic_word.csv` 长表、`doc_topic.csv` 文档-主题分布表、`top_words.csv`、`topic_summary.csv`、全精度 `arrays.npz` 与 `manifest.json`。
+- 模型专属表按实际拟合状态输出：GDMR 连续元数据响应、CTM 主题相关、STM 与 STS 流行率系数与情感结果、KeyATM 关键词率与时间片段表、SAGE 内容系数、DTM 时间切片词项分布与漂移表、DETM 时变词项分布、TopicsOverTime 时间参数、SupervisedLDA 系数与常数、Scholar 协变量与内容效应。未拟合时间信息的 KeyATM 不访问时间属性，避免因不支持的输出中断整体导出。
+- `export_topic_word`、`export_doc_topic`、`export_top_words`、`export_topic_summary` 与 `export_panel` 可单独调用；`export_panel` 将任意面板的 `to_frame` 数据表输出为 CSV 或 JSON。
 
 ## 11. 可视化
 
@@ -558,15 +558,15 @@ frame = viz.topic_health(m).to_frame()
 print(frame[["topic", "flag"]])
 ```
 
-可选依赖未安装时 `tbci.viz` 的数值表接口仍可用，渲染接口会给出安装 extra 的提示。当前面板包括主题词条形图、主题词云、词概率直方图、主题气泡图、主题文档数量直方图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、动态模型词演化、TopicsOverTime 时间密度、模型专属效应热图、主题系数条形图、情绪措辞差异、GDMR 连续响应、KeyATM 动态流行率、一致性前沿、K 寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。四个通用分布图只读取 `topic_word` 与 `doc_topic`，适用于内置 13 个模型与外置主题模型。
+可选依赖未安装时，`tbci.viz` 的数值表接口仍可使用，绘图接口会提示安装 `viz` 依赖组。当前面板包括主题词项条形图、主题词云、词项概率直方图、主题气泡图、主题文档数量直方图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、动态模型词项演化、TopicsOverTime 时间密度、模型专属效应热图、主题系数条形图、情绪措辞差异、GDMR 连续响应、KeyATM 动态流行率、一致性前沿、K 寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。四个通用分布图仅读取 `topic_word` 与 `doc_topic`，适用于内置 13 个模型与外部主题模型。
 
 ![主题词云](docs/images/word_cloud.png)
 
-图 5　中文模板数据上的主题词云示例。词云适合快速浏览主题词项，精确比较仍以 `top_words.csv`、词概率条形图与词概率分布图为准。
+图 5　中文模板数据上的主题词云示例。词云适合快速浏览主题词项，精确比较仍以 `top_words.csv`、词项概率条形图与词项概率分布图为准。
 
 ### 11.1 四套配色与统一样式
 
-`tbci.viz` 把颜色、字体、网格、标题层级和留白集中在 `tbci.viz.theme`，所有 matplotlib 面板、Plotly 交互图与 Dashboard 静态与 HTML 渲染共用同一套设计令牌，不需要在每个面板里重复写颜色。
+`tbci.viz` 将颜色、字体、网格、标题层级与留白集中于 `tbci.viz.theme`，所有 matplotlib 面板、Plotly 交互图与 Dashboard 静态及 HTML 输出共用同一套设计参数，无需在每个面板中重复设置颜色。
 
 | 名称 | 中文名 | 原始色值 |
 | --- | --- | --- |
@@ -580,13 +580,13 @@ import tbci.viz as viz
 
 print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean']
 print(viz.get_palette())          # 'dawn'
-viz.set_palette("ocean")          # 后续渲染立即切换
+viz.set_palette("ocean")          # 后续绘图立即切换
 viz.term_barchart(model, topic=0).to_png("topic0.png")
 ```
 
-默认配色为 `dawn`。`set_palette` 是运行期全局切换，已构造的 `Panel` 在下一次渲染时读取新令牌；需要隔离时在渲染前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义角色色，分类色顺序把高饱和色放在前面、近白色放在末尾，避免 2 至 3 个主题时某个主题落在白底上难以辨认。主题数超过分类色数时，配色层在 CIELAB 空间按感知距离贪心扩展颜色，16 主题下四套配色均保持颜色唯一且两两色差明显。
+默认配色为 `dawn`。`set_palette` 是运行时全局设置，已构造的 `Panel` 在下一次绘制时读取新配色；需要隔离配色时，应在绘制前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义类别色；分类色顺序将高饱和色置于前部、近白色置于末尾，避免 2 至 3 个主题时某一主题落在白色背景上而难以辨认。主题数超过分类色数时，配色模块在 CIELAB 空间按感知距离贪心扩展颜色，16 主题下四套配色均保持颜色唯一且两两色差明显。
 
-全部面板、`tbci.viz` 包装函数与 `Dashboard` 统一接受 `font`、`title`、`subtitle`、`caption` 四个样式参数。不传时使用系统默认字体链与面板内置的中英文标题、副标题与图注；传入字符串可覆盖对应内容。`title=None` 同时隐藏标题、默认副标题与默认图注，并移除主标题、副标题与图注预留空间；`subtitle=None` 只隐藏副标题并收紧标题下方间距；`caption=None` 隐藏图注且不保留底部图注空间。标题隐藏时显式传入自定义 `caption` 仍会显示。Plotly 面板同步收紧隐藏标题后的顶部边距，`Dashboard.to_html` 在隐藏标题、副标题或图注时移除对应页眉、页脚与空白。
+全部面板、`tbci.viz` 包装函数与 `Dashboard` 统一接受 `font`、`title`、`subtitle` 与 `caption` 四个样式参数。未传入时使用系统默认字体链与面板内置的中英文标题、副标题和图注；传入字符串可覆盖对应内容。`title=None` 同时隐藏标题、默认副标题与默认图注，并移除主标题、副标题和图注预留空间；`subtitle=None` 仅隐藏副标题并收紧标题下方间距；`caption=None` 隐藏图注且不保留底部图注空间。标题隐藏时，显式传入的自定义 `caption` 仍会显示。Plotly 面板同步收紧隐藏标题后的顶部边距，`Dashboard.to_html` 在隐藏标题、副标题或图注时移除对应页眉、页脚与空白。
 
 ```python
 panel = viz.term_barchart(
@@ -596,11 +596,11 @@ panel = viz.term_barchart(
 compact = viz.term_barchart(model, topic=0, title=None, subtitle=None, caption=None)
 ```
 
-视觉规范采用学术图版风格：白底、细轴线、浅网格、紧凑字号与高信息密度，标题与副标题居中加粗并保持固定间距，面板标题最低 14.5 号，图级标题最低 16 号，色条标签外置。图例按渲染后的曲线采样点、散点、条块与图内注释占用自动选择最空区域，文档细读按渲染器实测字宽排布词项与近邻卡片，词云整体缩放填满画布且词间保留间隔，词概率直方图为中位数标注预留顶部空间。默认输出分辨率提升到 200 dpi，`to_png` 默认 220 dpi。
+视觉规范采用学术图版风格：白色背景、细轴线、浅色网格、紧凑字号与高信息密度；标题与副标题居中加粗并保持固定间距，面板标题最低 14.5 磅，图级标题最低 16 磅，色条标签外置。图例根据绘制后的曲线采样点、散点、条块与图内注释占用自动选择最空区域，文档细读视图按绘图引擎实测字宽排布词项与近邻卡片，词云整体缩放填满画布且词项之间保留间隔，词项概率直方图为中位数标注预留顶部空间。默认输出分辨率为 200 dpi，`to_png` 默认 220 dpi。
 
 ### 11.2 单语输出与语言切换
 
-`tbci.viz` 的所有可见文字由 `tbci.viz.theme` 的语言层统一生成，支持纯中文与纯英文两种输出，不在同一张图或同一份 HTML 中混排语言。每次渲染前调用 `set_language` 切换，图件标题、坐标轴、图例、色条、Plotly 悬停提示、Dashboard 目录与页脚同步更新。
+`tbci.viz` 的所有可见文字由 `tbci.viz.theme` 的语言模块统一生成，支持纯中文与纯英文两种输出，不在同一张图或同一份 HTML 中混排语言。每次绘制前调用 `set_language` 切换，图件标题、坐标轴、图例、色条、Plotly 悬停提示、Dashboard 目录与页脚同步更新。
 
 ```python
 import tbci.viz as viz
@@ -612,15 +612,15 @@ viz.set_language("en")            # 默认语言为英文
 viz.term_barchart(model, topic=0).to_png("topic0_en.png")
 ```
 
-非法语言名会抛出 `ValueError`。语言状态是运行期全局设置，demo 通过 `--lang` 在启动时设置，同一次运行不会生成混排产物。`palette_label` 按当前语言返回配色名，中文为晨海朝曦、秋润流金、秋日编辑器、海洋清，英文为 Morning Sea、Autumn Gold、Autumn Editor、Ocean Clear。
+非法语言名将抛出 `ValueError`。语言状态为运行时全局设置，示例程序通过 `--lang` 在启动时设置，同一次运行不会生成混排输出。`palette_label` 按当前语言返回配色名称，中文为晨海朝曦、秋润流金、秋日编辑器、海洋清，英文为 Morning Sea、Autumn Gold、Autumn Editor、Ocean Clear。
 
 ### 11.3 学术图版 Dashboard
 
-`Dashboard.to_html` 输出单文件学术论文式图版，由轻量运行头、紧凑目录、12 列图网格、图编号与短图注组成，移除了首屏大标题、营销文案、KPI 卡片、配色展示面板与圆角卡片阴影。首行是双栏交互式主题浏览，包含按层次聚类排序的主题相似度矩阵与可切换主题的主题词项条形图；其余面板按效应、前沿、健康度、相似度、相关、时间、分组、内容、文档地图、检查器顺序自动排布，缺失面板在文末折叠列出原因。点击任意静态图可打开原图灯箱，打印时隐藏目录与灯箱。`Dashboard.to_png` 复用同一套主题与标题层级，`to_frame` 返回与图面板一致的数据口径。
+`Dashboard.to_html` 输出单文件学术论文式图版，由轻量运行信息、紧凑目录、12 列图网格、图编号与短图注组成，移除首屏大标题、营销文案、KPI 卡片、配色展示面板与圆角卡片阴影。首行为双栏交互式主题浏览，包含按层次聚类排序的主题相似度矩阵与可切换主题的主题词项条形图；其余面板按效应、前沿、健康度、相似度、相关、时间、分组、内容、文档地图、检查器顺序自动排布，缺失面板在文末折叠列出原因。点击任意静态图可打开原图放大预览，打印时隐藏目录与预览层。`Dashboard.to_png` 沿用同一套主题与标题层级，`to_frame` 返回与图面板一致的数据表。
 
 ### 11.4 计量因果可视化
 
-`tbci.viz` 为 `tbci.empirical` 的结果补充七类论文常用图，全部继承统一 `Panel` 接口并支持 `to_frame`、`to_png` 与 `to_pdf`：
+`tbci.viz` 为 `tbci.empirical` 的结果提供七类论文常用图，均继承统一 `Panel` 接口并支持 `to_frame`、`to_png` 与 `to_pdf`：
 
 | 面板 | 便捷函数 | 输入 | 读图要点 |
 | --- | --- | --- | --- |
@@ -632,7 +632,7 @@ viz.term_barchart(model, topic=0).to_png("topic0_en.png")
 | `CATEPlot` | `cate_plot` | CATE 模型与协变量或 CATE 数组 | 左图 CATE 分布，右图按协变量分箱的组间均值与标准误 |
 | `SyntheticControlPlot` | `synthetic_control_plot` | 合成控制结果 | 处理单位与合成单位轨迹、差距序列、处理后阴影与 ATT 标注 |
 
-Demo 在真实模板数据上拟合 OLS、事件研究、断点回归、倾向得分匹配、最近邻匹配、DRLearner 与合成控制，对应写出 `zh_coef_plot.png`、`zh_event_study.png`、`zh_rd_plot.png`、`zh_propensity_overlap.png`、`zh_balance_plot.png`、`zh_cate_plot.png`、`zh_synthetic_control.png` 及对应英文版本。
+示例程序在真实模板数据上拟合 OLS、事件研究、断点回归、倾向得分匹配、最近邻匹配、DRLearner 与合成控制，对应输出 `zh_coef_plot.png`、`zh_event_study.png`、`zh_rd_plot.png`、`zh_propensity_overlap.png`、`zh_balance_plot.png`、`zh_cate_plot.png`、`zh_synthetic_control.png` 及对应英文版本。
 
 ### 11.5 K 寻优与交叉验证
 
@@ -656,10 +656,10 @@ cv = validation.cross_validate(
 fig_cv = viz.plot_cv(cv).to_png("crossval.png")
 ```
 
-- `tbci.select.search_k` 内置 `lda` 与 `stm`，其他模型通过 `fit=(k, seed)` 接入；输出逐 K 的一致性、排他性、残差离散度与可选留出困惑度，`SearchKResult.best_k` 会按指标方向选择，并在最大值落在扫描边界时明确警告。
-- `quality_frontier(model)` 返回逐主题一致性、排他性与平均流行率，是 `viz.coherence_frontier` 的数值入口。
-- `tbci.validation.make_folds` 支持 `kfold`、`grouped` 与 `temporal` 三种切分；分组切分保证同组文档不跨训练与测试，时间切分保证训练集最大时间严格小于测试集最小时间，同一时间戳不会被拆到两侧。
-- `tbci.validation.cross_validate` 在每折用 `factory(seed_fold)` 构造新模型，主题路径报告留出困惑度、折内一致性与排他性，监督路径报告折外预测的 RMSE、MAE、R²、校准斜率与截距。
+- `tbci.select.search_k` 内置 `lda` 与 `stm`，其他模型通过 `fit=(k, seed)` 传入；输出逐 K 的一致性、排他性、残差离散度与可选留出困惑度，`SearchKResult.best_k` 按指标方向选择最优值，并在最大值落在扫描边界时明确警告。
+- `quality_frontier(model)` 返回逐主题一致性、排他性与平均流行率，是 `viz.coherence_frontier` 的数值接口。
+- `tbci.validation.make_folds` 支持 `kfold`、`grouped` 与 `temporal` 三种划分；分组划分保证同组文档不跨训练集与测试集，时间划分保证训练集最大时间严格小于测试集最小时间，同一时间戳不会被划分至两侧。
+- `tbci.validation.cross_validate` 在每折用 `factory(seed_fold)` 构造新模型，主题模型报告留出困惑度、折内一致性与排他性，监督模型报告折外预测的 RMSE、MAE、R²、校准斜率与截距。
 - `viz.plot_cv(cv)` 绘制逐折指标与均值带；监督结果绘制折外校准散点与逐折误差分布。
 
 ### 11.6 文档地图投影
@@ -667,31 +667,31 @@ fig_cv = viz.plot_cv(cv).to_png("crossval.png")
 `viz.DocumentMap` 接受三种坐标来源：
 
 - 直接传入 `(D, 2)` 坐标时原样保留，不旋转也不中心化；
-- 传入 `(D, d)` 高维嵌入并用 `method="pca"`、`method="umap"`、`method="tsne"` 投影，或通过 `projection=callable` 交给外部降维库；
-- 不传嵌入时对 `doc_topic` 做 CLR 后取前两主成分。
+- 传入 `(D, d)` 高维嵌入并使用 `method="pca"`、`method="umap"`、`method="tsne"` 投影，或通过 `projection=callable` 交由外部降维库处理；
+- 不传入嵌入时对 `doc_topic` 做 CLR 变换后取前两主成分。
 
-PCA 由 NumPy 实现且不需要额外依赖；UMAP 与 t-SNE 只在显式选择时按需导入对应库，缺失时给出明确安装提示或改用 `projection=`。UMAP 与 t-SNE 图注标明距离非度量，聚类间的远近与簇大小不应作定量解释。
+PCA 由 NumPy 实现且不需要额外依赖；UMAP 与 t-SNE 仅在显式选择时按需导入对应库，缺失时给出明确安装提示或改用 `projection=`。UMAP 与 t-SNE 图注标明距离非度量，聚类间距离与簇大小不应作定量解释。
 
-## 12. 保存格式与兼容
+## 12. 保存格式与兼容性
 
-模型和 Corpus 的保存沿用源项目 TOPICA 六字节魔数与格式版本 1，兼容源项目的模型状态文件。读取旧文件时按魔数与版本校验，版本不匹配会明确报错，不静默降级。
+模型与 Corpus 的保存沿用源项目 TOPICA 的六字节魔数与格式版本 1，兼容源项目的模型状态文件。读取旧文件时按魔数与版本验证，版本不匹配将明确报错，不进行静默降级。
 
-## 13. 不确定性边界
+## 13. 不确定性适用范围
 
-| 模型或接口 | 可以报告的不确定性 | 不应该声称的不确定性 |
+| 模型或接口 | 可以报告的不确定性 | 不应报告的不确定性 |
 | --- | --- | --- |
-| `STM`、`STS`、`CTM` | logistic-normal 主题比例后验抽样与基于方法合成的区间 | 词分布的独立后验区间 |
-| `LDA`、`DMR`、`GDMR`、`SAGE`、`KeyATM`、`SupervisedLDA` | Dirichlet 主题比例后验抽样与基于方法合成的区间 | 词分布、kappa、监督系数的全后验区间 |
-| `DTM`、`DETM`、`TopicsOverTime`、`Scholar` | 点估计，或用户提供的 `external_draws` 外部 bootstrap | 模型内部不存在的主题比例后验区间 |
-| `tbci.viz` 中的效应图 | 有后验时绘制区间，无后验时只画点估计并说明原因 | 对无后验模型绘制合成置信带 |
-| `tbci.causal` | 明确的 `posterior`、`external_bootstrap`、`none` 标记与外部抽样校验 | 不存在的因果效应估计或伪造区间 |
+| `STM`、`STS`、`CTM` | logistic-normal 主题比例后验抽样与基于方法合成的区间 | 词项分布的独立后验区间 |
+| `LDA`、`DMR`、`GDMR`、`SAGE`、`KeyATM`、`SupervisedLDA` | Dirichlet 主题比例后验抽样与基于方法合成的区间 | 词项分布、kappa、监督系数的全后验区间 |
+| `DTM`、`DETM`、`TopicsOverTime`、`Scholar` | 点估计，或用户提供的 `external_draws` 外部自助抽样 | 模型内部不存在的主题比例后验区间 |
+| `tbci.viz` 中的效应图 | 有后验抽样时绘制区间，无后验抽样时仅绘制点估计并说明原因 | 对无后验抽样模型绘制合成置信带 |
+| `tbci.causal` | 明确的 `posterior`、`external_bootstrap`、`none` 标记与外部抽样验证 | 不存在的因果效应估计或虚构区间 |
 
 ## 14. 文档与许可
 
-- `README.md`：项目总览、安装、模型、因果层、计量子包、导出与可视化。
-- `examples/README.md`：示例脚本、模板数据集字段字典与运行参数。
+- `README.md`：项目总览、安装、模型、因果角色模块、计量子包、导出与可视化。
+- `examples/README.md`：示例程序、模板数据集字段说明与运行参数。
 - `THIRD_PARTY_NOTICES.md`：第三方代码、算法参考、停用词与示例数据的许可证声明，随源码仓库、sdist 与 wheel 分发。
-- `python/tbci/skills/tbci/SKILL.md`：随包 agent skill 入口，`references/` 下包含模型、因果计量、可视化导出与排错细则。
+- `python/tbci/skills/tbci/SKILL.md`：随包 agent skill 主文档，`references/` 下包含模型、因果计量、可视化导出与故障诊断细则。
 - `LICENSE`：Apache License 2.0 全文。
 
-本项目采用 Apache License 2.0。再分发或修改后发布时请保留 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并遵循其中列出的第三方许可证条款。
+本项目采用 Apache License 2.0。再分发或修改后发布时，请保留 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并遵循其中列出的第三方许可证条款。
