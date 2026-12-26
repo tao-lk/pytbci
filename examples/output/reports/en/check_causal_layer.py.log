@@ -1,0 +1,11 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+causal layer: 9/9 in 18.195s
+  pass causal.topic_exposure
+  pass causal.topic_outcome
+  pass causal.topic_mediator
+  pass causal.blind_topics
+  pass causal.sentiment_profile
+  pass causal.wording_contrast
+  pass causal.stratified_effects
+  pass causal.cross_fit_folds
+  pass causal.time_trajectory

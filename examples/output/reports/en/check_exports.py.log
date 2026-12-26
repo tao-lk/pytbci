@@ -1,0 +1,16 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+exports: 14/14 in 21.088s -> examples/output/exports
+  pass export_LDA
+  pass export_CTM
+  pass export_STM
+  pass export_KeyATM
+  pass export_STS
+  pass export_DMR
+  pass export_GDMR
+  pass export_SAGE
+  pass export_DTM
+  pass export_TopicsOverTime
+  pass export_SupervisedLDA
+  pass export_Scholar
+  pass export_DETM
+  pass export_panel_tables

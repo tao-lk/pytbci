@@ -1,0 +1,15 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+topic models: 13/13 in 18.908s
+  pass LDA
+  pass CTM
+  pass STM
+  pass KeyATM
+  pass STS
+  pass DMR
+  pass GDMR
+  pass SAGE
+  pass DTM
+  pass TopicsOverTime
+  pass SupervisedLDA
+  pass Scholar
+  pass DETM

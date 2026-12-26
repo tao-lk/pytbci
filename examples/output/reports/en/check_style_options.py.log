@@ -1,0 +1,8 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+style options: 6/6 in 6.104s -> examples/output/style
+  pass custom_style
+  pass hidden_style
+  pass caption_none
+  pass plotly_style
+  pass dashboard_style
+  pass multicolor_16_topics

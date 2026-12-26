@@ -1,0 +1,4 @@
+﻿topic,topic_name,prevalence,entropy,top_prob,top_terms
+0,topic_0,0.3151660805,6.20951065486,0.00400037306672,mccain bush countri press media valu share obama
+1,topic_1,0.324632980689,6.21053878457,0.00396388523124,rove militari bipartisan news support mccain biden nbc
+2,topic_2,0.360200938812,6.21129423171,0.00456075282971,vote press immigr mccain clinton stori health children

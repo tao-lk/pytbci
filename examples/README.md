@@ -21,11 +21,13 @@
 | `check_causal_visuals.py` | 为全部计量因果结果族各生成一张学术图件 |
 | `check_dashboard.py` | 单独渲染LDA的Dashboard HTML并检查语言、灯箱与版式约束 |
 | `check_style_options.py` | 检查自定义字体、标题、副标题、图注、隐藏标题、Plotly样式与16主题配色区分度 |
-| `output/figures/` | 最近一次可视化输出，文件名以`zh_`或`en_`开头 |
-| `output/exports/` | 最近一次模型与面板数据导出 |
-| `output/style/` | 样式选项检查输出 |
+| `output/figures/` | 中英文全量可视化输出，文件名以`zh_`或`en_`开头 |
+| `output/exports/` | 中英文模型与面板数据导出 |
+| `output/style/` | 中英文样式选项检查输出 |
+| `output/reports/` | 中英文9个检查脚本的运行日志与汇总报告 |
+| `output/README.md` | 已提交运行结果的说明、检查结论与复现方式 |
 
-`output/`下的生成物均被`.gitignore`忽略。旧版`run_template_demo.py`、`build_template_datasets.py`与两份演示JSON报告已移除。
+`output/`下的生成物作为中英文演示运行结果随仓库分发，重新运行检查脚本会覆盖对应语言的图件、导出与日志。旧版`run_template_demo.py`、`build_template_datasets.py`与两份演示JSON报告已移除。
 
 ## 数据来源与真实性边界
 
@@ -126,6 +128,24 @@ python examples\check_topic_visuals.py --lang zh --quick
 | `--palette dawn\|autumn\|ggstyle\|ocean` | 可视化与样式脚本 | 切换四套配色 |
 | `--font`、`--title`、`--subtitle`、`--caption`、`--hide-header` | `check_dashboard.py` | Dashboard自定义字体、标题、副标题、图注或全部隐藏 |
 | `--style-dir`、`--font` | `check_style_options.py` | 样式检查输出目录与自定义字体 |
+
+## 已提交运行结果
+
+`output/`保存2026-12-26在Python 3.12下对中英文480行模板数据执行全量非快速模式的结果，两套语言9项检查全部通过。
+
+| 检查项 | 中文 | 英文 |
+| --- | ---: | ---: |
+| 原生主题模型、矩阵与`causal.extract`契约 | 13/13 | 13/13 |
+| 五角色因果层 | 9/9 | 9/9 |
+| 计量与因果估计器 | 36/36 | 36/36 |
+| 外置主题模型适配 | pass | pass |
+| 模型与面板导出 | 14/14 | 14/14 |
+| 主题可视化 | 39/39 | 39/39 |
+| 计量因果可视化 | 7/7 | 7/7 |
+| Dashboard版式与语言契约 | 3/3 | 3/3 |
+| 样式选项与16主题色差 | 6/6 | 6/6 |
+
+`output/figures/`包含96张PNG、8份交互HTML与2份K寻优CSV，`output/exports/`包含中英文各13个模型目录及面板表，`output/reports/zh/`与`output/reports/en/`保存逐脚本日志，`output/reports/summary.json`记录产物统计与一致性审计摘要。中英文真实模板数据上另做了优化前后48项数值一致性对比，覆盖OLS、WLS、诊断、匹配、IPW、AIPW与两个森林模型，结构差异为0，130项数值字段存在浮点尾差，最大绝对差`1.14e-13`，最大相对差`1.88e-13`。
 
 ## 可视化样式契约
 

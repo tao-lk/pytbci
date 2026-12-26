@@ -1,0 +1,18 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+external topic model: pass
+{
+  "status": "pass",
+  "model": "_NumpyNMF",
+  "family": "external",
+  "uncertainty": "none",
+  "theta_shape": [
+    96,
+    3
+  ],
+  "source": {
+    "kind": "numpy_nmf",
+    "language": "external_demo",
+    "backend": "sklearn",
+    "model": "_NumpyNMF"
+  }
+}

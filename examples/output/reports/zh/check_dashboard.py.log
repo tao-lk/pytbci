@@ -1,0 +1,2 @@
+loaded 480 rows; topic subset 96 documents, vocabulary capped at 500
+dashboard: 3/3 in 2.858s -> examples/output/figures/zh_lda_dashboard.html

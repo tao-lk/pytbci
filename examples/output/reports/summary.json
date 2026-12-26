@@ -1,0 +1,39 @@
+{
+  "languages": [
+    "zh",
+    "en"
+  ],
+  "consistency_audit": {
+    "realdata_cases": 48,
+    "structural_diffs": 0,
+    "numeric_diff_paths": 130,
+    "max_abs": 1.1368683772161603e-13,
+    "max_rel": 1.884778935038515e-13
+  },
+  "artifact_counts": {
+    "csv": {
+      "files": 158,
+      "bytes": 1952281
+    },
+    "html": {
+      "files": 8,
+      "bytes": 40573888
+    },
+    "json": {
+      "files": 26,
+      "bytes": 13626
+    },
+    "log": {
+      "files": 18,
+      "bytes": 8542
+    },
+    "npz": {
+      "files": 30,
+      "bytes": 446695
+    },
+    "png": {
+      "files": 96,
+      "bytes": 8755363
+    }
+  }
+}

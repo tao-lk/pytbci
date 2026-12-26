@@ -1,0 +1,8 @@
+causal visualizations: 7/7 in 1.704s -> examples/output/figures
+  pass viz_coef_plot
+  pass viz_event_study
+  pass viz_rd_plot
+  pass viz_propensity_overlap
+  pass viz_balance_plot
+  pass viz_cate_plot
+  pass viz_synthetic_control

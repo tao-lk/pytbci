@@ -1,0 +1,20 @@
+{
+  "model": "LDA",
+  "num_topics": 3,
+  "num_documents": 96,
+  "vocabulary_size": 500,
+  "topic_names": [
+    "topic_0",
+    "topic_1",
+    "topic_2"
+  ],
+  "exports": {
+    "topic_word": "topic_word.csv",
+    "doc_topic": "doc_topic.csv",
+    "top_words": "top_words.csv",
+    "topic_summary": "topic_summary.csv",
+    "arrays": "arrays.npz"
+  },
+  "includes_draws": false,
+  "created_at": "2026-12-26T10:12:58"
+}
