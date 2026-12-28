@@ -750,6 +750,22 @@ def test_plotly_document_map_style_override_and_hidden_header(lda):
     assert fig_hidden.layout.margin.t <= 34
 
 
+def test_caption_wrap_keeps_english_words_intact():
+    from tbci.viz import theme
+
+    text = (
+        "Mean topic share within each group; cell values follow the fitted "
+        "proportions. Intervals correspond to the 95% level."
+    )
+    wrapped = theme._wrap_display_text(text, 34)
+    for word in ("proportions.", "Intervals", "correspond", "level."):
+        assert word in wrapped
+    for line in wrapped.splitlines():
+        assert not line.startswith("ns.")
+        assert not line.endswith("proportio")
+        assert not line.endswith("corre")
+
+
 def test_plotly_long_title_subtitle_wrap_and_responsive_html(lda, tmp_path):
     subtitle = (
         "document embeddings · PCA · 68% of variance in two axes · "

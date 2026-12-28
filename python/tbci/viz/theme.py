@@ -15,6 +15,7 @@ pulls matplotlib through this file.
 
 from __future__ import annotations
 
+import re
 from contextlib import contextmanager
 from contextvars import ContextVar
 
@@ -843,24 +844,56 @@ def _display_width(text):
     return width
 
 
+_DISPLAY_TOKEN_RE = re.compile(
+    r"\s+|[\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]|"
+    r"[^\s\u2e80-\u9fff\uf900-\ufaff\u3000-\u303f\uff00-\uffef]+"
+)
+_CLOSING_PUNCT = ",.;:!?)]}，。；：！？）"
+
+
 def _wrap_display_text(text, max_units):
-    """Wrap mixed CJK/Latin prose by estimated rendered width."""
-    if max_units <= 0 or _display_width(text) <= max_units:
-        return str(text)
+    """Wrap mixed CJK/Latin prose by estimated rendered width.
+
+    Latin words stay intact and only break at whitespace; CJK text may break
+    between characters, and closing punctuation stays with the preceding text.
+    """
+    raw = str(text)
+    if max_units <= 0 or _display_width(raw) <= max_units:
+        return raw
     pieces = []
     line = []
     units = 0.0
-    for char in str(text):
-        step = 1.0 if ord(char) > 127 else 0.55
-        if line and units + step > max_units and char not in ",.;:!?)]}，。；：！？）":
-            pieces.append("".join(line).rstrip())
-            line = []
-            units = 0.0
-        line.append(char)
+
+    def flush():
+        nonlocal line, units
+        piece = "".join(line).rstrip()
+        if piece:
+            pieces.append(piece)
+        line = []
+        units = 0.0
+
+    for token in _DISPLAY_TOKEN_RE.findall(raw):
+        if token.isspace():
+            if line and not line[-1].isspace():
+                line.append(" ")
+                units += 0.55
+            continue
+        step = _display_width(token)
+        closing = token[0] in _CLOSING_PUNCT
+        if line and units + step > max_units and not closing:
+            flush()
+        if not line and step > max_units:
+            for char in token:
+                char_step = _display_width(char)
+                if line and units + char_step > max_units:
+                    flush()
+                line.append(char)
+                units += char_step
+            continue
+        line.append(token)
         units += step
-    if line:
-        pieces.append("".join(line).strip())
-    return "\n".join(piece for piece in pieces if piece)
+    flush()
+    return "\n".join(pieces)
 
 
 def note_text(fig, text, *, y=-0.01, fontsize=9.2):
