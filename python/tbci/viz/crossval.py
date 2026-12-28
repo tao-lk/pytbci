@@ -45,7 +45,7 @@ class CrossValidationPlot(Panel):
 
     def _figsize(self):
         if self._kind == "supervised":
-            return (9.6, 4.35)
+            return (9.8, 4.85)
         count = max(1, len(self._topic_metric_values()))
         height = 4.1 + (3.0 if self._has_covariate() else 0.0)
         return (3.55 * count, height)
@@ -247,30 +247,30 @@ class CrossValidationPlot(Panel):
             summary = self._result.aggregate
             slope = summary.get("calibration_slope")
             intercept = summary.get("calibration_intercept")
+            stats = None
             if slope is not None and np.isfinite(slope):
                 xs = np.array([lo - pad, hi + pad])
                 ax.plot(
                     xs, intercept + slope * xs, color=t["accent"], lw=1.9, zorder=2,
                     label=theme.tr("Fit · slope {s:.2f}", "拟合 · 斜率{s:.2f}", s=slope),
                 )
-                ax.text(
-                    0.035, 0.955,
-                    theme.tr("slope {s:.2f} · intercept {b:.2f}", "斜率{s:.2f} · 截距{b:.2f}", s=slope, b=intercept),
-                    transform=ax.transAxes, ha="left", va="top", fontsize=9.8,
-                    color=t["ink_soft"], zorder=5,
-                    bbox=dict(
-                        boxstyle="round,pad=0.32", facecolor=t["surface"],
-                        edgecolor=t["border"], linewidth=0.7, alpha=0.95,
-                    ),
+                stats = theme.tr(
+                    "slope {s:.2f} · intercept {b:.2f}",
+                    "斜率{s:.2f} · 截距{b:.2f}", s=slope, b=intercept,
                 )
             ax.set_xlabel(theme.tr("Predicted · out-of-fold", "预测值 · 折外"), fontsize=9.8, color=t["muted"])
             ax.set_ylabel(theme.tr("Observed", "观测值"), fontsize=9.8, color=t["muted"])
             ax.set_title(theme.tr("Out-of-fold calibration", "折外校准"), loc="center", fontsize=10.6,
-                         color=t["ink_soft"], pad=8)
-            theme.auto_legend(
-                ax, frameon=True, facecolor=t["surface"],
-                edgecolor=t["border"], framealpha=0.94, fontsize=9.2,
-                borderpad=0.55, handlelength=1.0,
+                         color=t["ink_soft"], pad=24 if stats else 8)
+            if stats:
+                ax.text(
+                    0.5, 1.02, stats, transform=ax.transAxes,
+                    ha="center", va="bottom", fontsize=9.4, color=t["muted"],
+                )
+            ax.legend(
+                loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3,
+                frameon=False, fontsize=9.0, handlelength=1.4,
+                columnspacing=0.95, handletextpad=0.5,
             )
             ax.set_aspect("equal", adjustable="box")
         else:

@@ -243,6 +243,42 @@ def test_restored_crossval_viz_names_are_present():
     assert list(frame["k"]) == [2, 4]
 
 
+def test_supervised_crossval_calibration_legend_stays_outside_axes():
+    from tbci.validation import CrossValResult
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+
+    class _Folds:
+        strategy = "kfold"
+
+    result = CrossValResult(
+        per_fold=[
+            {"rmse": 1.1, "r2": 0.2},
+            {"rmse": 1.3, "r2": -0.1},
+            {"rmse": 1.2, "r2": 0.05},
+        ],
+        aggregate={"calibration_slope": 0.9, "calibration_intercept": 0.2},
+        folds=_Folds(),
+        kind="supervised",
+        calibration_table={
+            "mean_pred": [1.0, 1.5, 2.0, 2.4],
+            "mean_obs": [1.1, 1.7, 2.1, 2.3],
+            "n": [4.0, 8.0, 6.0, 3.0],
+        },
+    )
+    fig = viz.CrossValidationPlot(result).to_png(None)
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    ax = fig.axes[0]
+    axes_box = ax.get_window_extent(renderer)
+    legend_box = ax.get_legend().get_window_extent(renderer)
+    assert legend_box.y1 <= axes_box.y0
+    stats = [text for text in ax.texts if "slope" in text.get_text()]
+    assert stats
+    assert stats[0].get_bbox_patch() is None
+    plt.close(fig)
+
+
 def test_dashboard_assembles_for_lda_and_stm(lda, stm):
     for model in (lda, stm):
         dash = viz.Dashboard(model)
