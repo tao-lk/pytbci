@@ -40,6 +40,7 @@ class TopicsOverTime(Panel):
 
         self.cap = capabilities(model)
         self._model_ref = model
+        self.ci_level = float(ci)
         self.ncols = int(ncols)
         ot = topics_over_time(model, timestamps, normalize=normalize)
         self._times = ot["labels"]
@@ -182,8 +183,9 @@ class TopicsOverTime(Panel):
         if self.has_ci:
             source = theme.tr("HMM posterior intervals", "HMM后验区间") \
                 if _is_dynamic_keyatm(self._model_ref) else theme.tr("composition intervals", "合成区间")
-            subtitle = theme.tr("Mean topic share in each period · ribbons show {s}",
-                                "各期平均主题占比 · 色带为{s}", s=source)
+            subtitle = theme.tr("Mean topic share in each period · {level:.0%} {s}",
+                                "各期平均主题占比 · {s}为{level:.0%}",
+                                s=source, level=self.ci_level)
         else:
             subtitle = theme.tr("Mean topic share in each period · peak marked on each trajectory",
                                 "各期平均主题占比 · 峰值已标记")

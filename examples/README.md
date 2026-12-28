@@ -125,7 +125,7 @@ python examples\check_topic_visuals.py --lang zh --quick
 | `--json-out PATH` | 多数检查程序 | 输出机器可读检查报告 |
 | `--viz-dir` | 可视化与 Dashboard 程序 | 图件输出目录，默认 `examples/output/figures` |
 | `--export-dir` | `check_exports.py` | 导出根目录，默认 `examples/output/exports` |
-| `--palette dawn\|autumn\|ggstyle\|ocean` | 可视化与样式检查程序 | 选择四套配色之一 |
+| `--palette dawn\|autumn\|ggstyle\|ocean\|colorblind` | 可视化与样式检查程序 | 选择五套配色之一 |
 | `--font`、`--title`、`--subtitle`、`--caption`、`--hide-header` | `check_dashboard.py` | Dashboard 自定义字体、标题、副标题、图注或全部隐藏 |
 | `--style-dir`、`--font` | `check_style_options.py` | 样式检查输出目录与自定义字体 |
 
@@ -151,7 +151,7 @@ python examples\check_topic_visuals.py --lang zh --quick
 
 全部面板类通过 `Panel.__init_subclass__` 统一接收四个关键字参数：`font`、`title`、`subtitle` 与 `caption`。`tbci.viz` 中的包装函数与 `Dashboard` 同样接收这些参数。未传入时使用面板默认标题、副标题与图注；未传入 `font` 时使用系统默认字体链。传入字符串可覆盖对应文字或字体。`title=None` 同时隐藏标题与默认副标题，并移除主标题、副标题与默认图注占用的空间；`subtitle=None` 仅隐藏副标题并收紧标题下方间距；`caption=None` 隐藏图注且不保留底部图注空间。标题隐藏时，显式传入的自定义 `caption` 仍会显示该图注。Plotly 面板同步收紧隐藏标题后的顶部边距。
 
-默认图注位于 `python/tbci/viz/captions.py`，覆盖全部 34 个面板类的中英文图注；`Dashboard` 的 HTML 页眉与页脚也遵循同一隐藏规则，不重复绘制面板图注。主题数不超过基础调色板分类色数时沿用原有顺序；超过时由 CIELAB 感知距离贪心扩展，16 主题下四套配色均保证颜色唯一且两两色差足够明显。
+默认图注位于 `python/tbci/viz/captions.py`，覆盖全部 34 个面板类的中英文图注；`Dashboard` 的 HTML 页眉与页脚也遵循同一隐藏规则，不重复绘制面板图注。主题数不超过基础调色板分类色数时沿用原有顺序；超过时由 CIELAB 感知距离贪心扩展，16 主题下五套配色均保证颜色唯一且两两色差足够明显。第五套配色 `colorblind` 采用 Okabe-Ito 分类色、单调节顺序蓝与蓝红发散色带，适合色觉差异读者和灰度打印复核。
 
 `check_style_options.py` 将实际绘制自定义样式、隐藏标题、无图注、Plotly 文档地图、Dashboard 样式与 16 主题气泡图，并读取图中文字、坐标轴高度、Plotly 布局与色差进行验证。
 

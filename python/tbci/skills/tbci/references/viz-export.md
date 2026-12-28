@@ -58,9 +58,13 @@ panel.to_png("output/topic_bubble.png")
 | 方法 | 说明 |
 |---|---|
 | `to_frame()` | 返回与图件统计定义一致的数据表；未安装可视化依赖时仍可使用 |
-| `to_png(path)` | matplotlib 静态图，默认 220 dpi |
-| `to_pdf(path)` | matplotlib 矢量图，适用于论文 |
+| `to_png(path)` | matplotlib 位图，默认 300 dpi，按扩展名支持 PNG、PDF、SVG、EPS 与 TIFF |
+| `to_pdf(path)` | matplotlib 矢量图，嵌入字体，适用于论文 |
+| `to_svg(path)` | matplotlib 可编辑文字矢量图 |
+| `to_eps(path)` | matplotlib 矢量图，适用于期刊排版 |
 | `to_html(path)` | Plotly 交互图或 Dashboard 单文件 HTML |
+| `audit(journal=None)` | 检查字体、裁切、刻度重叠、缺字、色条与禁用坐标轴 |
+| `export(basename, ...)` | 按期刊预设与栏宽导出多种格式并可选灰度预览 |
 
 ## 三、主题可视化面板
 
@@ -125,7 +129,7 @@ compact = viz.term_barchart(model, topic=0, title=None, subtitle=None, caption=N
 | `subtitle` | 覆盖默认副标题；传入 `None` 仅隐藏副标题并收紧间距 |
 | `caption` | 覆盖默认图注；传入 `None` 隐藏图注并移除底部空间 |
 
-四套配色：
+五套配色：
 
 | 名称 | 中文名 | 色值顺序 |
 |---|---|---|
@@ -133,20 +137,56 @@ compact = viz.term_barchart(model, topic=0, title=None, subtitle=None, caption=N
 | `autumn` | 秋润流金 | `#05357d` `#166cae` `#3eaad0` `#9ccee7` `#6fbdb9` `#346c9a` |
 | `ggstyle` | 秋日编辑器 | `#c72d47` `#ee8a49` `#d7ebce` `#f8efb5` `#6fbdb9` `#346c9a` |
 | `ocean` | 海洋清 | `#bfdfd2` `#53999d` `#f6b3a0` `#f1837b` `#eb687b` `#f2a7b7` |
+| `colorblind` | 色觉友好 | `#0072b2` `#d55e00` `#009e73` `#e69f00` `#56b4e9` `#cc79a7` `#f0e442` `#000000` |
 
 ```python
 print(viz.available_languages())  # ['en', 'zh']
-print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean']
+print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean', 'colorblind']
 viz.set_language("zh")            # 接受 zh、zh-cn、chinese、中文等写法
-viz.set_palette("ocean")
+viz.set_palette("colorblind")
 ```
 
 - 默认语言为英文，默认配色为 `dawn`。
 - 同一图件、同一份 Dashboard HTML 不混排语言；切换语言后应重新绘制。
 - 主题数超过分类色数时，配色模块在 CIELAB 空间按感知距离扩展颜色。
+- `colorblind` 采用 Okabe-Ito 分类色、单调节顺序蓝与蓝红发散色带，适合色觉差异读者和灰度打印复核。
 - `title=None` 时，显式传入的 `caption` 仍会显示。
 
-## 五、Dashboard
+## 五、出版导出与版面审计
+
+`tbci.viz` 提供按期刊成品尺寸导出、版面审计与多格式输出能力，绘制时按需加载，不增加基础导入依赖。
+
+```python
+import tbci.viz as viz
+
+print(viz.available_journals())
+print(viz.journal_spec("nature"))
+result = viz.export_figure(
+    viz.term_barchart(model, topic=0),
+    "output/topic0",
+    formats=["pdf", "svg", "png"],
+    journal="nature",
+    column="single",
+    grayscale_preview=True,
+)
+print(result.verdict, result.paths, result.issues)
+```
+
+| 接口 | 说明 |
+|---|---|
+| `available_journals()` | 返回 `general`、`nature`、`science`、`ieee`、`elsevier`、`pnas` 与 `chinese` |
+| `journal_spec(name)` | 返回单双栏宽度、最小字号、推荐分辨率、矢量格式与字体 |
+| `audit_figure(fig, journal=None)` | 检查缺字、字号下限、文字裁切、刻度重叠、三维轴、双轴与色条缺失 |
+| `export_figure(target, basename, ...)` | 支持 `pdf`、`svg`、`eps`、`png`、`tif`，拒绝 JPEG，默认 300 dpi |
+| `ExportResult` | 包含输出路径、审计问题、等级与成品尺寸 |
+
+- 传入 `column="single"` 或 `"double"` 时按期刊栏宽等比缩放；显式传入 `size_inches` 时保持精确成品尺寸并关闭紧边界裁切。
+- 矢量输出在 PDF 与 PS 中设置 `fonttype=42`，SVG 保存时自动把数值字重转换为名称并保留可编辑文字。
+- `audit=True` 且 `strict=True` 时，审计等级为 `FAIL` 会抛出 `RuntimeError`；可设 `strict=False` 读取结果后自行处理。
+- `grayscale_preview=True` 时额外输出 `_grayscale.png`，用于复核不依赖颜色区分的可读性。
+- 健康度图的低质量与近重复主题柱使用斜线与点状填充，文档地图为不同主题分配不同点形。
+
+## 六、Dashboard
 
 `viz.Dashboard` 输出学术论文式图版，包含运行信息、目录、12 列图网格、图编号与短图注。`to_html()` 生成单文件 HTML，`to_png()` 沿用同一套主题与标题层级，`to_frame()` 返回与图面板一致的数据表。缺失面板在文末折叠列出原因。
 
@@ -161,7 +201,7 @@ board.to_html("output/lda_dashboard.html")
 board.to_png("output/lda_dashboard.png")
 ```
 
-## 六、K 寻优与交叉验证
+## 七、K 寻优与交叉验证
 
 ```python
 import tbci
@@ -186,7 +226,7 @@ fig_cv.to_png("output/crossval.png")
 - `make_folds` 支持 `kfold`、`grouped` 与 `temporal` 三种划分。
 - 监督模型交叉验证返回折外 RMSE、MAE、R²、校准斜率与截距；主题模型返回留出困惑度、折内一致性与排他性。
 
-## 七、文档地图投影
+## 八、文档地图投影
 
 `DocumentMap` 接受三种坐标来源：
 

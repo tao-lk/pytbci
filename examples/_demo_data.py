@@ -43,7 +43,7 @@ def add_data_args(parser):
 def add_viz_args(parser):
     parser.add_argument("--viz-dir", default=str(ROOT / "examples" / "output" / "figures"))
     parser.add_argument("--palette", default=None,
-                        help="viz palette: dawn, autumn, ggstyle, or ocean")
+                        help="viz palette: dawn, autumn, ggstyle, ocean, or colorblind")
 
 
 def load_rows(path):

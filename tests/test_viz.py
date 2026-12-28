@@ -68,7 +68,9 @@ def stm(docs):
 
 def test_palette_registry_switch_and_categorical_order():
     original = viz.get_palette()
-    assert viz.available_palettes() == ["dawn", "autumn", "ggstyle", "ocean"]
+    assert viz.available_palettes() == [
+        "dawn", "autumn", "ggstyle", "ocean", "colorblind",
+    ]
     try:
         for name in viz.available_palettes():
             assert viz.set_palette(name) == name
@@ -77,6 +79,8 @@ def test_palette_registry_switch_and_categorical_order():
         # Saturated teal comes first; the pale mint tint is a later topic color.
         assert theme.topic_colors(3)[0] == "#53999d"
         assert theme.topic_colors(3)[2] == "#bfdfd2"
+        viz.set_palette("colorblind")
+        assert theme.topic_colors(3) == ["#0072b2", "#d55e00", "#009e73"]
         with pytest.raises(ValueError):
             viz.set_palette("not-a-palette")
     finally:
@@ -816,3 +820,68 @@ def test_dashboard_style_overrides_and_no_duplicate_html_caption(lda, tmp_path):
         assert "class='footer'" not in hidden_text
     finally:
         viz.set_language(original_lang)
+
+
+def test_journal_specs_and_export_contract(lda, tmp_path):
+    assert "nature" in viz.available_journals()
+    assert "general" in viz.available_journals()
+    spec = viz.journal_spec("nature")
+    assert spec["single_in"] == 3.5
+    assert spec["double_in"] == 7.2
+    assert spec["min_font_pt"] == 5.0
+    with pytest.raises(ValueError):
+        viz.journal_spec("unknown-journal")
+
+    panel = viz.TermBarchart(lda, topic=0, n=4)
+    result = panel.export(
+        str(tmp_path / "term"), formats=("pdf", "svg", "png"),
+        journal="general", column="double", grayscale_preview=True,
+    )
+    assert result.passed
+    assert len(result.paths) == 4
+    for name in ("term.pdf", "term.svg", "term.png", "term_grayscale.png"):
+        assert (tmp_path / name).exists()
+    assert result.issues == []
+    assert abs(result.size_inches[0] - 7.0) < 1e-6
+
+    from PIL import Image
+
+    image = Image.open(tmp_path / "term.png")
+    assert abs(image.size[0] - 2100) <= 2
+    assert abs(float(image.info["dpi"][0]) - 300.0) < 1.0
+    pdf = (tmp_path / "term.pdf").read_bytes()
+    assert b"/Type3" not in pdf
+    assert b"/FontFile2" in pdf
+    svg = (tmp_path / "term.svg").read_text(encoding="utf-8")
+    assert "data:image/png;base64" not in svg
+    assert (tmp_path / "term_grayscale.png").exists()
+
+
+def test_direct_vector_renderers_and_audit(tmp_path, lda):
+    panel = viz.TermBarchart(lda, topic=0, n=4)
+    assert panel.audit() == []
+    panel.to_pdf(str(tmp_path / "direct.pdf"))
+    panel.to_svg(str(tmp_path / "direct.svg"))
+    panel.to_eps(str(tmp_path / "direct.eps"))
+    assert (tmp_path / "direct.pdf").stat().st_size > 1000
+    assert (tmp_path / "direct.svg").stat().st_size > 1000
+    assert (tmp_path / "direct.eps").stat().st_size > 1000
+
+    plt = pytest.importorskip("matplotlib.pyplot")
+    bad = plt.figure(figsize=(4.0, 3.0))
+    ax = bad.subplots()
+    ax.imshow(np.eye(3))
+    ax.text(0.2, 0.2, "tiny", fontsize=4.0)
+    issues = viz.audit_figure(bad)
+    messages = [message for _severity, message in issues]
+    assert any("colorbar" in message for message in messages)
+    assert any("font size" in message for message in messages)
+    with pytest.raises(RuntimeError):
+        viz.export_figure(bad, str(tmp_path / "strict_fail"), formats=("png",))
+    plt.close(bad)
+
+    three_d = plt.figure(figsize=(3.0, 3.0))
+    three_d.add_subplot(111, projection="3d")
+    issues_3d = viz.audit_figure(three_d)
+    plt.close(three_d)
+    assert any("3D" in message for _severity, message in issues_3d)

@@ -510,7 +510,7 @@ python examples/check_exports.py --lang zh
 python examples/check_style_options.py --lang zh
 ```
 
-各检查程序相互独立，共享 `examples/_demo_data.py`、`_demo_causal.py`、`_demo_viz.py` 与 `_demo_io.py` 中的数据加载、模型拟合、可视化与结果归档函数。默认参数下中文与英文均通过主题模型 13/13、五类因果角色 9/9、计量与因果估计 36/36、外部 NMF 主题模型转换、主题与模型可视化 39/39、计量因果可视化 7/7、导出 14/14、Dashboard 3/3 与样式选项 6/6。`check_*` 程序统一支持 `--lang zh|en`、`--topic-rows`、`--max-vocab`、`--quick` 与 `--palette dawn|autumn|ggstyle|ocean`；可视化和导出程序分别支持 `--viz-dir` 与 `--export-dir`。`--lang` 同时控制图件文字语言，单次输出仅使用一种语言。默认可视化需要 `viz` 依赖组中的 matplotlib 与 plotly。
+各检查程序相互独立，共享 `examples/_demo_data.py`、`_demo_causal.py`、`_demo_viz.py` 与 `_demo_io.py` 中的数据加载、模型拟合、可视化与结果归档函数。默认参数下中文与英文均通过主题模型 13/13、五类因果角色 9/9、计量与因果估计 36/36、外部 NMF 主题模型转换、主题与模型可视化 39/39、计量因果可视化 7/7、导出 14/14、Dashboard 3/3 与样式选项 6/6。`check_*` 程序统一支持 `--lang zh|en`、`--topic-rows`、`--max-vocab`、`--quick` 与 `--palette dawn|autumn|ggstyle|ocean|colorblind`；可视化和导出程序分别支持 `--viz-dir` 与 `--export-dir`。`--lang` 同时控制图件文字语言，单次输出仅使用一种语言。默认可视化需要 `viz` 依赖组中的 matplotlib 与 plotly。
 
 ## 9. 等价性验证与适用范围
 
@@ -564,7 +564,7 @@ print(frame[["topic", "flag"]])
 
 图 5　中文模板数据上的主题词云示例。词云适合快速浏览主题词项，精确比较仍以 `top_words.csv`、词项概率条形图与词项概率分布图为准。
 
-### 11.1 四套配色与统一样式
+### 11.1 五套配色与统一样式
 
 `tbci.viz` 将颜色、字体、网格、标题层级与留白集中于 `tbci.viz.theme`，所有 matplotlib 面板、Plotly 交互图与 Dashboard 静态及 HTML 输出共用同一套设计参数，无需在每个面板中重复设置颜色。
 
@@ -574,17 +574,18 @@ print(frame[["topic", "flag"]])
 | `autumn` | 秋润流金 | `#05357d` `#166cae` `#3eaad0` `#9ccee7` `#6fbdb9` `#346c9a` |
 | `ggstyle` | 秋日编辑器 | `#c72d47` `#ee8a49` `#d7ebce` `#f8efb5` `#6fbdb9` `#346c9a` |
 | `ocean` | 海洋清 | `#bfdfd2` `#53999d` `#f6b3a0` `#f1837b` `#eb687b` `#f2a7b7` |
+| `colorblind` | 色觉友好 | `#0072b2` `#d55e00` `#009e73` `#e69f00` `#56b4e9` `#cc79a7` `#f0e442` `#000000` |
 
 ```python
 import tbci.viz as viz
 
-print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean']
+print(viz.available_palettes())   # ['dawn', 'autumn', 'ggstyle', 'ocean', 'colorblind']
 print(viz.get_palette())          # 'dawn'
-viz.set_palette("ocean")          # 后续绘图立即切换
+viz.set_palette("colorblind")     # 后续绘图立即切换
 viz.term_barchart(model, topic=0).to_png("topic0.png")
 ```
 
-默认配色为 `dawn`。`set_palette` 是运行时全局设置，已构造的 `Panel` 在下一次绘制时读取新配色；需要隔离配色时，应在绘制前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义类别色；分类色顺序将高饱和色置于前部、近白色置于末尾，避免 2 至 3 个主题时某一主题落在白色背景上而难以辨认。主题数超过分类色数时，配色模块在 CIELAB 空间按感知距离贪心扩展颜色，16 主题下四套配色均保持颜色唯一且两两色差明显。
+默认配色为 `dawn`。`set_palette` 是运行时全局设置，已构造的 `Panel` 在下一次绘制时读取新配色；需要隔离配色时，应在绘制前显式设置。每套配色同时定义连续色带、发散色带、主题分类色顺序与语义类别色；分类色顺序将高饱和色置于前部、近白色置于末尾，避免 2 至 3 个主题时某一主题落在白色背景上而难以辨认。`colorblind` 采用 Okabe-Ito 分类色、单调节顺序蓝与蓝红发散色带，适合色觉差异读者和灰度打印复核。主题数超过分类色数时，配色模块在 CIELAB 空间按感知距离贪心扩展颜色，16 主题下五套配色均保持颜色唯一且两两色差明显。
 
 全部面板、`tbci.viz` 包装函数与 `Dashboard` 统一接受 `font`、`title`、`subtitle` 与 `caption` 四个样式参数。未传入时使用系统默认字体链与面板内置的中英文标题、副标题和图注；传入字符串可覆盖对应内容。`title=None` 同时隐藏标题、默认副标题与默认图注，并移除主标题、副标题和图注预留空间；`subtitle=None` 仅隐藏副标题并收紧标题下方间距；`caption=None` 隐藏图注且不保留底部图注空间。标题隐藏时，显式传入的自定义 `caption` 仍会显示。Plotly 面板同步收紧隐藏标题后的顶部边距，`Dashboard.to_html` 在隐藏标题、副标题或图注时移除对应页眉、页脚与空白。
 
@@ -596,7 +597,35 @@ panel = viz.term_barchart(
 compact = viz.term_barchart(model, topic=0, title=None, subtitle=None, caption=None)
 ```
 
-视觉规范采用学术图版风格：白色背景、细轴线、浅色网格、紧凑字号与高信息密度；标题与副标题居中加粗并保持固定间距，面板标题最低 14.5 磅，图级标题最低 16 磅，色条标签外置。图例根据绘制后的曲线采样点、散点、条块与图内注释占用自动选择最空区域，文档细读视图按绘图引擎实测字宽排布词项与近邻卡片，词云整体缩放填满画布且词项之间保留间隔，词项概率直方图为中位数标注预留顶部空间。默认输出分辨率为 200 dpi，`to_png` 默认 220 dpi。
+视觉规范采用学术图版风格：白色背景、细轴线、浅色网格、紧凑字号与高信息密度；标题与副标题居中加粗并保持固定间距，面板标题最低 14.5 磅，图级标题最低 16 磅，色条标签外置。图例根据绘制后的曲线采样点、散点、条块与图内注释占用自动选择最空区域，文档细读视图按绘图引擎实测字宽排布词项与近邻卡片，词云整体缩放填满画布且词项之间保留间隔，词项概率直方图为中位数标注预留顶部空间。默认保存分辨率为 300 dpi，`to_png` 与 `to_pdf` 默认均为 300 dpi。健康度图对低质量与近重复主题柱增加斜线和点状填充，文档地图为不同主题分配不同点形，使灰度打印和色觉差异读者仍能区分类别。
+
+`tbci.viz` 提供出版级导出与版面审计接口，作为独立模块在绘制时按需加载，不增加 `tbci` 基础导入依赖。
+
+| 接口 | 说明 |
+| --- | --- |
+| `available_journals()`、`journal_spec(name)` | 返回内置期刊预设与单双栏宽度、字号下限、推荐矢量格式和分辨率 |
+| `audit_figure(fig, journal=None)` | 检查缺字、字号低于下限、非刻度文字裁切、刻度重叠、三维坐标轴、双轴与连续色图缺色条 |
+| `audit_verdict(issues)` | 汇总审计等级为 `PASS`、`WARN` 或 `FAIL` |
+| `export_figure(target, basename, ...)` | 按目标尺寸导出 `pdf`、`svg`、`eps`、`png`、`tif`，可生成灰度预览，默认严格模式在审计 `FAIL` 时抛错 |
+| `Panel.export(basename, ...)`、`Panel.audit(...)` | 面板对象上的同功能便捷方法 |
+| `Panel.to_svg(path)`、`Panel.to_eps(path)` | 直接输出矢量图；`to_png` 按扩展名推断 PNG、PDF、SVG、EPS 与 TIFF 格式 |
+
+```python
+import tbci.viz as viz
+
+print(viz.available_journals())   # ['general', 'nature', 'science', 'ieee', 'elsevier', 'pnas', 'chinese']
+result = viz.export_figure(
+    viz.term_barchart(model, topic=0),
+    "output/topic0",
+    formats=["pdf", "svg", "png"],
+    journal="nature",
+    column="single",
+    grayscale_preview=True,
+)
+print(result.verdict, result.paths)
+```
+
+矢量输出嵌入字体，PDF 与 PS 使用 `fonttype=42`，SVG 保留可编辑文字并在保存前后自动兼容数值字重。显式指定 `size_inches` 或期刊栏宽时关闭紧边界裁切，使成品尺寸与设定版面一致；未指定尺寸时保留紧边界裁切以容纳外部图注。`export_figure` 拒绝有损的 JPEG 输入并给出提示，推荐以 `pdf`、`svg`、`eps` 提交排版，以 `png` 或 `tif` 预览与存档。
 
 ### 11.2 单语输出与语言切换
 
@@ -612,7 +641,7 @@ viz.set_language("en")            # 默认语言为英文
 viz.term_barchart(model, topic=0).to_png("topic0_en.png")
 ```
 
-非法语言名将抛出 `ValueError`。语言状态为运行时全局设置，示例程序通过 `--lang` 在启动时设置，同一次运行不会生成混排输出。`palette_label` 按当前语言返回配色名称，中文为晨海朝曦、秋润流金、秋日编辑器、海洋清，英文为 Morning Sea、Autumn Gold、Autumn Editor、Ocean Clear。
+非法语言名将抛出 `ValueError`。语言状态为运行时全局设置，示例程序通过 `--lang` 在启动时设置，同一次运行不会生成混排输出。`palette_label` 按当前语言返回配色名称，中文为晨海朝曦、秋润流金、秋日编辑器、海洋清、色觉友好，英文为 Morning Sea、Autumn Gold、Autumn Editor、Ocean Clear、Colour-blind Safe。
 
 ### 11.3 学术图版 Dashboard
 

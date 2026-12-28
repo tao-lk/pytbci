@@ -21,6 +21,7 @@ from .capability import capabilities
 from .correlation import _clr
 
 _MAX_CATEGORICAL = 8
+_MARKERS = ("o", "s", "^", "D", "v", "P", "X", "*")
 
 
 class DocumentMap(Panel):
@@ -216,8 +217,9 @@ class DocumentMap(Panel):
                 linewidths=0, zorder=2, label=theme.tr("Other documents", "其他文档"),
             )
             color = theme.topic_color(self.highlight_topic, n=self._n_topics)
+            marker = _MARKERS[self.highlight_topic % len(_MARKERS)]
             ax.scatter(
-                xy[hit, 0], xy[hit, 1], s=18, c=color, alpha=0.86,
+                xy[hit, 0], xy[hit, 1], s=22, c=color, alpha=0.86, marker=marker,
                 edgecolors=t["surface"], linewidths=0.35, zorder=3,
                 label=theme.tr("Topic {t}", "主题 {t}", t=self.highlight_topic),
             )
@@ -241,8 +243,9 @@ class DocumentMap(Panel):
             for topic in topics:
                 mask = dom == topic
                 color = theme.topic_color(topic, n=self._n_topics)
+                marker = _MARKERS[topic % len(_MARKERS)]
                 ax.scatter(
-                    xy[mask, 0], xy[mask, 1], s=16, c=color, alpha=0.72,
+                    xy[mask, 0], xy[mask, 1], s=18, c=color, alpha=0.72, marker=marker,
                     edgecolors=t["surface"], linewidths=0.25, zorder=2,
                     label=theme.tr("Topic {t}", "主题 {t}", t=topic),
                 )

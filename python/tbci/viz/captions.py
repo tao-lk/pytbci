@@ -144,10 +144,43 @@ DEFAULT_CAPTIONS = {
 }
 
 
+def _uncertainty_suffix(panel, cls_name, text):
+    if cls_name not in (
+        "EffectPlot", "PrevalencePlot", "TopicsOverTime", "PrevalenceHeatmap",
+    ):
+        return text
+    level = getattr(panel, "ci_level", None)
+    if level is None:
+        return text
+    has_interval = getattr(
+        panel, "has_ci", getattr(panel, "_use_interval", True),
+    )
+    if has_interval is False:
+        return text
+    try:
+        percentage = f"{float(level):.0%}"
+    except (TypeError, ValueError):
+        return text
+    return text + theme.tr(
+        f" Intervals correspond to the {percentage} level.",
+        f" 区间对应{percentage}水平。",
+    )
+
+
 def caption_for(panel):
     """Return the localized default caption for a panel instance."""
     for cls in type(panel).__mro__:
         entry = DEFAULT_CAPTIONS.get(cls.__name__)
         if entry is not None:
-            return theme.tr(entry[0], entry[1])
+            text = theme.tr(entry[0], entry[1])
+            if cls.__name__ == "SearchK":
+                rows = getattr(panel, "_rows", [])
+                if rows and any(
+                    str(key).endswith("_se") for key in rows[0]
+                ):
+                    text += theme.tr(
+                        " Error bars show one standard error.",
+                        " 误差棒表示一个标准误。",
+                    )
+            return _uncertainty_suffix(panel, cls.__name__, text)
     return ""

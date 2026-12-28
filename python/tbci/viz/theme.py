@@ -1,11 +1,12 @@
 """Shared visual language for tbci.viz.
 
-Four palettes carried over from the manuscript design system:
+Five palettes shared by the manuscript design system:
 
 - ``dawn``    晨海朝曦, blue-to-orange diverging, the default
 - ``autumn``  秋润流金, cool sequential with deep navy anchors
 - ``ggstyle`` warm-to-cool editorial palette
 - ``ocean``   teal-to-coral palette
+- ``colorblind`` Okabe-Ito categorical colours with monotonic blue and RdBu bands
 
 The module has no third-party imports until a renderer asks for a colormap or
 Plotly scale, so importing ``tbci.viz`` stays cheap and the root package never
@@ -143,6 +144,37 @@ _PALETTES = {
             "negative": "#eb687b",
         },
     },
+    "colorblind": {
+        "label": "色觉友好",
+        "colors": [
+            "#0072b2", "#d55e00", "#009e73", "#e69f00",
+            "#56b4e9", "#cc79a7", "#f0e442", "#000000",
+        ],
+        "seq": ["#f7fbff", "#deebf7", "#c6dbef", "#9ecae1", "#6baed6", "#4292c6", "#2171b5"],
+        "div": ["#2166ac", "#67a9cf", "#d1e5f0", "#f7f7f7", "#fddbc7", "#ef8a62", "#b2182b"],
+        "cats": [
+            "#0072b2", "#d55e00", "#009e73", "#e69f00",
+            "#56b4e9", "#cc79a7", "#f0e442", "#000000",
+        ],
+        "roles": {
+            "primary": "#0072b2",
+            "primary_deep": "#004c78",
+            "primary_soft": "#e3f1f9",
+            "accent": "#d55e00",
+            "accent_deep": "#9e4500",
+            "accent_soft": "#fceee2",
+            "secondary": "#009e73",
+            "secondary_soft": "#e0f5ee",
+            "ok": "#0072b2",
+            "dead": "#a6a6a6",
+            "duplicate": "#d55e00",
+            "neutral": "#8a8a8a",
+            "neutral_soft": "#f0f0f0",
+            "zero": "#8c8c8c",
+            "positive": "#0072b2",
+            "negative": "#d55e00",
+        },
+    },
 }
 
 _BASE_TOKENS = {
@@ -254,6 +286,7 @@ _PALETTE_EN = {
     "autumn": "Autumn Gold",
     "ggstyle": "Autumn Editor",
     "ocean": "Ocean Clear",
+    "colorblind": "Colour-blind Safe",
 }
 
 
@@ -603,6 +636,14 @@ def matplotlib_rc(font=None, *, existing=None):
         "lines.linewidth": 1.45,
         "patch.linewidth": 0.0,
         "figure.dpi": 200,
+        "savefig.dpi": 300,
+        "pdf.fonttype": 42,
+        "ps.fonttype": 42,
+        "svg.fonttype": "none",
+        "figure.constrained_layout.h_pad": 0.08,
+        "figure.constrained_layout.w_pad": 0.08,
+        "figure.constrained_layout.hspace": 0.06,
+        "figure.constrained_layout.wspace": 0.06,
     }
 
 
@@ -628,6 +669,40 @@ def apply_figure_font(fig, font=None):
         if ax.title is not None:
             ax.title.set_fontfamily(family)
     return fig
+
+
+@contextmanager
+def svg_safe_font_weights(fig):
+    """Temporarily replace numeric font weights with SVG-safe weight names."""
+    try:
+        from matplotlib.text import Text
+    except Exception:
+        yield fig
+        return
+    names = {
+        100: "ultralight", 200: "light", 300: "light", 400: "normal",
+        500: "medium", 600: "semibold", 700: "bold", 800: "heavy", 900: "black",
+    }
+    saved = []
+    for text in fig.findobj(Text):
+        try:
+            weight = text.get_fontweight()
+        except Exception:
+            continue
+        numeric = None
+        if isinstance(weight, (int, float)):
+            numeric = int(round(float(weight)))
+        elif isinstance(weight, str) and weight.strip().isdigit():
+            numeric = int(weight.strip())
+        if numeric is None:
+            continue
+        saved.append((text, weight))
+        text.set_fontweight(names.get(numeric, "normal"))
+    try:
+        yield fig
+    finally:
+        for text, weight in saved:
+            text.set_fontweight(weight)
 
 
 def plotly_font_family(font=None):
@@ -760,6 +835,34 @@ def _resolve_caption(text):
     return str(text)
 
 
+def _display_width(text):
+    """Approximate rendered width in CJK character units."""
+    width = 0.0
+    for char in str(text):
+        width += 1.0 if ord(char) > 127 else 0.55
+    return width
+
+
+def _wrap_display_text(text, max_units):
+    """Wrap mixed CJK/Latin prose by estimated rendered width."""
+    if max_units <= 0 or _display_width(text) <= max_units:
+        return str(text)
+    pieces = []
+    line = []
+    units = 0.0
+    for char in str(text):
+        step = 1.0 if ord(char) > 127 else 0.55
+        if line and units + step > max_units and char not in ",.;:!?)]}，。；：！？）":
+            pieces.append("".join(line).rstrip())
+            line = []
+            units = 0.0
+        line.append(char)
+        units += step
+    if line:
+        pieces.append("".join(line).strip())
+    return "\n".join(piece for piece in pieces if piece)
+
+
 def note_text(fig, text, *, y=-0.01, fontsize=9.2):
     """Quiet footnote at the bottom of a figure."""
     t = tokens()
@@ -768,8 +871,13 @@ def note_text(fig, text, *, y=-0.01, fontsize=9.2):
     if resolved is None:
         return
     fig._tbci_caption_text = resolved
-    fig.text(0.012, y, resolved, ha="left", va="top", fontsize=fontsize,
-             color=t["muted"])
+    width_in = float(fig.get_size_inches()[0])
+    max_units = max(18.0, width_in * 72.0 / max(float(fontsize), 1.0) * 0.92)
+    wrapped = _wrap_display_text(resolved, max_units)
+    artist = fig.text(0.012, y, wrapped, ha="left", va="top", fontsize=fontsize,
+                      color=t["muted"])
+    artist._tbci_caption = True
+    return artist
 
 
 def style_colorbar(cbar, label=None, *, label_size=10.0):

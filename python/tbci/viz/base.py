@@ -184,21 +184,66 @@ class Panel:
         )
 
     # --- public renderers ---------------------------------------------------
-    def to_png(self, path: str | None = None, *, dpi: int = 200, **kwargs):
-        """Render to matplotlib and optionally save by extension."""
+    def _save_figure(self, path, *, dpi=300, fmt=None, **kwargs):
         plt = _require("matplotlib.pyplot", "viz")
         fig = self._figure(**kwargs)
-        if path is not None:
-            with self._rc_context(plt):
+        with self._rc_context(plt):
+            if fmt == "svg":
+                with theme.svg_safe_font_weights(fig):
+                    fig.savefig(
+                        path, dpi=dpi, bbox_inches="tight", format=fmt,
+                        facecolor=fig.get_facecolor(),
+                    )
+            else:
                 fig.savefig(
-                    path, dpi=dpi, bbox_inches="tight",
+                    path, dpi=dpi, bbox_inches="tight", format=fmt,
                     facecolor=fig.get_facecolor(),
                 )
         return fig
 
+    def to_png(self, path: str | None = None, *, dpi: int = 300, **kwargs):
+        """Render to matplotlib and optionally save by extension.
+
+        The default raster resolution is 300 dpi. When ``path`` carries a vector
+        extension the format is inferred from that extension.
+        """
+        if path is None:
+            return self._figure(**kwargs)
+        import os
+
+        ext = os.path.splitext(str(path))[1].lower().lstrip(".")
+        fmt = ext if ext in ("png", "pdf", "svg", "eps", "tif", "tiff") else None
+        return self._save_figure(path, dpi=dpi, fmt=fmt, **kwargs)
+
     def to_pdf(self, path: str, *, dpi: int = 300, **kwargs):
-        """Vector PDF with selectable text."""
-        return self.to_png(path, dpi=dpi, **kwargs)
+        """Vector PDF with TrueType embedded fonts."""
+        return self._save_figure(path, dpi=dpi, fmt="pdf", **kwargs)
+
+    def to_svg(self, path: str, *, dpi: int = 300, **kwargs):
+        """Vector SVG with editable text and no base64 bitmap embedding."""
+        return self._save_figure(path, dpi=dpi, fmt="svg", **kwargs)
+
+    def to_eps(self, path: str, *, dpi: int = 300, **kwargs):
+        """Vector EPS with TrueType embedded fonts."""
+        return self._save_figure(path, dpi=dpi, fmt="eps", **kwargs)
+
+    def audit(self, *, journal=None, min_font=None, close=True, **kwargs):
+        """Render once and return deterministic publication audit issues."""
+        from .publication import audit_figure
+
+        plt = _require("matplotlib.pyplot", "viz")
+        fig = self._figure(**kwargs)
+        try:
+            return audit_figure(fig, journal=journal, min_font=min_font)
+        finally:
+            if close:
+                plt.close(fig)
+
+    def export(self, basename, **kwargs):
+        """Export in multiple formats with audit and optional grayscale preview."""
+        from .publication import export_figure
+
+        return export_figure(self, basename, **kwargs)
 
     def to_html(self, path: str | None = None, **kwargs):
         """Render the interactive build and optionally save it."""

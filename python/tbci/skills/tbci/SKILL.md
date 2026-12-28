@@ -304,7 +304,9 @@ print(panel.to_frame().head())
 - `tbci.viz` 需显式导入；可选依赖缺失时 `to_frame` 仍可使用，绘图会提示安装 `viz` 依赖组。
 - 全部面板支持 `font`、`title`、`subtitle` 与 `caption`；`title=None` 隐藏标题、默认副标题与默认图注，并移除预留空白；`subtitle=None` 仅隐藏副标题；`caption=None` 隐藏图注。
 - `set_language` 仅支持纯中文或纯英文输出，同一图件或同一份 HTML 不混排语言。
-- 四套配色为 `dawn`、`autumn`、`ggstyle` 与 `ocean`，默认使用 `dawn`。
+- 五套配色为 `dawn`、`autumn`、`ggstyle`、`ocean` 与 `colorblind`，默认使用 `dawn`。
+- `Panel` 新增 `audit`、`export`、`to_svg` 与 `to_eps`；`viz.export_figure` 按期刊预设与单双栏宽度导出 `pdf`、`svg`、`eps`、`png`、`tif`，默认 300 dpi，可选灰度预览，审计 `FAIL` 时严格模式抛错。
+- 出版预设由 `viz.available_journals()` 与 `viz.journal_spec(name)` 查询，包含 `general`、`nature`、`science`、`ieee`、`elsevier`、`pnas` 与 `chinese`。
 - `tbci.viz.Dashboard` 输出单文件学术图版 HTML 或 PNG；`tbci.viz` 还提供计量因果图、K 寻优图、交叉验证图与文档地图。
 - 文档-主题概率热力图不作为必需视图，优先导出 `doc_topic.csv` 与主题文档数量直方图。
 

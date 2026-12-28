@@ -25,6 +25,14 @@ from .theme import (
     set_language,
     set_palette,
 )
+from .publication import (
+    ExportResult,
+    audit_figure,
+    audit_verdict,
+    available_journals,
+    export_figure,
+    journal_spec,
+)
 from .capability import Capabilities, capabilities
 from .quality import CoherenceFrontier, SearchK
 from .effect import EffectPlot
@@ -191,6 +199,12 @@ __all__ = [
     "available_palettes",
     "get_palette",
     "set_palette",
+    "available_journals",
+    "journal_spec",
+    "audit_figure",
+    "audit_verdict",
+    "export_figure",
+    "ExportResult",
     "Capabilities",
     "capabilities",
     "CoherenceFrontier",

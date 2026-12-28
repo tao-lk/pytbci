@@ -99,8 +99,16 @@ class TopicHealth(Panel):
             "dead": t["dead"],
             "duplicate": t["duplicate"],
         }
-        colors = [palette[flag] for flag in df["flag"]]
-        ax.barh(y, df["mass_frac"], color=colors, height=0.66, zorder=2)
+        hatching = {"ok": None, "dead": "///", "duplicate": "..."}
+        for flag in ("ok", "dead", "duplicate"):
+            mask = (df["flag"] == flag).to_numpy()
+            if not mask.any():
+                continue
+            ax.barh(
+                y[mask], df.loc[mask, "mass_frac"], color=palette[flag],
+                hatch=hatching[flag], height=0.66, zorder=2,
+                edgecolor=t["surface"], linewidth=0.0,
+            )
         ax.axvline(
             self.min_mass_frac, color=t["zero"], lw=1.0, ls=(0, (3, 3)), zorder=1,
         )
@@ -151,8 +159,10 @@ class TopicHealth(Panel):
             ax,
             handles=[
                 Patch(facecolor=t["primary"], label=theme.tr("healthy", "正常")),
-                Patch(facecolor=t["dead"], label=theme.tr("dead", "低质量")),
-                Patch(facecolor=t["duplicate"], label=theme.tr("duplicate", "近重复")),
+                Patch(facecolor=t["dead"], hatch="///", edgecolor=t["surface"],
+                      linewidth=0.0, label=theme.tr("dead", "低质量")),
+                Patch(facecolor=t["duplicate"], hatch="...", edgecolor=t["surface"],
+                      linewidth=0.0, label=theme.tr("duplicate", "近重复")),
             ],
             frameon=True, facecolor=t["surface"],
             edgecolor=t["border"], framealpha=0.94, fontsize=9.2,

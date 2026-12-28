@@ -24,6 +24,7 @@ class PrevalenceHeatmap(Panel):
         from ..shared.inspect import topic_labels
 
         self.cap = capabilities(model)
+        self.ci_level = float(ci)
         strata = (
             by_strata(model, groups, ci=ci, corpus=corpus, nsims=nsims, seed=seed)
             if nsims else by_strata(model.doc_topic, groups, ci=ci)
