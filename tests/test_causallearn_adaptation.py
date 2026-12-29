@@ -50,15 +50,65 @@ def test_top_level_import_is_lazy():
 def test_public_surface_resolves():
     import tbci.causallearn as cl
 
-    assert callable(cl.pc)
-    assert callable(cl.fci)
-    assert callable(cl.ges)
-    assert callable(cl.boss)
-    assert callable(cl.grasp)
-    assert callable(cl.bic_exact_search)
-    assert cl.DirectLiNGAM is not None
-    assert cl.ICALiNGAM is not None
-    assert callable(cl.CIT)
+    required = {
+        "pc", "pc_alg", "fci", "cdnod", "ges", "dges", "boss", "grasp",
+        "bic_exact_search", "calm", "CALM", "ANM", "PNL", "DirectLiNGAM",
+        "ICALiNGAM", "RCD", "CIT", "FisherZ", "KCI", "FastKCI", "RCIT",
+        "GeneralGraph", "Dag", "Graph", "CausalGraph", "GraphNode", "Edge",
+        "Endpoint", "dag2cpdag", "dag2pag", "pdag2dag", "fas", "meek",
+        "skeleton_discovery", "BackgroundKnowledge", "GraphUtils",
+        "local_score_BIC", "local_score_BIC_from_cov", "LocalScoreClass",
+        "load_dataset", "lingam", "CAMUV",
+    }
+    assert len(cl.__all__) >= 200
+    assert required <= set(cl.__all__)
+    for name in (
+        "pc", "fci", "cdnod", "ges", "boss", "grasp", "bic_exact_search",
+        "DirectLiNGAM", "ICALiNGAM", "CIT", "GeneralGraph", "CausalGraph",
+        "dag2cpdag", "pdag2dag", "local_score_BIC_from_cov",
+        "BackgroundKnowledge", "load_dataset",
+    ):
+        assert getattr(cl, name) is not None
+    assert cl.lingam.DirectLiNGAM is cl.DirectLiNGAM
+    assert cl.CAMUV.__name__.endswith(".CAMUV")
+
+
+def test_shortcut_mapping_targets_exist():
+    import ast
+    from pathlib import Path
+
+    import tbci.causallearn as cl
+
+    root = Path(__file__).resolve().parents[1] / "python"
+    for name, (module_name, attribute) in cl._EXPORTS.items():
+        base = root.joinpath(*module_name.split("."))
+        source = base.with_suffix(".py")
+        package = base / "__init__.py"
+        if source.exists():
+            tree = ast.parse(source.read_text(encoding="utf-8"))
+            defs = {
+                node.name for node in ast.walk(tree)
+                if isinstance(node, (ast.FunctionDef, ast.ClassDef, ast.AsyncFunctionDef))
+            }
+            assert attribute in defs or attribute in tree_names(tree), (name, module_name)
+        else:
+            assert package.exists(), (name, module_name)
+    for module_name in cl._MODULE_SHORTCUTS.values():
+        path = root.joinpath(*module_name.split("."))
+        assert path.with_suffix(".py").exists() or (path / "__init__.py").exists()
+
+
+def tree_names(tree):
+    names = set()
+    for node in tree.body:
+        if isinstance(node, ast.Assign):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    names.add(target.id)
+        elif isinstance(node, ast.ImportFrom):
+            for alias in node.names:
+                names.add(alias.asname or alias.name)
+    return names
 
 
 def test_algos_report_progress():

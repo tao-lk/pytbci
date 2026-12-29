@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.1.4
+version: 0.1.5
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
@@ -348,7 +348,7 @@ corpus = builder.finish(min_doc_freq=1)
 - `CorpusBuilder.finish(min_doc_freq=1, max_doc_fraction=1.0, min_cf=0, rm_top=0, max_features=None, vocabulary=None)` 结束构建，构建器只能完成一次，重复调用抛出 `ValueError`。
 - 完整对照记录见仓库 `benchmarks/architecture_report.md` 与 `benchmarks/architecture_results.json`，新增验证见 `tests/test_progress_runtime_shards.py`。
 
-`tbci.causallearn` 完整纳入 causal-learn 与 LiNGAM 因果发现算法，顶层延迟导出 `pc`、`pc_alg`、`fci`、`cdnod`、`ges`、`boss`、`grasp`、`bic_exact_search`、`DirectLiNGAM`、`ICALiNGAM`、`RCD`、`CIT`、`CALM`、`ANM`、`PNL`；未安装可选依赖时抛出带 `discovery` 或 `discovery-torch` 安装提示的 `ImportError`。PC、FCI、CDNOD、GES、BOSS、GRaSP、ExactSearch、DirectLiNGAM、ICALiNGAM、CALM、PNL、ANM 均接受统一 `progress` 参数；GES 与图转换热点已重写并验证逐值等价，基准与 Rust 收益评估见 `benchmarks/causallearn_report.md`。跨平台构建由 `.github/workflows/cross-platform.yml` 覆盖 Windows、Linux 与 macOS。
+`tbci.causallearn` 完整纳入 causal-learn 与 LiNGAM 因果发现算法，顶层提供226个快捷导入并在访问时延迟加载，包括全部算法、图类、条件独立检验、评分函数与常用工具。可直接使用 `from tbci.causallearn import pc, fci, cdnod, ges, dges, boss, grasp, bic_exact_search, calm, DirectLiNGAM, ICALiNGAM, RCD, GIN, RLCD, Granger, ANM, PNL, CALM, CIT, FisherZ, GeneralGraph, Dag, CausalGraph, GraphNode, Edge, BackgroundKnowledge, dag2cpdag, pdag2dag, local_score_BIC, local_score_BIC_from_cov, load_dataset`；子模块快捷方式包括 `lingam` 与 `CAMUV`。完整名称列表见 `tbci.causallearn.__all__`。未安装可选依赖时抛出带 `discovery` 或 `discovery-torch` 安装提示的 `ImportError`。PC、FCI、CDNOD、GES、BOSS、GRaSP、ExactSearch、DirectLiNGAM、ICALiNGAM、CALM、PNL、ANM 均接受统一 `progress` 参数；GES 与图转换热点已重写并验证逐值等价，基准与 Rust 收益评估见 `benchmarks/causallearn_report.md`。跨平台构建由 `.github/workflows/cross-platform.yml` 覆盖 Windows、Linux 与 macOS。
 
 ## 十、常见问题
 

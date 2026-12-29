@@ -251,13 +251,17 @@ if is_unsupported(result):
 `tbci.causallearn` 完整适配 causal-learn 与 LiNGAM 的约束基、评分基、置换基、函数因果模型与隐变量因果发现方法，内部命名空间已改写为 `tbci.causallearn`，并随包分发上游 MIT 许可证。核心包导入保持轻量，运行算法前安装 `pytbci[discovery]`，涉及 CALM、PNL 与 CAMUV 时安装 `pytbci[discovery-torch]`。
 
 ```python
-from tbci.causallearn import pc, ges, boss, DirectLiNGAM
+from tbci.causallearn import pc, ges, boss, DirectLiNGAM, CIT, GeneralGraph, dag2cpdag
 
 cg = pc(data, alpha=0.05, progress=True)
 record = ges(data, score_func="local_score_BIC_from_cov", progress=True)
 graph = boss(data, verbose=False, progress=True)
 order = DirectLiNGAM(random_state=0).fit(data, progress=True).causal_order
+test = CIT(data, method="fisherz")
+cpdag = dag2cpdag(general_graph)
 ```
+
+`tbci.causallearn.__all__`列出全部226个快捷导入，覆盖算法函数、图类、条件独立检验、评分函数与数据加载工具，子模块可用 `from tbci.causallearn import lingam, CAMUV` 直接访问。
 
 所有主入口支持 `progress=True`、`progress=False` 或 `callable(done, total, info=None)`。因果发现结果刻画条件独立结构与函数因果方向，不等同于潜在结果框架下的处理效应估计；需要估计政策或处理效应时继续使用 `tbci.empirical` 的识别策略与估计器，并将因果发现图作为结构假设或混杂诊断的证据。
 
