@@ -463,7 +463,7 @@ record = ges(data, score_func="local_score_BIC_from_cov", progress=True)
 order = DirectLiNGAM(random_state=0).fit(data, progress=True).causal_order
 ```
 
-`tbci.causallearn`提供226个顶层快捷导入并保持按需延迟加载，覆盖全部主要入口与图、条件独立检验、评分函数：
+`tbci.causallearn`提供228项顶层快捷导出并保持按需延迟加载，覆盖全部主要入口与图、条件独立检验、评分函数：
 
 - 约束基：`pc`、`pc_alg`、`mvpc_alg`、`fci`、`cdnod`、`cdnod_alg`、`mvcdnod_alg`及FCI定向规则函数。
 - 评分基：`ges`、`dges`、`bic_exact_search`、`calm`、`CALM`及ExactSearch与DGES辅助函数。

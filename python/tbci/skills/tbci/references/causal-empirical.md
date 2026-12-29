@@ -261,7 +261,7 @@ test = CIT(data, method="fisherz")
 cpdag = dag2cpdag(general_graph)
 ```
 
-`tbci.causallearn.__all__`列出全部226个快捷导入，覆盖算法函数、图类、条件独立检验、评分函数与数据加载工具，子模块可用 `from tbci.causallearn import lingam, CAMUV` 直接访问。
+`tbci.causallearn.__all__`列出全部228项快捷导出，覆盖算法函数、图类、条件独立检验、评分函数与数据加载工具，子模块可用 `from tbci.causallearn import lingam, CAMUV` 直接访问。
 
 所有主入口支持 `progress=True`、`progress=False` 或 `callable(done, total, info=None)`。因果发现结果刻画条件独立结构与函数因果方向，不等同于潜在结果框架下的处理效应估计；需要估计政策或处理效应时继续使用 `tbci.empirical` 的识别策略与估计器，并将因果发现图作为结构假设或混杂诊断的证据。
 
