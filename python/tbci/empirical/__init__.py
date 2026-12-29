@@ -68,6 +68,18 @@ from .adapters import (
     unregister_causal_estimator,
 )
 from .forest import CausalForest, LinearMomentForest
+from .heterogeneity import (
+    BLPResult,
+    CATESummary,
+    GATESResult,
+    InteractionTestResult,
+    SubgroupResult,
+    blp,
+    cate_summary,
+    gates,
+    interaction_test,
+    subgroup_effects,
+)
 from .iv import FirstStageResults, IV2SLS, IVResult
 from .matching import (
     AIPWResult,
@@ -137,6 +149,10 @@ __all__ = [
     "dml_sensitivity", "dml_sensitivity_variation",
     "SensitivityStats", "SensitivityResult", "ContourGrid",
     "DMLSensitivityResult",
+    "interaction_test", "subgroup_effects", "cate_summary",
+    "gates", "blp",
+    "InteractionTestResult", "SubgroupResult", "CATESummary",
+    "GATESResult", "BLPResult",
     "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",

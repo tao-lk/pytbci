@@ -133,6 +133,25 @@ CAPABILITY_REGISTRY = {
             "DML sensitivity for PLIV and IIVM",
         ],
     },
+    "heterogeneity": {
+        "module": "tbci.empirical.heterogeneity",
+        "entry_points": [
+            "interaction_test", "subgroup_effects", "cate_summary",
+            "gates", "blp",
+        ],
+        "supported": [
+            "treatment by moderator interaction tests with robust covariance",
+            "subgroup treatment effects and joint homogeneity tests",
+            "cate distribution summaries overall and by group",
+            "gates from sorted cate predictions and aipw pseudo-outcomes",
+            "best linear predictor calibration of cate predictions",
+        ],
+        "refused": [
+            "subgroup estimates in groups without both treatment arms",
+            "clustered covariance in interaction and subgroup regressions",
+            "gates or blp without scores or covariates for pseudo-outcomes",
+        ],
+    },
     "rd": {
         "module": "tbci.empirical.rd",
         "entry_points": ["rdrobust", "rdbwselect"],

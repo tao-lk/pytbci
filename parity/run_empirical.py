@@ -24,6 +24,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import types
 from pathlib import Path
@@ -36,7 +37,7 @@ if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
-          "staggered", "synth", "discovery", "sensitivity")
+          "staggered", "synth", "discovery", "sensitivity", "heterogeneity")
 
 
 def _add_path(path, prepend=False):
@@ -1542,6 +1543,354 @@ def run_sensitivity(rec, paths=None):
         )
 
 
+def _heterogeneity_data(seed=20241229, n=400):
+    rng = np.random.default_rng(seed)
+    m1 = rng.normal(size=n)
+    m2 = rng.normal(size=n)
+    z = rng.normal(size=n)
+    propensity = 1.0 / (1.0 + np.exp(-(0.1 + 0.4 * m1 - 0.3 * m2 + 0.2 * z)))
+    d = rng.binomial(1, propensity).astype(np.float64)
+    y = (
+        1.0 + 1.5 * d + 0.5 * m1 - 0.4 * m2 + 0.3 * z
+        + 0.8 * d * m1 - 0.5 * d * m2 + rng.normal(scale=1.2, size=n)
+    )
+    groups = np.where(m1 < -0.4, "low", np.where(m1 > 0.4, "high", "mid"))
+    effects = 0.4 * m1 - 0.7 * m2 + 0.8 * d + rng.normal(scale=0.5, size=n)
+    scores = 0.8 + 0.5 * effects + rng.normal(scale=0.9, size=n)
+    return y, d, m1, m2, z, groups, effects, scores
+
+
+def _heterogeneity_r_reference(effects, scores):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    rlib = ROOT / ".upstream_deps" / "r_lib"
+    order = np.argsort(effects, kind="mergesort")
+    chunks = np.array_split(order, 4)
+    group = np.empty(effects.shape[0], dtype=np.int64)
+    for index, chunk in enumerate(chunks):
+        group[chunk] = index + 1
+    with tempfile.TemporaryDirectory() as tmpdir:
+        csv_path = Path(tmpdir) / "heterogeneity.csv"
+        rows = ["effect,score,group"]
+        for e, s, g in zip(effects, scores, group):
+            rows.append("%.17g,%.17g,%d" % (e, s, g))
+        csv_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+.libPaths(c('__RLIB__', .libPaths()))
+suppressPackageStartupMessages({library(sandwich); library(lmtest)})
+d <- read.csv('__DATA__')
+d$c <- d$effect - mean(d$effect)
+m <- lm(score ~ c, data = d)
+v <- vcovHC(m, type = 'HC1')
+se <- sqrt(diag(v))
+df <- df.residual(m)
+ct <- coeftest(m, vcov = v)
+b <- coef(m)
+cat(sprintf('blp\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    b[['(Intercept)']], b[['c']], se[['(Intercept)']], se[['c']],
+    ct[1, 3], ct[2, 3], ct[1, 4], ct[2, 4],
+    b[['(Intercept)']] - qt(0.975, df) * se[['(Intercept)']],
+    b[['(Intercept)']] + qt(0.975, df) * se[['(Intercept)']],
+    b[['c']] - qt(0.975, df) * se[['c']],
+    b[['c']] + qt(0.975, df) * se[['c']]))
+cat(sprintf('overall\\t%.17g\\t%.17g\\n', mean(d$score), sd(d$score) / sqrt(nrow(d))))
+g <- factor(d$group, levels = 1:4)
+for (lev in levels(g)) {
+    v <- d$score[g == lev]
+    nn <- length(v)
+    mu <- mean(v)
+    s <- sd(v) / sqrt(nn)
+    cat(sprintf('gates\\t%s\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+        lev, nn, mu, s, mu / s, mu - qt(0.975, nn - 1) * s,
+        mu + qt(0.975, nn - 1) * s))
+}
+a <- anova(lm(score ~ g, data = d))
+cat(sprintf('anova\\t%.17g\\t%.17g\\n', a[['F value']][1], a[['Pr(>F)']][1]))
+q <- quantile(d$effect, c(0.05, 0.25, 0.5, 0.75, 0.95), type = 7)
+cat(sprintf('cate\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    mean(d$effect), sd(d$effect), q[1], q[2], q[3], q[4], q[5],
+    mean(d$effect > 0)))
+"""
+        code = code.replace("__RLIB__", rlib.as_posix()).replace(
+            "__DATA__", csv_path.as_posix()
+        )
+        script_path = Path(tmpdir) / "heterogeneity.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)],
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {"blp": None, "overall": None, "gates": [], "anova": None, "cate": None}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] == "blp":
+            values = [float(value) for value in parts[1:]]
+            parsed["blp"] = {
+                "intercept": values[0],
+                "slope": values[1],
+                "intercept_se": values[2],
+                "slope_se": values[3],
+                "intercept_t": values[4],
+                "slope_t": values[5],
+                "intercept_pvalue": values[6],
+                "slope_pvalue": values[7],
+                "intercept_ci_lower": values[8],
+                "intercept_ci_upper": values[9],
+                "slope_ci_lower": values[10],
+                "slope_ci_upper": values[11],
+            }
+        elif parts[0] == "overall":
+            values = [float(value) for value in parts[1:]]
+            parsed["overall"] = {"overall_ate": values[0], "overall_se": values[1]}
+        elif parts[0] == "gates":
+            values = [float(value) for value in parts[2:]]
+            parsed["gates"].append({
+                "nobs": values[0],
+                "estimate": values[1],
+                "std_error": values[2],
+                "t_stat": values[3],
+                "ci_lower": values[4],
+                "ci_upper": values[5],
+            })
+        elif parts[0] == "anova":
+            values = [float(value) for value in parts[1:]]
+            parsed["anova"] = {
+                "homogeneity_stat": values[0],
+                "homogeneity_pvalue": values[1],
+            }
+        elif parts[0] == "cate":
+            values = [float(value) for value in parts[1:]]
+            parsed["cate"] = {
+                "mean": values[0],
+                "std": values[1],
+                "q05": values[2], "q25": values[3], "median": values[4],
+                "q75": values[5], "q95": values[6],
+                "share_positive": values[7],
+            }
+    return parsed
+
+
+def run_heterogeneity(rec, paths=None):
+    try:
+        from tbci.empirical import (
+            blp,
+            cate_summary,
+            gates,
+            interaction_test,
+            subgroup_effects,
+        )
+    except Exception as exc:
+        rec.skip("heterogeneity", "tbci heterogeneity unavailable: %s" % exc)
+        return
+    y, d, m1, m2, z, groups, effects, scores = _heterogeneity_data()
+    moderators = np.column_stack([m1, m2])
+    try:
+        import statsmodels.api as sm
+    except Exception as exc:
+        rec.skip("heterogeneity", "statsmodels unavailable: %s" % exc)
+        return
+    try:
+        ours = interaction_test(
+            y, d, moderators, z, moderator_names=["m1", "m2"],
+            covariate_names=["z"], cov_type="HC1", use_t=True,
+        )
+        design = np.column_stack([d * 0.0 + 1.0, d, m1, m2, z, d * m1, d * m2])
+        ref_model = sm.OLS(y, design).fit(cov_type="HC1", use_t=True)
+        restriction = np.zeros((2, 7), dtype=np.float64)
+        restriction[0, 5] = 1.0
+        restriction[1, 6] = 1.0
+        ref_test = ref_model.f_test(restriction)
+        ref = {
+            "params": ref_model.params,
+            "bse": ref_model.bse,
+            "pvalues": ref_model.pvalues,
+            "joint_stat": float(np.asarray(ref_test.fvalue)),
+            "joint_pvalue": float(ref_test.pvalue),
+        }
+        ours_dict = {
+            "params": ours.model.params,
+            "bse": ours.model.std_errors,
+            "pvalues": ours.model.pvalues,
+            "joint_stat": ours.joint.stat,
+            "joint_pvalue": ours.joint.pvalue,
+        }
+        rec.compare(
+            "heterogeneity", "interaction_statsmodels", ours_dict, ref,
+            ["params", "bse", "pvalues", "joint_stat", "joint_pvalue"],
+            atol=1e-9, rtol=1e-8,
+            details={"statsmodels": _version_of(sm)},
+        )
+    except Exception as exc:
+        rec.add("heterogeneity", "interaction_statsmodels", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+    try:
+        ours = subgroup_effects(y, d, groups, z, cov_type="HC1", use_t=True)
+        labels = sorted(set(groups.tolist()))
+        blocks = []
+        names = []
+        treat_idx = []
+        for label in labels:
+            mask = (groups == label).astype(np.float64)
+            blocks.append(mask.reshape(-1, 1))
+            names.append("group[%s]" % label)
+            blocks.append((mask * d).reshape(-1, 1))
+            names.append("treat[%s]" % label)
+            treat_idx.append(len(names) - 1)
+            blocks.append((mask * z).reshape(-1, 1))
+            names.append("cov1[%s]" % label)
+        ref_model = sm.OLS(y, np.column_stack(blocks)).fit(cov_type="HC1", use_t=True)
+        k = len(labels)
+        restriction = np.zeros((k - 1, len(names)), dtype=np.float64)
+        for g in range(1, k):
+            restriction[g - 1, treat_idx[g]] = 1.0
+            restriction[g - 1, treat_idx[0]] = -1.0
+        ref_test = ref_model.f_test(restriction)
+        row_est = np.asarray([row["estimate"] for row in ours.rows])
+        row_se = np.asarray([row["std_error"] for row in ours.rows])
+        row_t = np.asarray([row["t_stat"] for row in ours.rows])
+        row_p = np.asarray([row["p_value"] for row in ours.rows])
+        row_lo = np.asarray([row["ci_lower"] for row in ours.rows])
+        row_hi = np.asarray([row["ci_upper"] for row in ours.rows])
+        ci = ref_model.conf_int()
+        ref_idx = [names.index("treat[%s]" % label) for label in labels]
+        ref = {
+            "estimate": ref_model.params[ref_idx],
+            "std_error": ref_model.bse[ref_idx],
+            "t_stat": ref_model.tvalues[ref_idx],
+            "p_value": ref_model.pvalues[ref_idx],
+            "ci_lower": ci[ref_idx, 0],
+            "ci_upper": ci[ref_idx, 1],
+            "homogeneity_stat": float(np.asarray(ref_test.fvalue)),
+            "homogeneity_pvalue": float(ref_test.pvalue),
+        }
+        rec.compare(
+            "heterogeneity", "subgroup_statsmodels",
+            {
+                "estimate": row_est, "std_error": row_se,
+                "t_stat": row_t, "p_value": row_p,
+                "ci_lower": row_lo, "ci_upper": row_hi,
+                "homogeneity_stat": ours.homogeneity.stat,
+                "homogeneity_pvalue": ours.homogeneity.pvalue,
+            },
+            ref,
+            ["estimate", "std_error", "t_stat", "p_value", "ci_lower",
+             "ci_upper", "homogeneity_stat", "homogeneity_pvalue"],
+            atol=1e-9, rtol=1e-8,
+            details={"groups": labels, "statsmodels": _version_of(sm)},
+        )
+    except Exception as exc:
+        rec.add("heterogeneity", "subgroup_statsmodels", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+    try:
+        ours_gates = gates(None, None, effects, scores=scores, n_groups=4, use_t=True)
+        ours_blp = blp(None, None, effects, scores=scores, cov_type="HC1", use_t=True)
+        ours_cate = cate_summary(effects)
+        ref = _heterogeneity_r_reference(effects, scores)
+        if ref is None:
+            rec.skip("heterogeneity", "Rscript or reference R packages unavailable")
+            return
+        rec.compare(
+            "heterogeneity", "gates_r",
+            {
+                "nobs": [row["nobs"] for row in ours_gates.rows],
+                "estimate": [row["estimate"] for row in ours_gates.rows],
+                "std_error": [row["std_error"] for row in ours_gates.rows],
+                "t_stat": [row["t_stat"] for row in ours_gates.rows],
+                "ci_lower": [row["ci_lower"] for row in ours_gates.rows],
+                "ci_upper": [row["ci_upper"] for row in ours_gates.rows],
+                "homogeneity_stat": ours_gates.homogeneity.stat,
+                "homogeneity_pvalue": ours_gates.homogeneity.pvalue,
+                "overall_ate": ours_gates.overall_ate,
+                "overall_se": ours_gates.overall_se,
+            },
+            {
+                "nobs": [row["nobs"] for row in ref["gates"]],
+                "estimate": [row["estimate"] for row in ref["gates"]],
+                "std_error": [row["std_error"] for row in ref["gates"]],
+                "t_stat": [row["t_stat"] for row in ref["gates"]],
+                "ci_lower": [row["ci_lower"] for row in ref["gates"]],
+                "ci_upper": [row["ci_upper"] for row in ref["gates"]],
+                "homogeneity_stat": ref["anova"]["homogeneity_stat"],
+                "homogeneity_pvalue": ref["anova"]["homogeneity_pvalue"],
+                "overall_ate": ref["overall"]["overall_ate"],
+                "overall_se": ref["overall"]["overall_se"],
+            },
+            ["nobs", "estimate", "std_error", "t_stat", "ci_lower", "ci_upper",
+             "homogeneity_stat", "homogeneity_pvalue", "overall_ate", "overall_se"],
+            atol=1e-9, rtol=1e-8,
+            details={"rscript": _find_rscript(), "n_groups": 4},
+        )
+        rec.compare(
+            "heterogeneity", "blp_r", ours_blp.as_dict(), ref["blp"],
+            ["intercept", "slope", "intercept_se", "slope_se",
+             "intercept_t", "slope_t", "intercept_pvalue", "slope_pvalue",
+             "intercept_ci_lower", "intercept_ci_upper",
+             "slope_ci_lower", "slope_ci_upper"],
+            atol=1e-9, rtol=1e-8,
+            details={"rscript": _find_rscript(), "covariance": "HC1"},
+        )
+        rec.compare(
+            "heterogeneity", "cate_summary_r", ours_cate.overall, ref["cate"],
+            ["mean", "std", "q05", "q25", "median", "q75", "q95",
+             "share_positive"],
+            atol=1e-9, rtol=1e-8,
+            details={"rscript": _find_rscript(), "quantile_type": 7},
+        )
+    except Exception as exc:
+        rec.add("heterogeneity", "r_reference", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+    try:
+        from tbci.empirical import aipw
+        score_result = aipw(
+            y, d, np.column_stack([m1, m2, z]), estimand="ATE",
+            cross_fit=True, n_folds=5, seed=42,
+            trim=0.01, outcome_model="linear", ps_model="logit",
+        )
+        gates_aipw = gates(
+            y, d, effects, covariates=np.column_stack([m1, m2, z]),
+            n_groups=4, cross_fit=True, n_folds=5, seed=42,
+            trim=0.01, outcome_model="linear", ps_model="logit",
+        )
+        blp_aipw = blp(
+            y, d, effects, covariates=np.column_stack([m1, m2, z]),
+            cross_fit=True, n_folds=5, seed=42,
+            trim=0.01, outcome_model="linear", ps_model="logit",
+            cov_type="HC1", use_t=True,
+        )
+        rec.compare(
+            "heterogeneity", "aipw_pipeline",
+            {
+                "gates_overall": gates_aipw.overall_ate,
+                "blp_intercept": blp_aipw.intercept,
+                "gates_score_source": float(gates_aipw.score_source == "aipw"),
+                "blp_score_source": float(blp_aipw.score_source == "aipw"),
+            },
+            {
+                "gates_overall": score_result.estimate,
+                "blp_intercept": score_result.estimate,
+                "gates_score_source": 1.0,
+                "blp_score_source": 1.0,
+            },
+            ["gates_overall", "blp_intercept", "gates_score_source",
+             "blp_score_source"],
+            atol=1e-12, rtol=0.0,
+            details={"aipw_nuisance": "cross-fitted linear outcome and logit propensity"},
+        )
+    except Exception as exc:
+        rec.add("heterogeneity", "aipw_pipeline", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1587,6 +1936,8 @@ def main(argv=None):
         run_discovery(rec, paths)
     if "sensitivity" in selected:
         run_sensitivity(rec, paths)
+    if "heterogeneity" in selected:
+        run_heterogeneity(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

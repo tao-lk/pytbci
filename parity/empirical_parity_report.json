@@ -1691,15 +1691,336 @@
       },
       "rtol": 1e-06,
       "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "interaction_statsmodels",
+      "details": {
+        "statsmodels": "0.15.0"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 6.895525817007808e-16,
+      "metrics": {
+        "bse": {
+          "max_abs_diff": 2.7755575615628914e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "joint_pvalue": {
+          "max_abs_diff": 1.6023737137301802e-31,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "joint_stat": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 4.114019544631105e-07
+        },
+        "params": {
+          "max_abs_diff": 1.6653345369377348e-16,
+          "passed": true,
+          "threshold": 1.534781465931187e-08
+        },
+        "pvalues": {
+          "max_abs_diff": 6.895525817007808e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "subgroup_statsmodels",
+      "details": {
+        "groups": [
+          "high",
+          "low",
+          "mid"
+        ],
+        "statsmodels": "0.15.0"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 2.886579864025407e-14,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 2.886579864025407e-14,
+          "passed": true,
+          "threshold": 2.1368116129129435e-08
+        },
+        "ci_upper": {
+          "max_abs_diff": 2.886579864025407e-14,
+          "passed": true,
+          "threshold": 3.175120847135031e-08
+        },
+        "estimate": {
+          "max_abs_diff": 1.1102230246251565e-16,
+          "passed": true,
+          "threshold": 2.655966230023987e-08
+        },
+        "homogeneity_pvalue": {
+          "max_abs_diff": 1.0489656018797255e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "homogeneity_stat": {
+          "max_abs_diff": 5.329070518200751e-15,
+          "passed": true,
+          "threshold": 9.600354908971587e-08
+        },
+        "p_value": {
+          "max_abs_diff": 3.8337388819087437e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "std_error": {
+          "max_abs_diff": 5.551115123125783e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "t_stat": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 9.779498979975968e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "gates_r",
+      "details": {
+        "n_groups": 4,
+        "rscript": "D:\\R-4.5.3\\bin\\Rscript.EXE"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 3.339550858072471e-13,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 4.9960036108132044e-15,
+          "passed": true,
+          "threshold": 1.6323297025991086e-08
+        },
+        "ci_upper": {
+          "max_abs_diff": 4.9960036108132044e-15,
+          "passed": true,
+          "threshold": 1.98770526977126e-08
+        },
+        "estimate": {
+          "max_abs_diff": 2.220446049250313e-16,
+          "passed": true,
+          "threshold": 1.810017486185184e-08
+        },
+        "homogeneity_pvalue": {
+          "max_abs_diff": 2.35213664534655e-38,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "homogeneity_stat": {
+          "max_abs_diff": 3.339550858072471e-13,
+          "passed": true,
+          "threshold": 4.6802715399111535e-07
+        },
+        "nobs": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.001e-06
+        },
+        "overall_ate": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1156410122751693e-08
+        },
+        "overall_se": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "std_error": {
+          "max_abs_diff": 1.3877787807814457e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "t_stat": {
+          "max_abs_diff": 3.552713678800501e-15,
+          "passed": true,
+          "threshold": 1.9195548467766062e-07
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "blp_r",
+      "details": {
+        "covariance": "HC1",
+        "rscript": "D:\\R-4.5.3\\bin\\Rscript.EXE"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 1.4210854715202004e-14,
+      "metrics": {
+        "intercept": {
+          "max_abs_diff": 4.440892098500626e-16,
+          "passed": true,
+          "threshold": 1.11564101227517e-08
+        },
+        "intercept_ci_lower": {
+          "max_abs_diff": 1.1102230246251565e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "intercept_ci_upper": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 1.2022439394243411e-08
+        },
+        "intercept_pvalue": {
+          "max_abs_diff": 4.830547969852963e-88,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "intercept_se": {
+          "max_abs_diff": 6.938893903907228e-18,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "intercept_t": {
+          "max_abs_diff": 1.4210854715202004e-14,
+          "passed": true,
+          "threshold": 2.3155706287601609e-07
+        },
+        "slope": {
+          "max_abs_diff": 3.3306690738754696e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "slope_ci_lower": {
+          "max_abs_diff": 2.7755575615628914e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "slope_ci_upper": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "slope_pvalue": {
+          "max_abs_diff": 2.961423298782153e-48,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "slope_se": {
+          "max_abs_diff": 2.7755575615628914e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "slope_t": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.3717466643854672e-07
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "cate_summary_r",
+      "details": {
+        "quantile_type": 7,
+        "rscript": "D:\\R-4.5.3\\bin\\Rscript.EXE"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 5.551115123125783e-17,
+      "metrics": {
+        "mean": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "median": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "q05": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.5852244255592447e-08
+        },
+        "q25": {
+          "max_abs_diff": 5.551115123125783e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "q75": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.207672178677668e-08
+        },
+        "q95": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2.259159539203676e-08
+        },
+        "share_positive": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "std": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1840726483367711e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "aipw_pipeline",
+      "details": {
+        "aipw_nuisance": "cross-fitted linear outcome and logit propensity"
+      },
+      "group": "heterogeneity",
+      "max_abs_diff": 1.3322676295501878e-15,
+      "metrics": {
+        "blp_intercept": {
+          "max_abs_diff": 1.3322676295501878e-15,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "blp_score_source": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "gates_overall": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "gates_score_source": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        }
+      },
+      "rtol": 0.0,
+      "status": "pass"
     }
   ],
   "counts": {
     "fail": 0,
-    "pass": 58,
+    "pass": 64,
     "skip": 0
   },
-  "elapsed_seconds": 18.24871277809143,
-  "generated_at": "2026-12-29T01:34:23.842427+00:00",
+  "elapsed_seconds": 16.255807399749756,
+  "generated_at": "2026-12-29T01:41:50.628002+00:00",
   "numpy": "2.4.6",
   "python": "3.12.3",
   "tbci_root": "E:\\pytorch\u6df1\u5ea6\u5b66\u4e60\\B\u81ea\u7136\u8bed\u8a00\u5904\u7406\\pytbci"

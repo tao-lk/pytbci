@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.0.7
+version: 0.0.8
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
@@ -260,6 +260,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 - 诊断与学习器：`vif`、`condition_number`、`design_diagnostics`、`LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner`。
 - 双重机器学习：`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM`、`DMLEstimate`。
 - 元学习器：`TLearner`、`SLearner`、`XLearner`、`DRLearner`。
+- 敏感性与异质性分析：`robustness_value`、`sensitivity_analysis`、`ovb_bounds`、`dml_sensitivity`、`interaction_test`、`subgroup_effects`、`cate_summary`、`gates`、`blp`。
 - 交错 DiD、合成控制与因果发现：`callaway_santanna`、`sun_abraham`、`goodman_bacon`、`synthetic_control`、`pc_algorithm`。
 - 因果森林：`CausalForest`、`LinearMomentForest`。
 - 外部库结果转换：`as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result`、`to_external_result`、`to_statspai_result`。

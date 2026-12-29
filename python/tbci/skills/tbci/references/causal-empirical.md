@@ -197,6 +197,15 @@ if is_unsupported(result):
 - `dml_sensitivity` 对 PLIV 与 IIVM 返回 `UnsupportedOperation`，不输出可能误导的数值区间。
 - 引用格式：`sensitivity_stats` 与 `ovb_bounds` 的数值定义遵循 Cinelli 与 Hazlett 的偏误公式；DML 敏感性定义遵循 DoubleML 的 `cf_y`、`cf_d` 与 `rho` 参数化。运行期仅依赖标准库与 NumPy。
 
+### 9. 异质性分析
+
+`tbci.empirical.heterogeneity` 提供交互检验、分组处理效应、CATE 分布汇总、GATES 与 BLP。`interaction_test(y, treat, moderators, covariates=None, cov_type="HC1", use_t=True)` 返回联合 Wald 检验 `joint`、各调节变量对应的交互项斜率 `terms` 与完整模型 `model`。`subgroup_effects(y, treat, groups, covariates=None, cov_type="HC1", use_t=True)` 要求二值处理在每个分组内同时存在处理组与控制组，返回 `rows` 与跨组同质性检验 `homogeneity`。`cate_summary(effects, groups=None)` 返回总体与分组 CATE 汇总统计。`gates(y, treat, effects, covariates=None, scores=None, n_groups=4, ...)` 按 CATE 预测排序分组并以 AIPW 伪结局估计组平均处理效应，返回 `rows`、总体 ATE 与方差分析同质性检验。`blp(y, treat, effects, covariates=None, scores=None, ...)` 返回校准斜率、截距、标准误、置信区间、斜率零检验与斜率一检验。
+
+- 上述协方差仅支持 `nonrobust` 与 `HC0` 至 `HC3`；聚类协方差抛出 `ValueError`。
+- `gates` 与 `blp` 可以显式传入 `scores`，此时 `y` 与 `treat` 可为 `None`；未提供 `scores` 时通过 `aipw` 以交叉拟合生成伪结局，不支持的模型返回 `UnsupportedOperation`。
+- 若 `effects` 在当前样本内拟合，应使用交叉拟合或留出预测，避免过拟合影响 GATES 与 BLP 的推断。
+- 异质性分析不构成新的识别策略；其因果解释依赖处理分配条件可忽略与重叠性假设。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。
