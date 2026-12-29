@@ -31,10 +31,24 @@ CAPABILITY_REGISTRY = {
         "refused": ["unsupported covariance kernels"],
     },
     "did": {
-        "module": "tbci.empirical.did",
-        "entry_points": ["twfe_did", "event_study", "pretrend_test"],
-        "supported": ["twfe did", "event-study dummies", "pretrend wald test"],
-        "refused": ["unsupported weighting schemes"],
+        "module": "tbci.empirical.did_modern",
+        "entry_points": [
+            "twfe_did", "event_study", "pretrend_test",
+            "did_imputation", "wooldridge_did", "did_multiplegt", "did_m",
+            "stacked_did", "drdid", "drdid_panel",
+        ],
+        "supported": [
+            "twfe did", "event-study dummies", "pretrend wald test",
+            "Borusyak-Jaravel-Spiess imputation did",
+            "Wooldridge extended twfe",
+            "de Chaisemartin-D'Haultfoeuille DID_M",
+            "Cengiz et al stacked did",
+            "Sant'Anna-Zhao doubly robust 2x2 panel did",
+        ],
+        "refused": [
+            "unsupported weighting schemes",
+            "repeated cross-section drdid",
+        ],
     },
     "staggered": {
         "module": "tbci.empirical.staggered",
@@ -77,9 +91,25 @@ CAPABILITY_REGISTRY = {
     },
     "causal_discovery": {
         "module": "tbci.empirical.discovery",
-        "entry_points": ["pc_algorithm", "fisher_z_pvalue"],
-        "supported": ["gaussian fisher-z conditional independence", "pc-stable skeleton", "collider orientation", "meek r1-r4", "forbidden and required background edges"],
+        "entry_points": ["pc_algorithm", "fisher_z_pvalue", "fisher_z_pvalues"],
+        "supported": ["gaussian fisher-z conditional independence", "rust fisher-z batch kernel", "rust pc-stable skeleton search", "collider orientation", "meek r1-r4", "forbidden and required background edges"],
         "refused": ["non-fisherz ci tests", "collider conflict modes other than first", "singular or non-numeric inputs"],
+    },
+    "sem": {
+        "module": "tbci.empirical.sem",
+        "entry_points": ["cbsem", "plssem", "sem_cb", "sem_pls", "path_analysis"],
+        "supported": [
+            "lavaan-style latent and path syntax",
+            "normal-theory maximum likelihood",
+            "standard and sandwich standard errors",
+            "mean structures and defined indirect effects",
+            "fit indices, standardized estimates and factor scores",
+            "PLS Mode A reflective and Mode B formative blocks",
+            "path, centroid and factorial inner weighting",
+            "AVE, composite reliability, Cronbach alpha, HTMT and cross-loadings",
+            "bootstrap standard errors and percentile intervals",
+        ],
+        "refused": ["multiple groups", "categorical indicators", "FIML missing data"],
     },
     "causal_forest": {
         "module": "tbci.empirical.forest",

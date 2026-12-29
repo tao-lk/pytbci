@@ -111,10 +111,23 @@ def _partial_correlation_from_corr(C, i, j, S):
     return float(-P[0, 1] / denom)
 
 
-def fisher_z_pvalue(X, i, j, S, n=None, corr=None):
+def fisher_z_pvalue(X, i, j, S, n=None, corr=None, backend="auto"):
     """Two-sided Fisher-z p-value for rho(X_i, X_j | X_S) = 0."""
     n = X.shape[0] if n is None else int(n)
     C = _correlation(X) if corr is None else corr
+    if backend not in ("auto", "rust", "python"):
+        raise ValueError("backend must be 'auto', 'rust' or 'python'")
+    if backend in ("auto", "rust"):
+        try:
+            from tbci import _tbci
+        except Exception as exc:
+            if backend == "rust":
+                raise ImportError("Rust discovery kernel is unavailable") from exc
+        else:
+            return float(_tbci.fisher_z_batch(
+                np.ascontiguousarray(C, dtype=np.float64), n,
+                [(int(i), int(j), [int(v) for v in S])],
+            )[0])
     r = _partial_correlation_from_corr(C, i, j, S)
     r = float(np.clip(r, -1.0 + 1e-10, 1.0 - 1e-10))
     z = 0.5 * np.log((1.0 + r) / (1.0 - r))
@@ -123,6 +136,41 @@ def fisher_z_pvalue(X, i, j, S, n=None, corr=None):
         return 1.0
     z_stat = float(np.sqrt(dof) * abs(z))
     return float(two_sided_normal_pvalue(z_stat))
+
+
+def fisher_z_pvalues(corr, n, queries, backend="auto"):
+    """Evaluate a batch of Fisher-z tests against one correlation matrix.
+
+    ``queries`` is an iterable of ``(i, j, conditioning_indices)`` tuples.
+    The Rust kernel evaluates the whole batch without returning to Python for
+    each partial correlation inversion.
+    """
+    if backend not in ("auto", "rust", "python"):
+        raise ValueError("backend must be 'auto', 'rust' or 'python'")
+    corr_arr = np.ascontiguousarray(corr, dtype=np.float64)
+    if corr_arr.ndim != 2 or corr_arr.shape[0] != corr_arr.shape[1]:
+        raise ValueError("corr must be a square matrix")
+    n = int(n)
+    if backend in ("auto", "rust"):
+        try:
+            from tbci import _tbci
+        except Exception as exc:
+            if backend == "rust":
+                raise ImportError("Rust discovery kernel is unavailable") from exc
+        else:
+            norm = [
+                (int(i), int(j), [int(v) for v in S])
+                for i, j, S in queries
+            ]
+            return np.asarray(
+                _tbci.fisher_z_batch(corr_arr, n, norm), dtype=np.float64
+            )
+    placeholder = np.zeros((n, corr_arr.shape[0]), dtype=np.float64)
+    return np.asarray(
+        [fisher_z_pvalue(placeholder, i, j, S, n=n, corr=corr_arr,
+                         backend="python") for i, j, S in queries],
+        dtype=np.float64,
+    )
 
 
 def _stable_skeleton(adj, sep_sets, max_k, alpha, pvalue, corr, required):
@@ -237,7 +285,7 @@ class PCResult(object):
 
     def __init__(self, *, skeleton, cpdag, edges, undirected_edges,
                  separating_sets, variables, n_obs, alpha, ci_test,
-                 orientation_conflicts, max_cond_size):
+                 orientation_conflicts, max_cond_size, backend="python"):
         self.skeleton = np.asarray(skeleton, dtype=int)
         self.cpdag = np.asarray(cpdag, dtype=int)
         self.edges = list(edges)
@@ -250,6 +298,7 @@ class PCResult(object):
         self.ci_test = ci_test
         self.orientation_conflicts = [tuple(row) for row in orientation_conflicts]
         self.max_cond_size = max_cond_size
+        self.backend = str(backend)
         self.method = "pc_algorithm"
 
     def __getitem__(self, key):
@@ -259,7 +308,7 @@ class PCResult(object):
         return [
             "skeleton", "cpdag", "edges", "undirected_edges",
             "separating_sets", "variables", "n_edges", "n_obs",
-            "alpha", "ci_test", "orientation_conflicts",
+            "alpha", "ci_test", "orientation_conflicts", "backend",
         ]
 
     def summary(self):
@@ -297,6 +346,7 @@ class PCResult(object):
             "ci_test": self.ci_test,
             "orientation_conflicts": [tuple(row) for row in self.orientation_conflicts],
             "max_cond_size": self.max_cond_size,
+            "backend": self.backend,
         }
 
     def __repr__(self):
@@ -314,6 +364,7 @@ def pc_algorithm(
     forbidden=None,
     required=None,
     collider_conflict="first",
+    backend="auto",
 ):
     """Learn a CPDAG from observational data with the PC algorithm.
 
@@ -381,12 +432,41 @@ def pc_algorithm(
             alternatives=["remove constant, duplicated or linearly dependent columns"],
             supported_options=["non-degenerate numeric variables"],
         )
+    if backend not in ("auto", "rust", "python"):
+        raise ValueError("backend must be 'auto', 'rust' or 'python'")
     sep_sets = {}
+    skeleton_backend = "python"
+    if backend in ("auto", "rust"):
+        try:
+            from tbci import _tbci
+        except Exception as exc:
+            if backend == "rust":
+                raise ImportError("Rust discovery kernel is unavailable") from exc
+        else:
+            try:
+                adj_arr, sep_list = _tbci.pc_skeleton(
+                    np.ascontiguousarray(corr, dtype=np.float64),
+                    n, float(alpha), int(max_k),
+                    sorted((int(a), int(b)) for a, b in forbidden_idx),
+                    sorted((int(a), int(b)) for a, b in required_undirected),
+                )
+            except Exception as exc:
+                if backend == "rust":
+                    raise RuntimeError("Rust skeleton search failed") from exc
+            else:
+                adj = np.asarray(adj_arr, dtype=int)
+                sep_sets = {}
+                for a, b, s in sep_list:
+                    sep_sets[(int(a), int(b))] = set(int(v) for v in s)
+                    sep_sets[(int(b), int(a))] = set(int(v) for v in s)
+                skeleton_backend = "rust"
+    if skeleton_backend == "python":
+        def pvalue(x, y, S, C):
+            return fisher_z_pvalue(X, x, y, S, n=n, corr=C, backend="python")
 
-    def pvalue(x, y, S, C):
-        return fisher_z_pvalue(X, x, y, S, n=n, corr=C)
-
-    _stable_skeleton(adj, sep_sets, max_k, float(alpha), pvalue, corr, required_undirected)
+        _stable_skeleton(
+            adj, sep_sets, max_k, float(alpha), pvalue, corr, required_undirected
+        )
     skeleton = adj.copy()
     cpdag, conflicts = _orient_first(adj, sep_sets, d, required_directed)
     cpdag = _meek_first(cpdag)
@@ -416,4 +496,5 @@ def pc_algorithm(
         ci_test=ci_key,
         orientation_conflicts=conflict_named,
         max_cond_size=max_cond_size,
+        backend=skeleton_backend,
     )

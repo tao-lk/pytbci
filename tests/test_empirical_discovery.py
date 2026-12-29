@@ -186,3 +186,77 @@ def test_pc_graceful_refusals_and_input_errors():
         pc_algorithm(frame, variables=["a", "missing"])
     with pytest.raises(ValueError):
         pc_algorithm(data, variables=["a", "b"])
+
+def test_fisher_z_pvalues_rust_batch_matches_python():
+    pytest.importorskip("tbci._tbci")
+    from tbci.empirical import fisher_z_pvalues
+
+    rng = np.random.default_rng(87)
+    n = 500
+    latent = rng.normal(size=n)
+    data = np.column_stack([
+        latent + rng.normal(size=n),
+        latent + rng.normal(scale=0.7, size=n),
+        rng.normal(size=n),
+        latent - rng.normal(size=n),
+        rng.normal(size=n),
+    ])
+    corr = np.corrcoef(data, rowvar=False)
+    queries = []
+    for i in range(5):
+        for j in range(i + 1, 5):
+            rest = [k for k in range(5) if k not in (i, j)]
+            queries.append((i, j, []))
+            queries.append((i, j, [rest[0]]))
+            queries.append((i, j, rest[:2]))
+    rust = fisher_z_pvalues(corr, n, queries, backend="rust")
+    python = fisher_z_pvalues(corr, n, queries, backend="python")
+    assert rust.shape == python.shape == (len(queries),)
+    np.testing.assert_allclose(rust, python, rtol=1e-12, atol=1e-13)
+    one = fisher_z_pvalue(data, 0, 1, [2], backend="rust")
+    one_py = fisher_z_pvalue(data, 0, 1, [2], backend="python")
+    assert one == pytest.approx(one_py, abs=1e-13)
+    auto = fisher_z_pvalues(corr, n, queries, backend="auto")
+    np.testing.assert_allclose(auto, python, rtol=1e-12, atol=1e-13)
+
+    with pytest.raises(ValueError):
+        fisher_z_pvalues(corr, n, queries, backend="unknown")
+    with pytest.raises(ValueError):
+        fisher_z_pvalues(corr[:2], n, queries)
+
+
+def test_rust_pc_skeleton_matches_python_with_background_knowledge():
+    pytest.importorskip("tbci._tbci")
+    rng = np.random.default_rng(88)
+    n = 1200
+    x1 = rng.normal(size=n)
+    x2 = rng.normal(size=n)
+    x3 = x1 + 0.8 * x2 + rng.normal(scale=0.4, size=n)
+    x4 = 0.7 * x3 + rng.normal(scale=0.5, size=n)
+    x5 = x2 + rng.normal(scale=0.6, size=n)
+    frame = pd.DataFrame({"X1": x1, "X2": x2, "X3": x3, "X4": x4, "X5": x5})
+
+    cases = [
+        {},
+        {"forbidden": [("X1", "X3")]},
+        {"required": [("X1", "X5")], "alpha": 0.001},
+        {"max_cond_size": 2, "forbidden": [("X2", "X3")],
+         "required": [("X1", "X3")]},
+    ]
+    for kwargs in cases:
+        py = pc_algorithm(frame, backend="python", **kwargs)
+        rs = pc_algorithm(frame, backend="rust", **kwargs)
+        auto = pc_algorithm(frame, backend="auto", **kwargs)
+        assert rs.backend == "rust"
+        assert auto.backend == "rust"
+        np.testing.assert_array_equal(rs.skeleton, py.skeleton)
+        np.testing.assert_array_equal(rs.cpdag, py.cpdag)
+        assert rs.edges == py.edges
+        assert rs.undirected_edges == py.undirected_edges
+        assert rs.separating_sets == py.separating_sets
+        assert rs.orientation_conflicts == py.orientation_conflicts
+        assert rs.variables == py.variables
+        assert rs.n_obs == py.n_obs
+        assert rs.to_dict()["backend"] == "rust"
+    with pytest.raises(ValueError):
+        pc_algorithm(frame, backend="unknown")

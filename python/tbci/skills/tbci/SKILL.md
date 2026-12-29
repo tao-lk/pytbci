@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.1.5
+version: 0.2.0
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
@@ -256,7 +256,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 功能范围按任务分组：
 
 - 线性模型与工具变量：`OLS`、`WLS`、`ols`、`wls`、`IV2SLS`、`IVResult`、`FirstStageResults`。
-- 面板数据与 DiD：`PanelOLS`、`twfe_did`、`event_study`、`pretrend_test`。
+- 面板数据与 DiD：`PanelOLS`、`twfe_did`、`event_study`、`pretrend_test`、`did_imputation`、`wooldridge_did`、`did_multiplegt`、`did_m`、`stacked_did`、`drdid`、`drdid_panel`、`ModernDIDResult`。
 - 断点回归：`rdbwselect`、`rdrobust`、`BandwidthResult`、`RDResult`。
 - 倾向得分与匹配：`fit_logit`、`fit_probit`、`propensity_score`、`ps_weights`、`ipw`、`aipw`、`nearest_neighbor_match`、`standardized_mean_differences`、`overlap_diagnostics`、`balance_table`。
 - 诊断与学习器：`vif`、`condition_number`、`design_diagnostics`、`LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner`。
@@ -267,7 +267,8 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 - 工具变量与 DML-IV 诊断：`first_stage_f`、`effective_f_test`、`ar_test`、`ar_confidence_set`、`sargan_test`、`direct_effect_sensitivity`、`iv_diagnostics`、`dml_iv_diagnostics`、`dml_iv_sensitivity`。
 - 设计诊断与 PSM 衔接：`did_pretrend_sensitivity`、`did_placebo_time`、`did_placebo_unit`、`rd_density_test`、`rd_balance_test`、`rd_placebo_test`、`rd_sensitivity`、`matched_sample_data`、`to_semopy_data`、`to_lavaan_csv`。
 - 实验随机化：`simple_randomization`、`complete_randomization`、`stratified_randomization`、`block_randomization`、`cluster_randomization`、`randomization_balance`、`randomization_test`、`experiment_effect`。
-- 交错 DiD、合成控制与因果发现：`callaway_santanna`、`sun_abraham`、`goodman_bacon`、`synthetic_control`、`pc_algorithm`。
+- 交错 DiD、合成控制与因果发现：`callaway_santanna`、`sun_abraham`、`goodman_bacon`、`synthetic_control`、`pc_algorithm`、`fisher_z_pvalues`、`fisher_z_pvalue`。
+- 结构方程模型：`cbsem`、`sem_cb`、`path_analysis`、`plssem`、`sem_pls`、`SEMResult`、`PLSSEMResult`。
 - 因果森林：`CausalForest`、`LinearMomentForest`。
 - 外部库结果转换：`as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result`、`to_external_result`、`to_statspai_result`。
 - 不支持操作处理：`UnsupportedOperation`、`is_unsupported`；形式上合法但当前不支持的请求返回拒绝对象，`bool(result)` 为 `False`，不抛出异常。
@@ -275,7 +276,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 两条必须遵守的规范：
 
 - 输入错误、维度不匹配、缺失值与非有限值仍抛出 `ValueError` 或 `TypeError`；仅模型能力不支持时返回 `UnsupportedOperation`。调用后应先判断 `is_unsupported(result)`，再读取数值字段。
-- 不应混合解释不同的识别假设：面板与 DiD 需要无时变混杂，匹配与 IPW 需要条件可忽略性与重叠性，RD 需要阈值附近无操纵，DML 与元学习器依赖交叉拟合与学习器质量，SCM 依赖供体池与处理前拟合。
+- 不应混合解释不同的识别假设：面板与 DiD 需要无时变混杂，匹配与 IPW 需要条件可忽略性与重叠性，RD 需要阈值附近无操纵，DML 与元学习器依赖交叉拟合与学习器质量，SCM 依赖供体池与处理前拟合。IV、DID、RDD 与实验随机化属于因果识别策略；DML 是在识别前提下的估计精度提升，不能写成识别策略。现代 DID 估计量修正异质效应下的 TWFE 负权重，不改变平行趋势等识别前提。
 
 完整函数、关键参数与返回字段见 `references/causal-empirical.md`。
 
@@ -321,7 +322,7 @@ print(panel.to_frame().head())
 
 ## 九、进度提示、运行时调度与大语料流式载入
 
-所有耗时入口统一接收 `progress` 参数，默认显示进度条，传递 `False` 关闭，传递 `callable(done, total, info=None)` 时逐步回调。覆盖一致性评分与自助区间、K 寻优、监督与无监督交叉验证、标准误自助、主题置换检验、内容轨迹与散度自助、DoubleML 四类估计器、安慰剂检验、随机化精确枚举与随机化检验、合成控制以及设计诊断的传递调用。过渡期间并行外层向内层拟合传递 `progress=False`，仅由外层报告进度，避免进度条相互覆盖。顶层提供 `tbci.progress(name, total=None, ...)` 构造进度条。
+所有耗时入口统一接收 `progress` 参数，默认显示进度条，传递 `False` 关闭，传递 `callable(done, total, info=None)` 时逐步回调。覆盖一致性评分与自助区间、K 寻优、监督与无监督交叉验证、标准误自助、主题置换检验、内容轨迹与散度自助、DoubleML 四类估计器、安慰剂检验、随机化精确枚举与随机化检验、合成控制、现代 DID 与 SEM 拟合、PLS bootstrap 以及设计诊断的传递调用。过渡期间并行外层向内层拟合传递 `progress=False`，仅由外层报告进度，避免进度条相互覆盖。顶层提供 `tbci.progress(name, total=None, ...)` 构造进度条。`pc_algorithm` 与 `fisher_z_pvalues` 在扩展可用时默认调用 Rust 的 `pc_skeleton` 与 `fisher_z_batch`，并记录实际后端。
 
 运行时调度入口位于 `tbci.shared.runtime` 并在顶层导出常用名称：`parse_bytes`、`available_memory_bytes`、`memory_budget`、`resolve_workers`、`describe_runtime`、`blas_threads`、`blas_thread_count` 与 `estimate_documents_memory`。`search_k` 与 `cross_validate` 新增 `memory_limit`，未显式指定时按可用内存的 60% 作为预算或读取环境变量 `TBCI_MEMORY_LIMIT`，按每任务内存估算自动限制 worker 数。并行执行期间使用 `with blas_threads(blas_threads_per_worker(workers)):` 为每个 worker 分配 BLAS 线程并在退出时恢复原值。NumPy 没有按调用设置 BLAS 线程数的统一接口；实现优先尝试 `threadpoolctl`，识别不到库时直接调用已加载 OpenBLAS 或 MKL 的导出符号。单任务矩阵乘法增加线程可以缩短耗时，并发场景按核心拆线程主要避免超订并保持结果数值一致，不保证快于默认线程数。
 

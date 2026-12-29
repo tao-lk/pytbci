@@ -34,6 +34,7 @@ use crate::model::TopicModel;
 use crate::{ctm, cvb0, lightlda, optimize, output, sampler, spectral, sts, warplda};
 
 mod arrays;
+mod causal;
 mod detm;
 mod error;
 #[path = "corpus.rs"]
@@ -12864,6 +12865,8 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<DETM>()?;
     m.add_class::<Corpus>()?;
     m.add_class::<CorpusBuilder>()?;
+    m.add_function(wrap_pyfunction!(causal::fisher_z_batch, m)?)?;
+    m.add_function(wrap_pyfunction!(causal::pc_skeleton, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize_many, m)?)?;
     m.add_function(wrap_pyfunction!(window_cooccurrence, m)?)?;

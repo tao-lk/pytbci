@@ -31,7 +31,17 @@ from .capabilities import (
 )
 from ._unsupported import UnsupportedOperation, is_unsupported
 from .did import event_study, pretrend_test, twfe_did
-from .discovery import PCResult, fisher_z_pvalue, pc_algorithm
+from .did_modern import (
+    ModernDIDResult,
+    did_imputation,
+    did_m,
+    did_multiplegt,
+    drdid,
+    drdid_panel,
+    stacked_did,
+    wooldridge_did,
+)
+from .discovery import PCResult, fisher_z_pvalue, fisher_z_pvalues, pc_algorithm
 from .diagnostics import (
     DesignDiagnostics,
     OverlapResult,
@@ -178,16 +188,29 @@ from .staggered import (
     sun_abraham,
 )
 from .synth import SyntheticControlResult, synthetic_control
+from .sem import (
+    PLSSEMResult,
+    SEMResult,
+    cbsem,
+    path_analysis,
+    plssem,
+    sem_cb,
+    sem_pls,
+)
 
 __all__ = [
     "OLS", "WLS", "ols", "wls",
     "IV2SLS", "IVResult", "FirstStageResults",
     "PanelOLS", "PanelResult",
     "twfe_did", "event_study", "pretrend_test",
+    "did_imputation", "wooldridge_did", "did_multiplegt", "did_m",
+    "stacked_did", "drdid", "drdid_panel", "ModernDIDResult",
     "callaway_santanna", "sun_abraham", "goodman_bacon",
     "StaggeredResult", "SunAbrahamResult", "BaconResult",
     "synthetic_control", "SyntheticControlResult",
-    "pc_algorithm", "PCResult", "fisher_z_pvalue",
+    "pc_algorithm", "PCResult", "fisher_z_pvalue", "fisher_z_pvalues",
+    "SEMResult", "PLSSEMResult", "cbsem", "plssem", "sem_cb", "sem_pls",
+    "path_analysis",
     "CausalForest", "LinearMomentForest",
     "fit_logit", "fit_probit", "propensity_score", "ps_weights",
     "standardized_mean_differences", "ipw", "aipw",

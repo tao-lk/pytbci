@@ -1,5 +1,6 @@
 target/
 /dist/
+/dist-linux/
 /build/
 *.pyd
 *.so
@@ -11,6 +12,9 @@ __pycache__/
 *.egg-info/
 /parity/data/*
 !/parity/data/poliblog.csv
+!/parity/data/did_fixture.csv
+!/parity/data/drdid_fixture.csv
+!/parity/data/sem_fixture.csv
 .upstream_deps/
 
 # 本地发布凭据与配置，不随公开仓库分发

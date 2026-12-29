@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.5`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.2.0`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -274,7 +274,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 线性模型 | `OLS`、`WLS`、`ols`、`wls` | 参数估计、经典标准误、HC0 至 HC3、单向与双向聚类标准误 |
 | 工具变量 | `IV2SLS`、`IVResult`、`FirstStageResults` | 两阶段最小二乘、pinv 或 qr 求解、样本内与样本外预测、第一阶段诊断、弱工具变量检验、Anderson-Rubin 区间 |
 | 面板数据 | `PanelOLS`、`PanelResult` | 单向与双向固定效应、within 变换、稳健、聚类、Driscoll-Kraay 与实体自相关协方差、within 与 inclusive R² |
-| 双重差分 | `twfe_did`、`event_study`、`pretrend_test` | TWFE 平均处理效应、事件研究动态效应、预趋势联合 Wald 检验 |
+| 双重差分 | `twfe_did`、`event_study`、`pretrend_test`、`did_imputation`、`wooldridge_did`、`did_multiplegt`、`did_m`、`stacked_did`、`drdid`、`drdid_panel` | TWFE 平均处理效应、事件研究、预趋势检验、Borusyak-Jaravel-Spiess 插补、Wooldridge 扩展 TWFE、de Chaisemartin-D'Haultfoeuille DID_M、Cengiz 堆叠 DID 与 Sant'Anna-Zhao 面板双重稳健 DID |
 | 断点回归 | `rdbwselect`、`rdrobust`、`BandwidthResult`、`RDResult` | CCT 带宽选择、偏差校正估计、最近邻与聚类方差、模糊断点回归 |
 | 倾向得分 | `fit_logit`、`fit_probit`、`propensity_score`、`ps_weights` | 逻辑与概率单位倾向得分、ATE/ATT/ATC/ATO/ATM 权重、重叠性截断 |
 | 匹配与 IPW | `nearest_neighbor_match`、`ipw`、`aipw`、`standardized_mean_differences` | 最近邻与卡尺匹配、逆概率加权、增广逆概率加权、线性与 GLM 结局模型、平衡性诊断 |
@@ -288,6 +288,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理条件下的条件平均处理效应、交叉拟合、DR 伪结局与 Crump 自动截断 |
 | 不支持操作处理 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛出异常 |
 | 外部库结果转换 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库仅在调用相应函数时加载 |
+| 结构方程模型 | `cbsem`、`sem_cb`、`path_analysis`、`plssem`、`sem_pls`、`SEMResult`、`PLSSEMResult` | CB-SEM 的 lavaan 风格语法、最大似然、标准与稳健标准误、均值结构、定义效应、拟合指标与因子得分；PLS-SEM 的反射与形成块、内加权方案、权重与载荷、信效度、bootstrap 区间 |
 
 ### 7.2 线性模型与工具变量
 
@@ -348,6 +349,37 @@ print(did.att, did.att_se, did.att_conf_int)
 ```
 
 `PanelOLS` 支持平衡与非平衡面板、`entity_effects`、`time_effects`、`debiased`、`auto_df`、`count_effects`、`group_debias`、稳健方差、单向聚类、双向聚类、显式多列聚类、Driscoll-Kraay 与实体自相关协方差。`cov_type` 取 `kernel`、`driscoll_kraay`、`dk`、`ac` 或 `autocorrelated` 时，`kernel` 支持 `bartlett`、`newey-west`、`parzen`、`gallant`、`qs`、`quadratic-spectral` 与 `andrews`；省略 `bandwidth` 时使用公式 `floor(4 * (T / 100) ** (2 / 9))`。`twfe_did` 返回 `EmpiricalResult` 并包含 `att`、`att_se` 与 `att_conf_int`；`event_study` 支持相对时间窗口、端点分箱、基准期省略、预处理虚拟变量与 `pretrend_test` 联合检验。
+
+交错处理与异质效应下，传统 TWFE 可能因已处理组被用作对照而产生负权重，现代 DID 估计量针对该问题做估计与聚合上的修正：
+
+```python
+from tbci.empirical import (
+    did_imputation, wooldridge_did, did_m, stacked_did, drdid,
+)
+
+bjs = did_imputation(
+    y, entity, time, first_treat, covariates=covariates,
+    covariate_names=["x1", "x2"], horizon=[0, 1],
+)
+wool = wooldridge_did(
+    y, entity, time, first_treat, covariates=covariates,
+    covariate_names=["x1", "x2"],
+)
+stack = stacked_did(
+    y, entity, time, first_treat, window=(-3, 3),
+    covariates=covariates, covariate_names=["x1", "x2"],
+    spec="event_study", aggregation="event_time",
+)
+dmd = did_m(y, treat, entity, time, n_boot=100, seed=7)
+drd = drdid(
+    y_panel, treat_panel, post, entity=entity_panel,
+    covariates=covariates_panel, method="imp",
+)
+```
+
+`did_imputation` 实现 Borusyak-Jaravel-Spiess 插补估计量，先用未处理观测拟合实体与时间固定效应，再对处理观测的缺失反事实做预测，支持协变量、事件时间与聚类；`wooldridge_did` 拟合 cohort 与 period 饱和 TWFE 并按队列规模加权；`did_m` 实现 de Chaisemartin-D'Haultfoeuille 的相邻期配对估计，支持按基期处理状态分组及 bootstrap；`stacked_did` 按处理队列构造子实验堆叠，支持 `spec="event_study"` 或 `"pooled"` 与 `aggregation="event_time"` 或 `"treated_obs"`；`drdid` 实现 Sant'Anna-Zhao 面板双重稳健 2×2 估计，`method="imp"` 为改进型 IPT 估计量，`method="trad"` 为传统估计量。`did_multiplegt` 是 `did_m` 的兼容名称。重复截面 DRDID 与未实现权重方案返回 `UnsupportedOperation`。
+
+DID 属于因果识别策略，依赖处理前平行趋势或条件平行趋势、无预期效应与处理版本稳定；上述现代估计量改变的是异质效应下的估计目标与聚合权重，不替代识别假设。数值对照包括 StatsPAI 1.43.1 的 BJS、Wooldridge 与 Stacked 结果，以及 R `DRDID::drdid_panel` 与 `DRDID::drdid_imp_panel` 的点估计和标准误，参考值保存在 `parity/modern_did_reference.json`，复现脚本为 `parity/verify_modern_did_sem.py`。
 
 ### 7.4 断点回归
 
@@ -449,7 +481,7 @@ print(pc.n_edges, pc.skeleton)
 
 `synthetic_control` 实现 Abadie-Diamond-Hainmueller 权重、`equal`、`regression`、`nested` 与 `auto` 的 V 选择、纯 NumPy 单纯形最小二乘与 Nelder-Mead 外层搜索、安慰剂与留一推断。默认开启安慰剂或留一推断且有效供体少于 2 个时返回 `UnsupportedOperation`；处理组或有效供体的预处理期协变量存在缺失值时同样返回 `UnsupportedOperation`。
 
-`pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek R1 至 R4 定向规则，支持 `forbidden` 与 `required` 背景边；结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+`pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek R1 至 R4 定向规则，支持 `forbidden` 与 `required` 背景边；结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。`backend` 取 `"auto"`、`"rust"` 或 `"python"`：骨架搜索与批量 Fisher-z 检验由 Rust 扩展中的 `pc_skeleton` 与 `fisher_z_batch` 执行，`"auto"` 在扩展可用时选用 Rust，否则退回 Python；结果对象记录实际使用的 `backend`。`fisher_z_pvalues(corr, n, queries, backend="auto")` 可对同一相关矩阵下的条件独立检验批量求 p 值。
 
 ### 7.8.1 完整因果发现工具箱 tbci.causallearn
 
@@ -709,6 +741,40 @@ effect = experiment_effect(y, complete.assignment)
 
 随机化设计属于识别策略，均值差与置换检验属于该设计下的估计与推断工具，不能替代对实际执行与依从性的核查。设计分配与 StatsPAI 1.43.1 的简单随机化、完全随机化含余数抽样、分层随机化、区组随机化、整群随机化与分层整群随机化逐值一致，平衡诊断的均值、归一化差异、t检验、omnibus F与StatsPAI一致，Welch效应与精确置换p值与R `t.test`、`combn` 对照通过，复现脚本为 `parity/run_empirical.py --group experiment`。
 
+### 7.18 结构方程模型
+
+`tbci.empirical` 同时实现协方差结构方程模型 CB-SEM 与偏最小二乘结构方程模型 PLS-SEM，两者使用统一的 lavaan 风格模型语法并共享数据字典输入。
+
+```python
+from tbci.empirical import cbsem, plssem
+
+cb_model = """skill =~ t1 + t2 + t3
+m ~ a*skill + b*x
+y ~ c*m + d*skill + e*x
+indirect := a*c"""
+
+cb = cbsem(cb_model, data, se="robust", meanstructure=True)
+print(cb.fit["cfi"], cb.fit["rmsea"], cb.fit["srmr"])
+print(cb.r2, cb.factor_scores["skill"][:5])
+
+pls_model = """m ~ x + skill
+y ~ m + skill + x
+skill =~ t1 + t2 + t3
+x =~ x
+m =~ m
+y =~ y"""
+
+pls = plssem(pls_model, data, scheme="path", n_boot=500, seed=42)
+print(pls.gof, pls.r2["y"], pls.reliability["skill"]["ave"])
+print(pls.to_dict()["outer_model"][0])
+```
+
+CB-SEM 支持 `=~` 测量方程、`~` 回归路径、`~~` 协方差、`~ 1` 均值或截距、固定载荷与路径、标签等值约束、`NA` 自由参数、`std_lv` 潜变量标准化、`auto_cov_y`、均值结构、标准化解、定义效应 `:=`、因子得分、R² 与拟合指标，包括卡方、df、p 值、CFI、TLI、RMSEA 及其置信区间、SRMR、logL、AIC、BIC 与 `npar`。`se="standard"` 给出正态理论标准误，`se="robust"` 给出与 lavaan `se="robust"` 一致的 Huber-White 三明治标准误、缩放卡方与缩放因子；`se="bootstrap"` 不支持并抛出 `ValueError`，多组、分类指标与 FIML 缺失同样不在当前范围内。含缺失值的行按整行删除，`n_obs` 与 `n_dropped` 记录有效样本数与删除行数。
+
+PLS-SEM 支持反射块 `=~` 与形成块 `<~`，`scheme` 取 `"path"`、`"centroid"` 或 `"factorial"`；返回外层权重与载荷、指标共同度与冗余度、路径系数、R²、f²、VIF、AVE、复合信度 DG.rho、Cronbach α、HTMT、Fornell-Larcker 准则与交叉载荷，以及 GoF。`n_boot > 0` 时按固定种子执行 bootstrap 并给出标准误与百分位区间；`n_boot=0` 时 `bootstrap` 为 `None`。PLS 中 `:=` 定义效应会显式抛出 `ValueError`。
+
+SEM 属于测量模型，路径系数在横截面数据中只表示条件关联，因果解释依赖理论指定的方向、无遗漏混杂与外生性假设；CB-SEM 与 PLS-SEM 的估计目标不同，不能以拟合指标高低直接判断两者优劣。CB-SEM 数值与 R `lavaan` 的标准与稳健估计逐值一致，PLS-SEM 与 R `plspm` 的载荷、路径、R²、AVE、DG.rho、Cronbach α、共同度、冗余度与 GoF 在 `1e-6` 量级一致，块内权重范数相差一个常数，方向一致。参考值保存在 `parity/sem_reference.json`，生成脚本为 `parity/sem_reference.R`，复现校验脚本为 `parity/verify_modern_did_sem.py`。
+
 ## 8. 示例与模板数据集
 
 `examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
@@ -751,6 +817,9 @@ python examples/check_style_options.py --lang zh
 - 工具变量诊断与 R `ivmodel 1.9.1`、`ivreg 0.6-5` 以及 StatsPAI 1.43.1 对照：Anderson-Rubin F 统计量与 p 值、解析置信集、第一阶段 F、Sargan 检验以及 HC1 有效 F 全部通过，`parity/run_empirical.py --group iv_diagnostics` 记录 5 项通过；组合诊断对象与分量函数、2SLS 系数一致。
 - 设计诊断与 PSM 衔接与 R `lm`、`binom.test`、`rdrobust` 对照：DiD 预趋势联合检验、线性预趋势斜率与调整后均值、逐期删除敏感性、RD 密度对称二项检验、RD 固定带宽主估计与缩放带宽、伪断点、协变量平衡检验，以及匹配样本导出后的加权均值与 ATT 全部通过，`parity/run_empirical.py --group design_diagnostics` 记录 11 项通过。
 - 实验随机化与 StatsPAI 1.43.1、R `t.test` 与R `combn` 对照：简单、完全含余数、分层、区组、整群与分层整群六类分配的逐单位结果全部一致，Welch与等方差平衡诊断的均值、归一化差异、t检验与omnibus F一致，均值差Welch推断与精确置换p值一致，`parity/run_empirical.py --group experiment` 记录 11 项通过。
+- 现代 DID 与 StatsPAI 1.43.1 及 R `DRDID` 对照：BJS 插补的普通与协变量版本、Wooldridge cohort×period 饱和 TWFE、Stacked 事件研究与合并设定、DID_M bootstrap 与面板 DRDID 的 `imp` 与 `trad` 路径点估计和标准误全部通过，最大绝对误差约 `1e-13`；参考值保存在 `parity/modern_did_reference.json`，校验脚本为 `parity/verify_modern_did_sem.py`，单元测试为 `tests/test_empirical_did_modern.py`。
+- 结构方程模型与 R `lavaan` 1.0.0 及 R `plspm` 对照：CB-SEM 标准与稳健估计的载荷、路径、协方差、定义效应、R² 与拟合指标，以及 PLS-SEM 的载荷、路径、R²、AVE、DG.rho、Cronbach α、共同度、冗余度与 GoF 全部通过，CB-SEM 最大差异约 `3e-7`，PLS-SEM 在 `1e-6` 量级一致；生成脚本为 `parity/sem_reference.R`，参考值为 `parity/sem_reference.json`，单元测试为 `tests/test_empirical_sem.py`。
+- Rust 因果发现内核 `fisher_z_batch` 与 `pc_skeleton` 与 Python 后端逐值对照：批量 Fisher-z p 值、PC-stable 骨架、CPDAG、分离集、背景约束与冲突记录全部一致，`n=1500,d=10` 的骨架搜索约 2.3 倍加速；`pc_algorithm` 的 `backend` 自动选择扩展并记录实际后端，单元测试为 `tests/test_empirical_discovery.py`。
 - `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断、设计诊断与实验随机化十五组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
 - `benchmarks/bench_architecture.py` 在固定语料与数据上对照进度开关、串并行调度、BLAS 线程数、内存上限与分片载入，结果写入 `benchmarks/architecture_results.json` 与 `benchmarks/architecture_report.md`；记录显示进度回调不改变数值结果，一致性评分单次耗时远低于模型拟合，选 K 与交叉验证可通过并行拟合获得约 2.6 倍加速，分片载入与一次性载入在词表、文档与索引上完全一致。

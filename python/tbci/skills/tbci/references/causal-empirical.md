@@ -168,7 +168,7 @@ cate = forest.effect(X_new)
 
 - `callaway_santanna`、`sun_abraham` 与 `goodman_bacon` 分别提供组别-时期 ATT、事件研究与 TWFE 分解诊断；协变量、抽样权重、重复截面与不平衡面板等不支持情形返回 `UnsupportedOperation`。
 - `synthetic_control` 支持 `equal`、`regression`、`nested` 与 `auto` 的 V 选择，默认开启安慰剂或留一推断；有效供体少于 2 个时返回 `UnsupportedOperation`。
-- `pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则；非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+- `pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则；`backend` 取 `auto`、`rust` 或 `python`，Rust 扩展提供 `pc_skeleton` 与 `fisher_z_batch`；`fisher_z_pvalues(corr, n, queries, backend="auto")` 批量计算条件独立检验 p 值。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
 - `CausalForest` 与 `LinearMomentForest` 采用 honest 森林、矩损失分裂与交叉拟合局部中心化；当前叶子方差为稳健三明治方差加树间方差，未声明与 EconML GRF 逐值等价。
 
 ### 7. 外部库结果转换与不支持操作处理
@@ -243,6 +243,22 @@ if is_unsupported(result):
 - `randomization_test(y, treat, strata=None, clusters=None, n_rep=999, seed=42, alternative="two-sided", exact=False, max_exact=5000, statistic=None)` 在完全、分层、整群或分层整群设计下做置换检验，默认统计量为均值差；完全随机化支持精确枚举；p值复用 `permutation_pvalue` 的 `(1 + 极值数) / (B + 1)` 规则。
 - `experiment_effect(y, treat, alpha=0.05)` 返回均值差、Welch标准误、Welch自由度、t统计量、p值与置信区间；整群设计应按簇级分析另行处理。
 - 随机化设计是识别策略，效应估计与置换检验是设计下的推断工具；外部对照包括 StatsPAI 1.43.1 的六类随机化分配与平衡诊断、R `t.test` 与R `combn` 精确置换，复现脚本为 `parity/run_empirical.py --group experiment`。
+
+### 14. 现代双重差分估计量
+
+`tbci.empirical.did_modern` 提供交错处理与异质效应下的现代 DID 估计量，全部返回 `ModernDIDResult`，包含 `att`、`se`、`ci_lower`、`ci_upper`、`event_study`、`nobs`、`n_units`、`metadata` 与 `to_dict()`。这些估计量修正 TWFE 在异质处理效应下的负权重问题，不改变平行趋势或条件平行趋势等识别前提。
+
+- `did_imputation(y, entity, time, cohort, covariates=None, covariate_names=None, cluster=None, alpha=0.05, horizon=None, autosample=False)` 实现 Borusyak-Jaravel-Spiess 插补估计量；未处理观测拟合实体与时间固定效应，处理观测的反事实由该投影预测，支持事件时间 `horizon` 与协变量。
+- `wooldridge_did(y, entity, time, cohort, covariates=None, covariate_names=None, cluster=None, alpha=0.05)` 拟合 cohort 与 period 饱和 TWFE，按队列处理观测数聚合 ATT，并按队列规模加权总体 ATT。
+- `did_m(y, treatment, entity, time, cluster=None, n_boot=100, seed=None, alpha=0.05)` 实现 de Chaisemartin-D'Haultfoeuille 相邻期配对估计量，按基期处理值分组并计算 ATT 与 bootstrap 标准误；`did_multiplegt` 为兼容别名。
+- `stacked_did(y, entity, time, cohort, window=(-5, 5), covariates=None, covariate_names=None, cluster=None, never_treated_only=True, spec="event_study", aggregation="event_time", alpha=0.05)` 按队列构造子实验堆叠，支持 `spec="event_study"` 或 `"pooled"` 与 `aggregation="event_time"` 或 `"treated_obs"`。
+- `drdid(y, treat, time, entity=None, covariates=None, covariate_names=None, method="imp", alpha=0.05, weights=None, cluster=None, pscore_trim=0.995)` 实现 Sant'Anna-Zhao 面板双重稳健 2×2 估计量；`method="imp"` 为改进型 IPT，`method="trad"` 为传统估计量。重复截面 `entity=None` 返回 `UnsupportedOperation`。
+
+外部对照包括 StatsPAI 1.43.1 的 BJS、Wooldridge 与 Stacked 估计，以及 R `DRDID::drdid_panel` 与 `DRDID::drdid_imp_panel` 的点估计和标准误；参考值保存在 `parity/modern_did_reference.json`，复现校验脚本为 `parity/verify_modern_did_sem.py`，测试为 `tests/test_empirical_did_modern.py`。
+
+### 15. 结构方程模型
+
+`tbci.empirical.sem` 提供 CB-SEM 与 PLS-SEM，使用 lavaan 风格语法。CB-SEM 支持 `=~`、`~`、`~~`、`~ 1`、固定参数、标签等值约束、`NA`、`std_lv`、`auto_cov_y`、均值结构、标准化解、定义效应 `:=`、拟合指标、因子得分与 R²；`se="standard"` 与 `se="robust"` 分别对应正态理论标准误与 Huber-White 三明治标准误，`se="bootstrap"` 抛出 `ValueError`。多组、分类指标与 FIML 缺失不在当前范围内；缺失行按整行删除并记录 `n_dropped`。PLS-SEM 支持反射块 `=~` 与形成块 `<~`、`scheme="path"|"centroid"|"factorial"`、权重与载荷、AVE、复合信度 DG.rho、Cronbach α、HTMT、Fornell-Larcker、交叉载荷、VIF、f²、冗余度、GoF 与 `n_boot` bootstrap 区间；PLS 中 `:=` 显式抛出 `ValueError`。数值对照为 R `lavaan` 与 R `plspm`，参考文件为 `parity/sem_reference.json`，生成脚本为 `parity/sem_reference.R`，测试为 `tests/test_empirical_sem.py`。SEM 路径系数不构成因果识别，因果解释依赖理论方向、无遗漏混杂与外生性假设。
 
 `tbci.empirical` 独立导入，仅依赖标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。四类 DoubleML 估计器接收 `progress` 参数，默认显示逐阶段进度；安慰剂检验、随机化检验、精确枚举、合成控制与设计诊断同样支持 `progress`，回调签名为 `callable(done, total, info=None)`，传入 `False` 关闭。外层传入 `progress=False` 时内层不重复输出。
 

@@ -2711,3 +2711,28 @@ class KeyATM:
         the full `iters` ran (the default; always False for the CVB0 backend)."""
         ...
     def __repr__(self) -> str: ...
+
+def fisher_z_batch(
+    corr: numpy.typing.ArrayLike,
+    n: int,
+    queries: Sequence[tuple[int, int, Sequence[int]]],
+) -> numpy.typing.NDArray[numpy.float64]:
+    """Two-sided Fisher-z p-values for a batch of partial-correlation tests
+    evaluated from one correlation matrix. Matches the pure NumPy branch of
+    ``tbci.empirical.fisher_z_pvalues`` within floating-point tolerance."""
+    ...
+
+
+def pc_skeleton(
+    corr: numpy.typing.ArrayLike,
+    n: int,
+    alpha: float,
+    max_k: int,
+    forbidden: Sequence[tuple[int, int]] = (),
+    required: Sequence[tuple[int, int]] = (),
+) -> tuple[numpy.typing.NDArray[numpy.int64], list[tuple[int, int, list[int]]]]:
+    """PC-stable adjacency skeleton and separating sets computed in Rust.
+    ``max_k`` is the largest conditioning-set size to test; ``forbidden`` and
+    ``required`` are symmetric endpoint pairs. Returns the adjacency matrix
+    and the list of ``(i, j, separating_set)`` tuples."""
+    ...
