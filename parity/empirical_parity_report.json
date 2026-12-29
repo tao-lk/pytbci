@@ -2012,15 +2012,170 @@
       },
       "rtol": 0.0,
       "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "exact_permutation_r",
+      "details": {
+        "reference": "R combn exact permutation"
+      },
+      "group": "placebo",
+      "max_abs_diff": 4.440892098500626e-16,
+      "metrics": {
+        "observed": {
+          "max_abs_diff": 4.440892098500626e-16,
+          "passed": true,
+          "threshold": 2e-12
+        },
+        "pvalue_greater": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2e-12
+        },
+        "pvalue_less": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2e-12
+        },
+        "pvalue_two_sided": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2e-12
+        }
+      },
+      "rtol": 1e-12,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "exact_placebo_distribution_r",
+      "details": {
+        "n_permutations": 34
+      },
+      "group": "placebo",
+      "max_abs_diff": 8.881784197001252e-16,
+      "metrics": {
+        "placebo": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 4.0625e-12
+        }
+      },
+      "rtol": 1e-12,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-11,
+      "case": "negative_control_r",
+      "details": {
+        "reference": "R lm + sandwich::vcovHC HC1 + lmtest"
+      },
+      "group": "placebo",
+      "max_abs_diff": 3.3306690738754696e-15,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 2.55351295663786e-15,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "ci_upper": {
+          "max_abs_diff": 3.3306690738754696e-15,
+          "passed": true,
+          "threshold": 1.1403483300568409e-10
+        },
+        "estimate": {
+          "max_abs_diff": 4.440892098500626e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "p_value": {
+          "max_abs_diff": 1.5612511283791264e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "std_error": {
+          "max_abs_diff": 1.3877787807814457e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "t_stat": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 4.140918900702168e-10
+        }
+      },
+      "rtol": 1e-10,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "pseudo_unit_reproducible",
+      "details": {
+        "check": "shared OLS engine and deterministic seed"
+      },
+      "group": "placebo",
+      "max_abs_diff": 2.220446049250313e-16,
+      "metrics": {
+        "n_success": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "observed": {
+          "max_abs_diff": 2.220446049250313e-16,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "placebo_0": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "pvalue": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        }
+      },
+      "rtol": 0.0,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-15,
+      "case": "pvalue_formula",
+      "details": {
+        "formula": "(1 + extreme) / (B + 1); less count includes 2.5? no, dist <= 2"
+      },
+      "group": "placebo",
+      "max_abs_diff": 0.0,
+      "metrics": {
+        "greater": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-15
+        },
+        "less": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-15
+        },
+        "two_sided": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-15
+        }
+      },
+      "rtol": 0.0,
+      "status": "pass"
     }
   ],
   "counts": {
     "fail": 0,
-    "pass": 64,
+    "pass": 69,
     "skip": 0
   },
-  "elapsed_seconds": 16.255807399749756,
-  "generated_at": "2026-12-29T01:41:50.628002+00:00",
+  "elapsed_seconds": 18.457449197769165,
+  "generated_at": "2026-12-29T02:07:52.548213+00:00",
   "numpy": "2.4.6",
   "python": "3.12.3",
   "tbci_root": "E:\\pytorch\u6df1\u5ea6\u5b66\u4e60\\B\u81ea\u7136\u8bed\u8a00\u5904\u7406\\pytbci"

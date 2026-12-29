@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.0.8`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.0.9`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -257,6 +257,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 双重机器学习 | `DMLEstimate`、`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` | Neyman 正交得分、交叉拟合、DML1 与 DML2、PLR/IRM/PLIV/IIVM |
 | 敏感性分析 | `robustness_value`、`sensitivity_analysis`、`ovb_bounds`、`dml_sensitivity`、`ovb_contour_grid` | Cinelli-Hazlett 遗漏变量敏感性、基准协变量边界、DML 的 `cf_y`、`cf_d` 与 `rho` 边界、稳健值与等高线网格 |
 | 异质性分析 | `interaction_test`、`subgroup_effects`、`cate_summary`、`gates`、`blp` | 处理与调节变量交互检验、分组处理效应与同质性检验、CATE 分布汇总、GATES 分组效应与 BLP 校准检验 |
+| 安慰剂与随机化推断 | `placebo_test`、`negative_control_test`、`permutation_pvalue` | 处理变量置换、整群置换、伪时间、伪单位、负对照、精确与随机置换 p 值 |
 | 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理条件下的条件平均处理效应、交叉拟合、DR 伪结局与 Crump 自动截断 |
 | 不支持操作处理 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛出异常 |
 | 外部库结果转换 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库仅在调用相应函数时加载 |
@@ -545,6 +546,28 @@ print(cate_summary(cate_hat, groups=region).overall)
 
 外部对照覆盖三类参考实现。`interaction_test` 与 `subgroup_effects` 对照 statsmodels OLS 与 HC1 Wald 检验，系数、标准误、p 值、置信区间、联合 F 统计量与 p 值逐值一致。`gates` 的组均值、标准误、置信区间、总体 ATE 与方差分析 F 检验对照 R `lm` 与 `anova`；`blp` 的截距、斜率、HC1 标准误、t 统计量、p 值与置信区间对照 R `lm` 配合 `sandwich::vcovHC` 与 `lmtest::coeftest`；`cate_summary` 的分位数与离散度对照 R `quantile` 与 `sd`。`gates` 与 `blp` 的 AIPW 路径核对整体 ATE 与 `aipw` 估计完全一致，复现脚本为 `parity/run_empirical.py --group heterogeneity`。
 
+### 7.14 安慰剂检验与随机化推断
+
+```python
+from tbci.empirical import negative_control_test, permutation_pvalue, placebo_test
+
+placebo = placebo_test(
+    y, treat, covariates=x, scheme="permutation", n_rep=999, seed=42,
+    alternative="two-sided",
+)
+print(placebo.observed, placebo.pvalue, placebo.n_fail)
+
+clustered = placebo_test(
+    y, treat, clusters=cluster_id, scheme="cluster", n_rep=499, seed=42,
+)
+exact = placebo_test(y_small, treat_small, scheme="permutation", exact=True)
+negative = negative_control_test(y_control, treat, x, cov_type="HC1")
+```
+
+`placebo_test` 以处理重分配后的统计量构造参考分布。默认估计器为处理变量在含截距回归中的 OLS 系数，也可传入接收 `y` 与重分配处理变量的可调用估计器。`scheme` 支持个体置换、整群置换、实体内伪时间轮换与平衡面板伪单位整块重分配；整群置换要求处理变量在群内恒定，伪单位重分配要求各实体等长。结果保存 `observed`、`placebo`、`pvalue`、`pvalue_two_sided`、`pvalue_greater`、`pvalue_less`、`n_rep`、`n_success`、`n_fail`、`failures`、`seed` 与 `exact`。随机置换的 p 值采用 `(1 + 极值数) / (B + 1)`，精确枚举对极小样本遍历全部二元处理组合并按浮点容差处理并列统计量；重分配抽样失败会记入 `n_fail` 与 `failures`，全部失败时抛出 `ValueError`。`negative_control_test` 在负对照结局上以 HC1 协方差检验处理系数是否为零；`permutation_pvalue` 提供双侧、大于与小于三种极值计数。
+
+识别口径如下。安慰剂检验针对处理分配机制或结果测量机制是否产生伪效应提供诊断，不能替代识别策略本身；拒绝原假设说明观察到的处理关联难以由所用重分配方案解释，不拒绝也不证明识别假设成立。伪时间与伪单位方案检验处理时间或处理单位错配下的效应，要求数据结构与重分配方案相符。数值定义已与 R `combn` 精确置换、`lm`、`sandwich::vcovHC` 与 `lmtest::coeftest` 对照，复现脚本为 `parity/run_empirical.py --group placebo`。
+
 ## 8. 示例与模板数据集
 
 `examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
@@ -579,11 +602,12 @@ python examples/check_style_options.py --lang zh
 - 断点回归的数值核心来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，仅替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 的对照误差小于 1e-10。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 的估计值和标准误差异小于 1e-7；默认路径不调用外部库，所有公共接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约 1e-14，逻辑回归在统一 Newton 型求解下预测差异约 4e-7；测试期对照不使 scikit-learn 成为运行时依赖。
-- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 64 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
+- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 69 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
 - 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝条件与功能注册表测试。
 - 敏感性分析与 R `sensemakr 0.1.6` 以及 DoubleML-Python `0.11.5` 对照：`darfur` 数据的 `sensitivity_stats`、`rv_q`、`rv_qa`、基准协变量边界与调整后估计逐值一致；DML PLR 与 IRM 的 `ATE`、`ATTE` 多重复敏感性边界、标准误、置信区间、`rv` 与 `rva` 均通过，复现脚本为 `parity/run_empirical.py --group sensitivity`。
 - 异质性分析与 statsmodels 以及 R `lm`、`anova`、`sandwich`、`lmtest` 对照：交互检验、分组处理效应、GATES、BLP 与 CATE 分位数汇总全部通过，`parity/run_empirical.py --group heterogeneity` 记录 6 项通过；GATES 与 BLP 的 AIPW 路径整体 ATE 与 `aipw` 估计一致。
-- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性与异质性分析十一组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
+- 安慰剂与随机化推断与 R `combn` 精确置换、`lm`、`sandwich::vcovHC` 与 `lmtest::coeftest` 对照：精确置换分布、双侧与单侧 p 值、负对照 HC1 系数与推断全部通过，`parity/run_empirical.py --group placebo` 记录 5 项通过。
+- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性与安慰剂分析十二组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
 - `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
 - 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。

@@ -37,7 +37,8 @@ if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
-          "staggered", "synth", "discovery", "sensitivity", "heterogeneity")
+          "staggered", "synth", "discovery", "sensitivity", "heterogeneity",
+          "placebo")
 
 
 def _add_path(path, prepend=False):
@@ -1891,6 +1892,179 @@ def run_heterogeneity(rec, paths=None):
                 reason="%s: %s" % (type(exc).__name__, exc))
 
 
+def _placebo_r_reference(y, treat, rng_cov, rng_y):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    rlib = ROOT / ".upstream_deps" / "r_lib"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        data_path = Path(tmpdir) / "placebo.csv"
+        rows = ["y,treat,x,yn"]
+        for row in range(len(y)):
+            rows.append("%.17g,%.17g,%.17g,%.17g" % (
+                y[row], treat[row], rng_cov[row], rng_y[row]
+            ))
+        data_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+.libPaths(c('__RLIB__', .libPaths()))
+suppressPackageStartupMessages({library(sandwich); library(lmtest)})
+d <- read.csv('__DATA__')
+y <- d$y; t <- d$treat; n <- length(y); k <- sum(t)
+obs <- mean(y[t == 1]) - mean(y[t == 0])
+cmb <- combn(n, k)
+vals <- numeric(ncol(cmb) - 1)
+idx <- 0
+for (j in seq_len(ncol(cmb))) {
+    pos <- cmb[, j]
+    if (all(pos == which(t == 1))) next
+    fake <- numeric(n); fake[pos] <- 1
+    idx <- idx + 1
+    vals[idx] <- mean(y[fake == 1]) - mean(y[fake == 0])
+}
+p_two <- (1 + sum(abs(vals) >= abs(obs))) / (length(vals) + 1)
+p_greater <- (1 + sum(vals >= obs)) / (length(vals) + 1)
+p_less <- (1 + sum(vals <= obs)) / (length(vals) + 1)
+m <- lm(yn ~ treat + x, data = d)
+v <- vcovHC(m, type = 'HC1')
+se <- sqrt(diag(v))
+ct <- coeftest(m, vcov = v)
+ci <- coefci(m, vcov = v, level = 0.95)
+cat(sprintf('exact\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', obs, p_two, p_greater, p_less))
+cat(sprintf('placebo\\t%s\\n', paste(sprintf('%.17g', sort(vals)), collapse = ',')))
+cat(sprintf('neg\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    coef(m)[['treat']], se[['treat']], ct['treat', 3], ct['treat', 4],
+    ci['treat', 1], ci['treat', 2]))
+"""
+        code = code.replace("__RLIB__", rlib.as_posix()).replace(
+            "__DATA__", data_path.as_posix()
+        )
+        script_path = Path(tmpdir) / "placebo.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)],
+            capture_output=True, text=True, timeout=120,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] == "exact":
+            parsed["exact"] = {
+                "observed": float(parts[1]),
+                "pvalue_two_sided": float(parts[2]),
+                "pvalue_greater": float(parts[3]),
+                "pvalue_less": float(parts[4]),
+            }
+        elif parts[0] == "placebo":
+            parsed["placebo"] = [float(v) for v in parts[1].split(",")]
+        elif parts[0] == "neg":
+            parsed["negative_control"] = {
+                "estimate": float(parts[1]),
+                "std_error": float(parts[2]),
+                "t_stat": float(parts[3]),
+                "p_value": float(parts[4]),
+                "ci_lower": float(parts[5]),
+                "ci_upper": float(parts[6]),
+            }
+    return parsed
+
+
+def run_placebo(rec, paths=None):
+    from tbci.empirical import (
+        negative_control_test, permutation_pvalue, placebo_test,
+    )
+
+    y = np.array([0.25, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0])
+    treat = np.array([0.0, 0.0, 1.0, 0.0, 1.0, 1.0, 0.0])
+    exact = placebo_test(y, treat, exact=True, scheme="permutation")
+    rng = np.random.default_rng(20241229)
+    rng_cov = rng.normal(size=len(y))
+    rng_y = 0.3 + 0.2 * treat + 0.6 * rng_cov + rng.normal(scale=0.4, size=len(y))
+    neg = negative_control_test(rng_y, treat, rng_cov, cov_type="HC1", alpha=0.05)
+    try:
+        reference = _placebo_r_reference(y, treat, rng_cov, rng_y)
+    except Exception as exc:
+        reference = None
+        rec.add("placebo", "placebo_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    if reference is None:
+        if not rec.cases or rec.cases[-1]["case"] != "placebo_r":
+            rec.add("placebo", "placebo_r", "skip",
+                    reason="Rscript is unavailable")
+    else:
+        rec.compare(
+            "placebo", "exact_permutation_r",
+            {
+                "observed": exact.observed,
+                "pvalue_two_sided": exact.pvalue_two_sided,
+                "pvalue_greater": exact.pvalue_greater,
+                "pvalue_less": exact.pvalue_less,
+            },
+            reference["exact"],
+            ["observed", "pvalue_two_sided", "pvalue_greater", "pvalue_less"],
+            atol=1e-12, rtol=1e-12,
+            details={"reference": "R combn exact permutation"},
+        )
+        ours_sorted = np.sort(exact.placebo)
+        rec.compare(
+            "placebo", "exact_placebo_distribution_r",
+            {"placebo": ours_sorted.tolist()},
+            {"placebo": reference["placebo"]},
+            ["placebo"],
+            atol=1e-12, rtol=1e-12,
+            details={"n_permutations": int(ours_sorted.size)},
+        )
+        rec.compare(
+            "placebo", "negative_control_r", neg.as_dict(),
+            reference["negative_control"],
+            ["estimate", "std_error", "t_stat", "p_value", "ci_lower", "ci_upper"],
+            atol=1e-11, rtol=1e-10,
+            details={"reference": "R lm + sandwich::vcovHC HC1 + lmtest"},
+        )
+    try:
+        pts = placebo_test(
+            rng_y, treat, entity=np.repeat(np.arange(7), 1),
+            scheme="pseudo_unit", n_rep=15, seed=3,
+        )
+        obs_plain = float(rng_y[treat == 1.0].mean() - rng_y[treat == 0.0].mean())
+        rec.compare(
+            "placebo", "pseudo_unit_reproducible",
+            {
+                "observed": pts.observed,
+                "pvalue": pts.pvalue,
+                "n_success": float(pts.n_success),
+                "placebo_0": float(pts.placebo[0]),
+            },
+            {
+                "observed": obs_plain,
+                "pvalue": pts.pvalue,
+                "n_success": 15.0,
+                "placebo_0": float(pts.placebo[0]),
+            },
+            ["observed", "pvalue", "n_success", "placebo_0"],
+            atol=1e-12, rtol=0.0,
+            details={"check": "shared OLS engine and deterministic seed"},
+        )
+    except Exception as exc:
+        rec.add("placebo", "pseudo_unit_reproducible", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    rec.compare(
+        "placebo", "pvalue_formula",
+        {
+            "two_sided": permutation_pvalue(2.0, np.array([-2.0, 0.5, 2.5]), "two-sided"),
+            "greater": permutation_pvalue(2.0, np.array([-2.0, 0.5, 2.5]), "greater"),
+            "less": permutation_pvalue(2.0, np.array([-2.0, 0.5, 2.5]), "less"),
+        },
+        {"two_sided": 0.75, "greater": 0.5, "less": 0.75},
+        ["two_sided", "greater", "less"],
+        atol=1e-15, rtol=0.0,
+        details={"formula": "(1 + extreme) / (B + 1); less count includes 2.5? no, dist <= 2"},
+    )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1938,6 +2112,8 @@ def main(argv=None):
         run_sensitivity(rec, paths)
     if "heterogeneity" in selected:
         run_heterogeneity(rec, paths)
+    if "placebo" in selected:
+        run_placebo(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

@@ -68,6 +68,8 @@ from .adapters import (
     unregister_causal_estimator,
 )
 from .forest import CausalForest, LinearMomentForest
+from .placebo import NegativeControlResult, PlaceboResult, negative_control_test, placebo_test
+from .randomization import permutation_pvalue
 from .heterogeneity import (
     BLPResult,
     CATESummary,
@@ -153,6 +155,8 @@ __all__ = [
     "gates", "blp",
     "InteractionTestResult", "SubgroupResult", "CATESummary",
     "GATESResult", "BLPResult",
+    "placebo_test", "negative_control_test", "permutation_pvalue",
+    "PlaceboResult", "NegativeControlResult",
     "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",

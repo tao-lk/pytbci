@@ -133,6 +133,24 @@ CAPABILITY_REGISTRY = {
             "DML sensitivity for PLIV and IIVM",
         ],
     },
+    "placebo": {
+        "module": "tbci.empirical.placebo",
+        "entry_points": [
+            "placebo_test", "negative_control_test", "permutation_pvalue",
+        ],
+        "supported": [
+            "unit permutation and exact binary permutation placebo tests",
+            "cluster permutation preserving cluster treatment assignment",
+            "pseudo-time rotation and pseudo-unit block reassignment",
+            "negative control outcome tests with HC1 inference",
+            "two-sided, greater and less permutation p-values",
+        ],
+        "refused": [
+            "cluster permutation with treatment varying inside clusters",
+            "pseudo-unit reassignment without equal-length entity blocks",
+            "exact enumeration above max_exact",
+        ],
+    },
     "heterogeneity": {
         "module": "tbci.empirical.heterogeneity",
         "entry_points": [

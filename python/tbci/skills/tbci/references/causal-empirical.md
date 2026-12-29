@@ -206,6 +206,14 @@ if is_unsupported(result):
 - 若 `effects` 在当前样本内拟合，应使用交叉拟合或留出预测，避免过拟合影响 GATES 与 BLP 的推断。
 - 异质性分析不构成新的识别策略；其因果解释依赖处理分配条件可忽略与重叠性假设。
 
+### 10. 安慰剂检验与随机化推断
+
+`tbci.empirical.placebo` 提供 `placebo_test`、`negative_control_test` 与 `permutation_pvalue`。`placebo_test(y, treat, estimator=None, covariates=None, clusters=None, entity=None, time=None, scheme="permutation", n_rep=999, seed=42, alternative="two-sided", exact=False, max_exact=5000)` 默认以含截距回归中处理变量系数作为统计量，支持个体置换、整群置换、实体内伪时间轮换与平衡面板伪单位重分配。结果包含观测统计量、置换分布、双侧与单侧 p 值、成功与失败次数、失败原因、随机种子与是否精确枚举。`negative_control_test` 在负对照结局上以 HC1 协方差检验处理系数；`permutation_pvalue` 用 `(1 + 极值数) / (B + 1)` 计算置换 p 值，对浮点并列统计量使用相对容差 1e-12。
+
+- 整群置换要求处理变量在群内恒定；伪时间要求每个实体至少两个时期；伪单位要求各实体等长。
+- 精确枚举仅支持二元处理与个体置换，组合数超过 `max_exact` 时抛出 `ValueError`。
+- 安慰剂检验是诊断，不替代识别策略；外部对照包括 R `combn` 精确置换与 `lm`、`sandwich`、`lmtest`。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。
