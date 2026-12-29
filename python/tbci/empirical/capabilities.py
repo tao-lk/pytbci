@@ -111,6 +111,30 @@ CAPABILITY_REGISTRY = {
         ],
         "refused": ["multiple groups", "categorical indicators", "FIML missing data"],
     },
+    "measurement_error": {
+        "module": "tbci.empirical.measurement_error",
+        "entry_points": [
+            "reliability_ratio", "attenuation_correct", "regression_calibration",
+            "measurement_error_iv", "pool_rubin", "multiple_imputation",
+            "validation_debias_mean", "validation_debias_ols",
+            "measurement_error_sensitivity",
+        ],
+        "supported": [
+            "repeated-measure reliability with one-way random effects ANOVA",
+            "classical attenuation correction with delta-method covariance",
+            "regression calibration against R mecor delta-method convention",
+            "two-measure instrumental-variable correction",
+            "Rubin pooling with Barnard-Rubin degrees of freedom",
+            "parametric multiple imputation from a validation sample",
+            "prediction-powered mean and OLS debiasing with PPI++ tuning",
+            "sensitivity grid for unidentified reliability",
+        ],
+        "refused": [
+            "reliability outside the interval (0, 1]",
+            "validation samples with too few observations for the calibration model",
+            "prediction-powered inference with non-finite inputs",
+        ],
+    },
     "causal_forest": {
         "module": "tbci.empirical.forest",
         "entry_points": ["CausalForest", "LinearMomentForest"],

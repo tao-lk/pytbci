@@ -1,0 +1,460 @@
+{
+  "parity_checks": [
+    {
+      "check": "回归校准内部验证系数 mecor",
+      "max_abs_diff": 1.7763568394002505e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.828765962390343e-10,
+      "passed": true
+    },
+    {
+      "check": "回归校准内部验证标准误 mecor",
+      "max_abs_diff": 1.620546067820916e-05,
+      "atol": 3e-05,
+      "rtol": 0.0001,
+      "allowed": 4.72259807463939e-05,
+      "passed": true
+    },
+    {
+      "check": "回归校准未校正系数 lm",
+      "max_abs_diff": 1.3322676295501878e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.370689273726425e-10,
+      "passed": true
+    },
+    {
+      "check": "回归校准未校正标准误 lm",
+      "max_abs_diff": 4.163336342344337e-17,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 1.090999607249094e-10,
+      "passed": true
+    },
+    {
+      "check": "回归校准外部验证系数 mecor",
+      "max_abs_diff": 1.7763568394002505e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.828765962390343e-10,
+      "passed": true
+    },
+    {
+      "check": "回归校准外部验证标准误 mecor",
+      "max_abs_diff": 1.620546067820916e-05,
+      "atol": 3e-05,
+      "rtol": 0.0001,
+      "allowed": 4.72259807463939e-05,
+      "passed": true
+    },
+    {
+      "check": "回归校准斜率 mecor",
+      "max_abs_diff": 2.220446049250313e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.7128029658996849e-12,
+      "passed": true
+    },
+    {
+      "check": "无协变量回归校准系数 mecor",
+      "max_abs_diff": 3.1086244689504383e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.848348259280654e-10,
+      "passed": true
+    },
+    {
+      "check": "无协变量回归校准标准误 mecor",
+      "max_abs_diff": 1.4956864164805683e-05,
+      "atol": 3e-05,
+      "rtol": 0.0001,
+      "allowed": 4.8057368054720155e-05,
+      "passed": true
+    },
+    {
+      "check": "校准回归系数 lm",
+      "max_abs_diff": 4.440892098500626e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.7179152606930426e-12,
+      "passed": true
+    },
+    {
+      "check": "校准回归标准误 lm",
+      "max_abs_diff": 3.469446951953614e-17,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.0686200673061502e-12,
+      "passed": true
+    },
+    {
+      "check": "经典衰减校正系数 mecor",
+      "max_abs_diff": 3.1086244689504383e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.848348259280654e-10,
+      "passed": true
+    },
+    {
+      "check": "经典衰减校正标准误 mecor",
+      "max_abs_diff": 1.4956864164805683e-05,
+      "atol": 3e-05,
+      "rtol": 0.0001,
+      "allowed": 4.8057368054720155e-05,
+      "passed": true
+    },
+    {
+      "check": "测量误差IV系数 ivreg",
+      "max_abs_diff": 1.5543122344752192e-15,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 2.81747415480623e-10,
+      "passed": true
+    },
+    {
+      "check": "测量误差IV稳健标准误 ivreg HC0",
+      "max_abs_diff": 1.3877787807814457e-16,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 1.1068098326480919e-10,
+      "passed": true
+    },
+    {
+      "check": "重复测量信度单次 ICC1 psych",
+      "max_abs_diff": 1.1102230246251565e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.7223927990986166e-12,
+      "passed": true
+    },
+    {
+      "check": "重复测量信度均值 ICC1k psych",
+      "max_abs_diff": 1.1102230246251565e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.912348732506383e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度均值 qbar mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.016e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度组内方差 ubar mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.0412e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度组间方差 b mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.00353e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度总方差 t mice",
+      "max_abs_diff": 6.938893903907228e-18,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.045436e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度自由度 df mice",
+      "max_abs_diff": 1.4210854715202004e-14,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 7.424119958488996e-09,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度相对方差增量 r mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.1028155339805828e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并有限自由度缺失信息比例 fmi mice",
+      "max_abs_diff": 2.7755575615628914e-17,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.1170169133789584e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度均值 qbar mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.016e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度组内方差 ubar mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.0412e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度组间方差 b mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.00353e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度总方差 t mice",
+      "max_abs_diff": 6.938893903907228e-18,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.045436e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度自由度 df mice",
+      "max_abs_diff": 5.684341886080802e-14,
+      "atol": 1e-10,
+      "rtol": 1e-10,
+      "allowed": 4.6120175464408086e-08,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度相对方差增量 r mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.1028155339805828e-12,
+      "passed": true
+    },
+    {
+      "check": "Rubin合并无限自由度缺失信息比例 fmi mice",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.0971452646569556e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏 tuned StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.2922560570629595e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏标准误 tuned StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.1139954848059391e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏置信区间 tuned StatsPAI",
+      "max_abs_diff": 2.220446049250313e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.515683101682783e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏系数 tuned StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 3.151839992967232e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏标准误 tuned StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.0712250439800843e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏权重 tuned StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.5532115682465888e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏 fixed StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.2497194168501997e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏标准误 fixed StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.1202420091135581e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集均值纠偏置信区间 fixed StatsPAI",
+      "max_abs_diff": 2.220446049250313e-16,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2.4853894241415104e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏系数 fixed StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 3.201382279475959e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏标准误 fixed StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 1.093938350653337e-12,
+      "passed": true
+    },
+    {
+      "check": "验证集OLS纠偏权重 fixed StatsPAI",
+      "max_abs_diff": 0.0,
+      "atol": 1e-12,
+      "rtol": 1e-12,
+      "allowed": 2e-12,
+      "passed": true
+    }
+  ],
+  "simulation_checks": [
+    {
+      "method": "naive",
+      "true_beta": 1.8,
+      "mean_estimate": 1.2679670128560177,
+      "mean_se": 0.06981751977751262,
+      "bias": -0.5320329871439824,
+      "rmse": 0.5365505649292687,
+      "coverage_95": 0.0,
+      "replications": 60
+    },
+    {
+      "method": "regression_calibration",
+      "true_beta": 1.8,
+      "mean_estimate": 1.8147089743833658,
+      "mean_se": 0.17034652557101573,
+      "bias": 0.014708974383365714,
+      "rmse": 0.13989301985756208,
+      "coverage_95": 1.0,
+      "replications": 60
+    },
+    {
+      "method": "multiple_imputation",
+      "true_beta": 1.8,
+      "mean_estimate": 1.8253130078969566,
+      "mean_se": 0.17610023479020906,
+      "bias": 0.025313007896956563,
+      "rmse": 0.14432795595813555,
+      "coverage_95": 1.0,
+      "replications": 60
+    },
+    {
+      "method": "measurement_error_iv",
+      "true_beta": 1.8,
+      "mean_estimate": 1.7927538615461778,
+      "mean_se": 0.10223729956433412,
+      "bias": -0.007246138453822271,
+      "rmse": 0.09709661928188422,
+      "coverage_95": 0.9666666666666667,
+      "replications": 60
+    }
+  ],
+  "timings": [
+    {
+      "entry": "reliability_ratio",
+      "reference": "R psych ICC",
+      "tbci_ms": 0.05095000960864127,
+      "reference_ms": 34.59235,
+      "reference_over_tbci": 678.9468788271444
+    },
+    {
+      "entry": "regression_calibration internal",
+      "reference": "R mecor standard",
+      "tbci_ms": 0.6923999753780663,
+      "reference_ms": 1.40445,
+      "reference_over_tbci": 2.028379621523149
+    },
+    {
+      "entry": "regression_calibration external",
+      "reference": "R mecor MeasErrorExt",
+      "tbci_ms": 0.5055999790783972,
+      "reference_ms": 1.35385,
+      "reference_over_tbci": 2.6777097627017015
+    },
+    {
+      "entry": "attenuation_correct",
+      "reference": "R mecor simple regression",
+      "tbci_ms": 0.08805000106804073,
+      "reference_ms": 0.8861,
+      "reference_over_tbci": 10.063600105072858
+    },
+    {
+      "entry": "measurement_error_iv",
+      "reference": "R ivreg HC0",
+      "tbci_ms": 1.91430002450943,
+      "reference_ms": 2.47935,
+      "reference_over_tbci": 1.2951731537669355
+    },
+    {
+      "entry": "pool_rubin",
+      "reference": "R mice pool.scalar",
+      "tbci_ms": 0.10930001735687256,
+      "reference_ms": 0.0211,
+      "reference_over_tbci": 0.19304662991138377
+    },
+    {
+      "entry": "multiple_imputation m=20",
+      "reference": "R mice pool.scalar 池化部分",
+      "tbci_ms": 5.789050017483532,
+      "reference_ms": 0.0211,
+      "reference_over_tbci": 0.003644812177520631
+    },
+    {
+      "entry": "validation_debias_mean",
+      "reference": "StatsPAI ppi_mean",
+      "tbci_ms": 0.15380000695586205,
+      "reference_ms": 0.2610000083222985,
+      "reference_over_tbci": 1.697009080091921
+    },
+    {
+      "entry": "validation_debias_ols",
+      "reference": "StatsPAI ppi_ols",
+      "tbci_ms": 0.3501000173855573,
+      "reference_ms": 0.5557999829761684,
+      "reference_over_tbci": 1.5875462878485902
+    }
+  ],
+  "tolerances": {
+    "coefficients": "1e-10 absolute and relative against R and StatsPAI",
+    "mecor_standard_errors": "3e-5 absolute and 1e-4 relative; mecor uses numerical simple finite-difference Jacobian while tbci uses analytic delta method",
+    "rubin": "1e-10 absolute for degrees of freedom and 1e-12 for variance components"
+  }
+}

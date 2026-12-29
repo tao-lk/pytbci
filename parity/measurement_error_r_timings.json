@@ -1,0 +1,8 @@
+{
+  "reliability_psych_icc_ms": 34.59235,
+  "regression_calibration_internal_mecor_ms": 1.40445,
+  "regression_calibration_external_mecor_ms": 1.35385,
+  "attenuation_simple_mecor_ms": 0.8861,
+  "measurement_error_iv_ivreg_ms": 2.47935,
+  "pool_rubin_mice_ms": 0.0211
+}
