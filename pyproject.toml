@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pytbci"
-version = "0.0.6"
+version = "0.0.7"
 description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
 readme = "README.md"
 license = { file = "LICENSE" }

@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.0.6`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.0.7`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -255,6 +255,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 诊断 | `vif`、`condition_number`、`design_diagnostics`、`balance_table`、`overlap_diagnostics` | 共线性、条件数、组间平衡、共同支撑与极端得分 |
 | 学习器 | `LinearRegression`、`Ridge`、`LogisticRegression`、`clone_estimator`、`resolve_learner` | 纯 NumPy 回归与分类学习器、参数复制与学习器解析 |
 | 双重机器学习 | `DMLEstimate`、`DoubleMLPLR`、`DoubleMLIRM`、`DoubleMLPLIV`、`DoubleMLIIVM` | Neyman 正交得分、交叉拟合、DML1 与 DML2、PLR/IRM/PLIV/IIVM |
+| 敏感性分析 | `robustness_value`、`sensitivity_analysis`、`ovb_bounds`、`dml_sensitivity`、`ovb_contour_grid` | Cinelli-Hazlett 遗漏变量敏感性、基准协变量边界、DML 的 `cf_y`、`cf_d` 与 `rho` 边界、稳健值与等高线网格 |
 | 元学习器 | `TLearner`、`SLearner`、`XLearner`、`DRLearner` | 二值处理条件下的条件平均处理效应、交叉拟合、DR 伪结局与 Crump 自动截断 |
 | 不支持操作处理 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛出异常 |
 | 外部库结果转换 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库仅在调用相应函数时加载 |
@@ -485,6 +486,28 @@ result = fit_causal_estimator("demo_mean_diff", y, d)
 - 外部函数返回 `UnsupportedOperation` 时，转换模块原样传递拒绝对象，不继续估计也不抛出异常。
 - 进行一致性对照或性能基准测试时，可选安装 `doubleml`、`econml`、`statsmodels`、`linearmodels` 与 `statspai`；运行时估计器与示例不依赖这些库。
 
+### 7.12 敏感性分析
+
+```python
+from tbci.empirical import OLS, sensitivity_analysis, dml_sensitivity
+
+fit = OLS(y, x, columns=["const", "x1", "x2"]).fit(cov_type="nonrobust")
+report = sensitivity_analysis(
+    fit, "x1", benchmark_covariates="x2", kd=[1.0, 2.0], alpha=0.05,
+)
+print(report.stats.rv_q, report.stats.rv_qa, report.bounds)
+
+plr_sensitivity = dml_sensitivity(
+    plr, cf_y=0.03, cf_d=0.03, rho=1.0, level=0.95, null_hypothesis=0.0,
+)
+print(plr_sensitivity.theta_lower, plr_sensitivity.theta_upper,
+      plr_sensitivity.rv, plr_sensitivity.rva)
+```
+
+`tbci.empirical.sensitivity` 仅依赖标准库与 NumPy，包含三类接口。第一类为 Cinelli-Hazlett 数值函数 `partial_r2`、`partial_f2`、`robustness_value`、`adjusted_estimate`、`adjusted_se`、`adjusted_t` 与 `sensitivity_stats`，接受显式 `estimate`、`se`、`dof`，并分别报告 `rv_q` 与考虑抽样不确定性的 `rv_qa`。第二类为 `ovb_bounds`、`sensitivity_analysis` 与 `ovb_contour_grid`，基于经典同方差 OLS 结果计算基准协变量边界、调整后估计与置信区间以及部分 R² 等高线网格，支持单个基准变量、变量列表与命名分组字典。第三类为 `dml_sensitivity` 与 `dml_sensitivity_variation`，对 `DoubleMLPLR` 与 `DoubleMLIRM` 计算 `theta_lower`、`theta_upper`、`se_lower`、`se_upper`、置信区间、最大偏误 `max_bias`、稳健值 `rv` 与 `rva`，并支持多重复抽样下的中位数聚合。
+
+识别口径与边界如下。`sensitivity_analysis` 仅对 `method="ols"` 且 `cov_type="nonrobust"` 的经典 OLS 结果执行部分 R² 偏误调整；遇到 `IVResult` 时返回 `UnsupportedOperation`，说明 Cinelli-Hazlett 公式并不等价于 2SLS 排除限制敏感性，并指向 `iv_sensitivity`；遇到稳健、聚类协方差或 WLS 同样返回带替代方案的拒绝对象。DML 敏感性对应 PLR 与 IRM，`nu2` 非正时按 DoubleML 规则改用 Riesz 表示方差并给出运行时告警；PLIV 与 IIVM 返回 `UnsupportedOperation`。数值定义已与 R `sensemakr 0.1.6` 以及 DoubleML-Python `0.11.5` 对照，复现脚本为 `parity/run_empirical.py --group sensitivity`。
+
 ## 8. 示例与模板数据集
 
 `examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
@@ -519,9 +542,10 @@ python examples/check_style_options.py --lang zh
 - 断点回归的数值核心来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，仅替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 的对照误差小于 1e-10。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 的估计值和标准误差异小于 1e-7；默认路径不调用外部库，所有公共接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约 1e-14，逻辑回归在统一 Newton 型求解下预测差异约 4e-7；测试期对照不使 scikit-learn 成为运行时依赖。
-- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 53 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
+- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 58 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
 - 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝条件与功能注册表测试。
-- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制与因果发现九组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
+- 敏感性分析与 R `sensemakr 0.1.6` 以及 DoubleML-Python `0.11.5` 对照：`darfur` 数据的 `sensitivity_stats`、`rv_q`、`rv_qa`、基准协变量边界与调整后估计逐值一致；DML PLR 与 IRM 的 `ATE`、`ATTE` 多重复敏感性边界、标准误、置信区间、`rv` 与 `rva` 均通过，复现脚本为 `parity/run_empirical.py --group sensitivity`。
+- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现与敏感性分析十组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
 - `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
 - 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。

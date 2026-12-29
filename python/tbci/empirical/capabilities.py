@@ -111,6 +111,28 @@ CAPABILITY_REGISTRY = {
         "supported": ["folded cross-fitting", "linear, logistic and ensemble learners", "analytic scores"],
         "refused": ["unsupported scores and learners"],
     },
+    "sensitivity": {
+        "module": "tbci.empirical.sensitivity",
+        "entry_points": [
+            "partial_r2", "partial_f2", "robustness_value",
+            "adjusted_estimate", "adjusted_se", "adjusted_t",
+            "sensitivity_stats", "ovb_partial_r2_bound", "ovb_bounds",
+            "sensitivity_analysis", "ovb_contour_grid",
+            "dml_sensitivity", "dml_sensitivity_variation",
+        ],
+        "supported": [
+            "cinelli-hazlett partial r2 sensitivity for classical OLS",
+            "benchmark covariate bounds and contour grids",
+            "double machine learning sensitivity bounds for PLR and IRM",
+            "robustness values RV and RVa with multi-repetition aggregation",
+        ],
+        "refused": [
+            "2SLS exclusion restriction sensitivity under the OVB label",
+            "robust or clustered OLS covariance adjustments",
+            "weighted least squares sensitivity bounds",
+            "DML sensitivity for PLIV and IIVM",
+        ],
+    },
     "rd": {
         "module": "tbci.empirical.rd",
         "entry_points": ["rdrobust", "rdbwselect"],

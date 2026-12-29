@@ -346,10 +346,10 @@
         "statspai": "1.43.1"
       },
       "group": "aipw",
-      "max_abs_diff": 6.18772116878219e-11,
+      "max_abs_diff": 6.187719087114019e-11,
       "metrics": {
         "estimate": {
-          "max_abs_diff": 6.18772116878219e-11,
+          "max_abs_diff": 6.187719087114019e-11,
           "passed": true,
           "threshold": 2e-07
         },
@@ -1406,16 +1406,301 @@
       },
       "rtol": 0.0,
       "status": "pass"
+    },
+    {
+      "atol": 1e-11,
+      "case": "sensemakr_r_scalars",
+      "details": {
+        "reference": "R sensemakr 0.1.6"
+      },
+      "group": "sensitivity",
+      "max_abs_diff": 2.1024848528838902e-15,
+      "metrics": {
+        "dof": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.2681e-07
+        },
+        "estimate": {
+          "max_abs_diff": 3.469446951953614e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "f2yd_x": {
+          "max_abs_diff": 1.7694179454963432e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "r2yd_x": {
+          "max_abs_diff": 1.7433970933566911e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "rv_q": {
+          "max_abs_diff": 1.0824674490095276e-15,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "rv_qa": {
+          "max_abs_diff": 2.1024848528838902e-15,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "se": {
+          "max_abs_diff": 1.5959455978986625e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        }
+      },
+      "rtol": 1e-10,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-10,
+      "case": "sensemakr_r_bounds",
+      "details": {
+        "reference": "R sensemakr 0.1.6"
+      },
+      "group": "sensitivity",
+      "max_abs_diff": 4.04121180963557e-14,
+      "metrics": {
+        "adjusted_estimate": {
+          "max_abs_diff": 4.2327252813834093e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "adjusted_lower_CI": {
+          "max_abs_diff": 7.632783294297951e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "adjusted_se": {
+          "max_abs_diff": 1.457167719820518e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "adjusted_t": {
+          "max_abs_diff": 4.04121180963557e-14,
+          "passed": true,
+          "threshold": 2.2440119469260825e-09
+        },
+        "adjusted_upper_CI": {
+          "max_abs_diff": 8.465450562766819e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "r2dz_x": {
+          "max_abs_diff": 1.0408340855860843e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "r2yz_dx": {
+          "max_abs_diff": 2.7755575615628914e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        }
+      },
+      "rtol": 1e-09,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-05,
+      "case": "doubleml_plr",
+      "details": {
+        "reference": "DoubleML-Python 0.11.5"
+      },
+      "group": "sensitivity",
+      "max_abs_diff": 1.6369621438361293e-06,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1476170884984111e-05
+        },
+        "ci_upper": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1693703464340063e-05
+        },
+        "rv": {
+          "max_abs_diff": 8.842363359296002e-07,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "rva": {
+          "max_abs_diff": 1.6369621438361293e-06,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_lower": {
+          "max_abs_diff": 4.163336342344337e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_upper": {
+          "max_abs_diff": 3.469446951953614e-17,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "theta": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1584901434909229e-05
+        },
+        "theta_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1558575512202387e-05
+        },
+        "theta_upper": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1611227357616072e-05
+        }
+      },
+      "rtol": 1e-06,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-05,
+      "case": "doubleml_irm_ate",
+      "details": {
+        "reference": "DoubleML-Python 0.11.5"
+      },
+      "group": "sensitivity",
+      "max_abs_diff": 1.3507662177669744e-06,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1111142676334976e-05
+        },
+        "ci_upper": {
+          "max_abs_diff": 2.220446049250313e-16,
+          "passed": true,
+          "threshold": 1.1686173770775645e-05
+        },
+        "rv": {
+          "max_abs_diff": 1.3507662177669744e-06,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "rva": {
+          "max_abs_diff": 5.049593176931211e-08,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_upper": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "theta": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1398199190543186e-05
+        },
+        "theta_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1332107119914167e-05
+        },
+        "theta_upper": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1464291261172206e-05
+        }
+      },
+      "rtol": 1e-06,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-05,
+      "case": "doubleml_irm_atte",
+      "details": {
+        "reference": "DoubleML-Python 0.11.5"
+      },
+      "group": "sensitivity",
+      "max_abs_diff": 1.1487160821999076e-06,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 4.440892098500626e-16,
+          "passed": true,
+          "threshold": 1.1025856609818501e-05
+        },
+        "ci_upper": {
+          "max_abs_diff": 4.440892098500626e-16,
+          "passed": true,
+          "threshold": 1.168965478437867e-05
+        },
+        "rv": {
+          "max_abs_diff": 6.36534633446928e-07,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "rva": {
+          "max_abs_diff": 1.1487160821999076e-06,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_lower": {
+          "max_abs_diff": 3.3306690738754696e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "se_upper": {
+          "max_abs_diff": 4.718447854656915e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-05
+        },
+        "theta": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1354904834253571e-05
+        },
+        "theta_lower": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.129478555320403e-05
+        },
+        "theta_upper": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1415024115303111e-05
+        }
+      },
+      "rtol": 1e-06,
+      "status": "pass"
     }
   ],
   "counts": {
     "fail": 0,
-    "pass": 53,
+    "pass": 58,
     "skip": 0
   },
-  "elapsed_seconds": 14.407376289367676,
-  "generated_at": "2026-12-25T12:02:48.135561+00:00",
+  "elapsed_seconds": 18.24871277809143,
+  "generated_at": "2026-12-29T01:34:23.842427+00:00",
   "numpy": "2.4.6",
   "python": "3.12.3",
-  "tbci_root": "."
+  "tbci_root": "E:\\pytorch\u6df1\u5ea6\u5b66\u4e60\\B\u81ea\u7136\u8bed\u8a00\u5904\u7406\\pytbci"
 }

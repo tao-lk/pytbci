@@ -15,11 +15,14 @@ Typical invocation:
 from __future__ import annotations
 
 import argparse
+import csv
 import datetime
 import inspect
 import json
 import math
 import os
+import shutil
+import subprocess
 import sys
 import time
 import types
@@ -33,7 +36,7 @@ if str(ROOT / "python") not in sys.path:
     sys.path.insert(0, str(ROOT / "python"))
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
-          "staggered", "synth", "discovery")
+          "staggered", "synth", "discovery", "sensitivity")
 
 
 def _add_path(path, prepend=False):
@@ -1212,6 +1215,333 @@ def run_discovery(rec, paths):
             rec.add("discovery", label, "skip", reason="%s: %s" % (type(exc).__name__, exc))
 
 
+def _find_rscript():
+    candidates = [
+        os.environ.get("PYTBCI_RSCRIPT"),
+        shutil.which("Rscript"),
+        r"D:\R-4.5.3\bin\Rscript.exe",
+    ]
+    for candidate in candidates:
+        if candidate and Path(candidate).exists():
+            return candidate
+    return None
+
+
+def _sensemakr_r_reference():
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    rlib = ROOT / ".upstream_deps" / "r_lib"
+    data_path = ROOT / ".upstream_deps" / "sensemakr" / "data" / "darfur.csv"
+    if not rlib.exists() or not data_path.exists():
+        return None
+    code = (
+        ".libPaths(c('__RLIB__', .libPaths())); "
+        "suppressPackageStartupMessages(library(sensemakr)); "
+        "d <- read.csv('__DATA__'); "
+        "m <- lm(peacefactor ~ directlyharmed + age + farmer_dar + "
+        "herder_dar + pastvoted + hhsize_darfur + female, data = d); "
+        "s <- sensitivity_stats(m, treatment = 'directlyharmed'); "
+        "vals <- c(coef(m)[['directlyharmed']], "
+        "sqrt(diag(vcov(m)))[['directlyharmed']], df.residual(m), "
+        "s$r2yd.x, s$rv_q, s$rv_qa, s$f2yd.x); "
+        "for (v in vals) cat(sprintf('%.17g\\n', v)); "
+        "b <- ovb_bounds(m, treatment = 'directlyharmed', "
+        "benchmark_covariates = 'female', kd = c(1, 2, 3), "
+        "alpha = 0.05, h0 = 0); "
+        "for (i in seq_len(nrow(b))) cat(sprintf("
+        "'bound\\t%s\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', "
+        "b$bound_label[i], b$r2dz.x[i], b$r2yz.dx[i], "
+        "b$adjusted_estimate[i], b$adjusted_se[i], b$adjusted_t[i], "
+        "b$adjusted_lower_CI[i], b$adjusted_upper_CI[i]))"
+    )
+    code = code.replace("__RLIB__", rlib.as_posix()).replace(
+        "__DATA__", data_path.as_posix()
+    )
+    completed = subprocess.run(
+        [rscript, "-e", code],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+    if completed.returncode != 0:
+        raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    lines = [
+        line.strip() for line in completed.stdout.splitlines()
+        if line.strip()
+    ]
+    scalar_names = [
+        "estimate", "se", "dof", "r2yd_x", "rv_q", "rv_qa", "f2yd_x",
+    ]
+    reference = {"scalars": {}, "bounds": []}
+    scalar_lines = [line for line in lines if not line.startswith("bound\t")]
+    if len(scalar_lines) < len(scalar_names):
+        raise RuntimeError("unexpected R sensemakr output: %r" % completed.stdout)
+    for name, line in zip(scalar_names, scalar_lines):
+        reference["scalars"][name] = float(line.split()[0])
+    for line in lines:
+        if not line.startswith("bound\t"):
+            continue
+        parts = line.split("\t")
+        reference["bounds"].append({
+            "bound_label": parts[1],
+            "r2dz_x": float(parts[2]),
+            "r2yz_dx": float(parts[3]),
+            "adjusted_estimate": float(parts[4]),
+            "adjusted_se": float(parts[5]),
+            "adjusted_t": float(parts[6]),
+            "adjusted_lower_CI": float(parts[7]),
+            "adjusted_upper_CI": float(parts[8]),
+        })
+    return reference
+
+
+def run_sensitivity(rec, paths=None):
+    try:
+        from tbci.empirical import OLS
+        from tbci.empirical.sensitivity import (
+            dml_sensitivity,
+            sensitivity_analysis,
+        )
+    except Exception as exc:
+        rec.skip("sensitivity", "tbci sensitivity unavailable: %s" % exc)
+        return
+    csv_path = ROOT / ".upstream_deps" / "sensemakr" / "data" / "darfur.csv"
+    if not csv_path.exists():
+        rec.skip("sensitivity", "darfur reference data is missing")
+    else:
+        try:
+            columns = [
+                "directlyharmed", "age", "farmer_dar", "herder_dar",
+                "pastvoted", "hhsize_darfur", "female", "peacefactor",
+            ]
+            with csv_path.open(encoding="utf-8") as handle:
+                rows = list(csv.DictReader(handle))
+            data = np.asarray(
+                [[float(row[column]) for column in columns] for row in rows],
+                dtype=np.float64,
+            )
+            x = data[:, :7]
+            y = data[:, 7]
+            fitted = OLS(
+                y, x, columns=columns[:7], add_constant=True
+            ).fit(cov_type="nonrobust")
+            ours = sensitivity_analysis(
+                fitted,
+                "directlyharmed",
+                benchmark_covariates="female",
+                kd=[1.0, 2.0, 3.0],
+                alpha=0.05,
+                h0=0.0,
+            )
+            reference = _sensemakr_r_reference()
+            if reference is None:
+                rec.add(
+                    "sensitivity", "sensemakr_r", "skip",
+                    reason="Rscript or sensemakr R library is unavailable",
+                )
+            else:
+                ours_scalars = {
+                    "estimate": ours.stats.estimate,
+                    "se": ours.stats.se,
+                    "dof": float(ours.stats.dof),
+                    "r2yd_x": ours.stats.r2yd_x,
+                    "rv_q": ours.stats.rv_q,
+                    "rv_qa": ours.stats.rv_qa,
+                    "f2yd_x": ours.stats.f2yd_x,
+                }
+                rec.compare(
+                    "sensitivity", "sensemakr_r_scalars",
+                    ours_scalars, reference["scalars"],
+                    ["estimate", "se", "dof", "r2yd_x", "rv_q", "rv_qa", "f2yd_x"],
+                    atol=1e-11, rtol=1e-10,
+                    details={"reference": "R sensemakr 0.1.6"},
+                )
+                if reference["bounds"]:
+                    fields = [
+                        "r2dz_x", "r2yz_dx", "adjusted_estimate",
+                        "adjusted_se", "adjusted_t",
+                        "adjusted_lower_CI", "adjusted_upper_CI",
+                    ]
+                    ours_bounds = {
+                        field: [row[field] for row in ours.bounds]
+                        for field in fields
+                    }
+                    ref_bounds = {
+                        field: [row[field] for row in reference["bounds"]]
+                        for field in fields
+                    }
+                    rec.compare(
+                        "sensitivity", "sensemakr_r_bounds",
+                        ours_bounds, ref_bounds, fields,
+                        atol=1e-10, rtol=1e-9,
+                        details={"reference": "R sensemakr 0.1.6"},
+                    )
+        except Exception as exc:
+            rec.add(
+                "sensitivity", "sensemakr_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc),
+            )
+    try:
+        from doubleml import DoubleMLData, DoubleMLIRM, DoubleMLPLR
+    except Exception as exc:
+        rec.add(
+            "sensitivity", "doubleml_python", "skip",
+            reason="doubleml is unavailable: %s" % exc,
+        )
+        return
+    try:
+        from sklearn.linear_model import LinearRegression, LogisticRegression
+        from tbci.empirical import DoubleMLIRM as TIRM, DoubleMLPLR as TPLR
+    except Exception as exc:
+        rec.add(
+            "sensitivity", "doubleml_python", "skip",
+            reason="sklearn or tbci DML unavailable: %s" % exc,
+        )
+        return
+    try:
+        rng = np.random.RandomState(101)
+        n = 240
+        x = rng.normal(size=(n, 3))
+        d = 0.6 * x[:, 0] - 0.3 * x[:, 1] + rng.normal(size=n)
+        y = 1.5 * d + 0.4 * x[:, 2] + rng.normal(size=n)
+        fold_id = np.arange(n) % 4
+        plr_folds = [
+            (np.where(fold_id != fold)[0], np.where(fold_id == fold)[0])
+            for fold in range(4)
+        ]
+        ref_obj = DoubleMLPLR(
+            DoubleMLData.from_arrays(x, y, d),
+            LinearRegression(), LinearRegression(),
+            n_folds=4, n_rep=1, score="partialling out",
+            draw_sample_splitting=False,
+        )
+        ref_obj.set_sample_splitting(plr_folds)
+        ref_obj.fit()
+        ours_obj = TPLR(
+            y, d, x, ml_l="linear", ml_m="linear",
+            n_folds=4, n_rep=1, score="partialling out", smpls=plr_folds,
+        ).fit()
+        ref_obj.sensitivity_analysis(
+            cf_y=0.03, cf_d=0.03, rho=1.0, level=0.95, null_hypothesis=0.0
+        )
+        ref = ref_obj.sensitivity_params
+        ours = dml_sensitivity(
+            ours_obj, cf_y=0.03, cf_d=0.03, rho=1.0, level=0.95, null_hypothesis=0.0
+        )
+        rec.compare(
+            "sensitivity", "doubleml_plr",
+            {
+                "theta": ours.theta,
+                "se": ours.se,
+                "theta_lower": ours.theta_lower,
+                "theta_upper": ours.theta_upper,
+                "se_lower": ours.se_lower,
+                "se_upper": ours.se_upper,
+                "ci_lower": ours.ci_lower,
+                "ci_upper": ours.ci_upper,
+                "rv": ours.rv,
+                "rva": ours.rva,
+            },
+            {
+                "theta": float(np.asarray(ref_obj.coef)[0]),
+                "se": float(np.asarray(ref_obj.se)[0]),
+                "theta_lower": float(np.asarray(ref["theta"]["lower"])[0]),
+                "theta_upper": float(np.asarray(ref["theta"]["upper"])[0]),
+                "se_lower": float(np.asarray(ref["se"]["lower"])[0]),
+                "se_upper": float(np.asarray(ref["se"]["upper"])[0]),
+                "ci_lower": float(np.asarray(ref["ci"]["lower"])[0]),
+                "ci_upper": float(np.asarray(ref["ci"]["upper"])[0]),
+                "rv": float(np.asarray(ref["rv"])[0]),
+                "rva": float(np.asarray(ref["rva"])[0]),
+            },
+            [
+                "theta", "se", "theta_lower", "theta_upper",
+                "se_lower", "se_upper", "ci_lower", "ci_upper", "rv", "rva",
+            ],
+            atol=1e-5, rtol=1e-6,
+            details={"reference": "DoubleML-Python 0.11.5"},
+        )
+        rng = np.random.RandomState(102)
+        n = 320
+        x = rng.normal(size=(n, 3))
+        propensity = 1.0 / (1.0 + np.exp(-(0.5 * x[:, 0] - 0.4 * x[:, 1])))
+        d = (rng.uniform(size=n) < propensity).astype(np.float64)
+        y = 1.4 * d + 0.6 * x[:, 0] + rng.normal(size=n)
+        ids1 = np.arange(n) % 4
+        folds1 = [
+            (np.where(ids1 != fold)[0], np.where(ids1 == fold)[0])
+            for fold in range(4)
+        ]
+        ids2 = (np.arange(n) + 1) % 4
+        folds2 = [
+            (np.where(ids2 != fold)[0], np.where(ids2 == fold)[0])
+            for fold in range(4)
+        ]
+        all_smpls = [folds1, folds2]
+        for score, normalize in (("ATE", True), ("ATTE", False)):
+            ref_obj = DoubleMLIRM(
+                DoubleMLData.from_arrays(x, y, d),
+                LinearRegression(), LogisticRegression(max_iter=1000),
+                n_folds=4, n_rep=2, score=score,
+                draw_sample_splitting=False, normalize_ipw=normalize,
+                trimming_threshold=0.01,
+            )
+            ref_obj.set_sample_splitting(all_smpls)
+            ref_obj.fit()
+            ours_obj = TIRM(
+                y, d, x, ml_g="linear", ml_m=LogisticRegression(max_iter=1000),
+                n_folds=4, n_rep=2, score=score, normalize_ipw=normalize,
+                trimming_threshold=0.01, smpls=all_smpls,
+            ).fit()
+            ref_obj.sensitivity_analysis(
+                cf_y=0.03, cf_d=0.03, rho=1.0, level=0.95, null_hypothesis=0.0
+            )
+            ref = ref_obj.sensitivity_params
+            ours = dml_sensitivity(
+                ours_obj, cf_y=0.03, cf_d=0.03, rho=1.0, level=0.95,
+                null_hypothesis=0.0,
+            )
+            rec.compare(
+                "sensitivity", "doubleml_irm_%s" % score.lower(),
+                {
+                    "theta": ours.theta,
+                    "se": ours.se,
+                    "theta_lower": ours.theta_lower,
+                    "theta_upper": ours.theta_upper,
+                    "se_lower": ours.se_lower,
+                    "se_upper": ours.se_upper,
+                    "ci_lower": ours.ci_lower,
+                    "ci_upper": ours.ci_upper,
+                    "rv": ours.rv,
+                    "rva": ours.rva,
+                },
+                {
+                    "theta": float(np.asarray(ref_obj.coef)[0]),
+                    "se": float(np.asarray(ref_obj.se)[0]),
+                    "theta_lower": float(np.asarray(ref["theta"]["lower"])[0]),
+                    "theta_upper": float(np.asarray(ref["theta"]["upper"])[0]),
+                    "se_lower": float(np.asarray(ref["se"]["lower"])[0]),
+                    "se_upper": float(np.asarray(ref["se"]["upper"])[0]),
+                    "ci_lower": float(np.asarray(ref["ci"]["lower"])[0]),
+                    "ci_upper": float(np.asarray(ref["ci"]["upper"])[0]),
+                    "rv": float(np.asarray(ref["rv"])[0]),
+                    "rva": float(np.asarray(ref["rva"])[0]),
+                },
+                [
+                    "theta", "se", "theta_lower", "theta_upper",
+                    "se_lower", "se_upper", "ci_lower", "ci_upper", "rv", "rva",
+                ],
+                atol=1e-5, rtol=1e-6,
+                details={"reference": "DoubleML-Python 0.11.5"},
+            )
+    except Exception as exc:
+        rec.add(
+            "sensitivity", "doubleml_python", "skip",
+            reason="%s: %s" % (type(exc).__name__, exc),
+        )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1255,6 +1585,8 @@ def main(argv=None):
         run_synth(rec, paths)
     if "discovery" in selected:
         run_discovery(rec, paths)
+    if "sensitivity" in selected:
+        run_sensitivity(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

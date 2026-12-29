@@ -506,6 +506,13 @@ class DoubleMLPLR(object):
             all_coef=coefs,
             all_se=ses,
             random_state=self.random_state,
+            extra={
+                "all_psi": psi_all,
+                "all_psi_a": psi_a_all,
+                "all_psi_b": psi_b_all,
+                "sensitivity_y": self.y,
+                "sensitivity_d": self.d,
+            },
         )
 
 
@@ -555,6 +562,7 @@ class DoubleMLIRM(object):
         psi_all = []
         psi_a_all = []
         psi_b_all = []
+        weights_all = []
         for rep_index, rep_smpls in enumerate(smpls_by_rep):
             smpls_0 = _conditional_smpls(rep_smpls, self.d, 0.0)
             smpls_1 = _conditional_smpls(rep_smpls, self.d, 1.0)
@@ -594,6 +602,10 @@ class DoubleMLIRM(object):
             psi_a_all.append(psi_a)
             psi_b_all.append(psi_b)
             fold_ids_all.append(fold_ids)
+            weights_all.append({
+                "weights": np.asarray(w, dtype=np.float64),
+                "weights_bar": np.asarray(w_bar, dtype=np.float64),
+            })
             predictions_all.append({
                 "ml_g0": g0_hat,
                 "ml_g1": g1_hat,
@@ -618,6 +630,14 @@ class DoubleMLIRM(object):
             all_coef=coefs,
             all_se=ses,
             random_state=self.random_state,
+            extra={
+                "all_psi": psi_all,
+                "all_psi_a": psi_a_all,
+                "all_psi_b": psi_b_all,
+                "irm_weights": weights_all,
+                "sensitivity_y": self.y,
+                "sensitivity_d": self.d,
+            },
         )
 
 
@@ -838,7 +858,12 @@ class DoubleMLPLIV(object):
             all_coef=coefs,
             all_se=ses,
             random_state=self.random_state,
-            extra={"pliv_variant": variant},
+            extra={
+                "pliv_variant": variant,
+                "all_psi": psi_all,
+                "all_psi_a": psi_a_all,
+                "all_psi_b": psi_b_all,
+            },
         )
 
 
@@ -964,5 +989,10 @@ class DoubleMLIIVM(object):
             all_coef=coefs,
             all_se=ses,
             random_state=self.random_state,
-            extra={"subgroups": dict(self.subgroups)},
+            extra={
+                "subgroups": dict(self.subgroups),
+                "all_psi": psi_all,
+                "all_psi_a": psi_a_all,
+                "all_psi_b": psi_b_all,
+            },
         )

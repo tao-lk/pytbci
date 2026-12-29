@@ -86,6 +86,25 @@ from .matching import (
 from .ols import OLS, WLS, ols, wls
 from .panel import PanelOLS, PanelResult
 from .rd import BandwidthResult, RDResult, rdbwselect, rdrobust
+from .sensitivity import (
+    ContourGrid,
+    DMLSensitivityResult,
+    SensitivityResult,
+    SensitivityStats,
+    adjusted_estimate,
+    adjusted_se,
+    adjusted_t,
+    dml_sensitivity,
+    dml_sensitivity_variation,
+    ovb_bounds,
+    ovb_contour_grid,
+    ovb_partial_r2_bound,
+    partial_f2,
+    partial_r2,
+    robustness_value,
+    sensitivity_analysis,
+    sensitivity_stats,
+)
 from .staggered import (
     BaconResult,
     StaggeredResult,
@@ -111,6 +130,13 @@ __all__ = [
     "nearest_neighbor_match", "PropensityScoreResult", "EffectResult",
     "AIPWResult", "MatchResult",
     "rdbwselect", "rdrobust", "BandwidthResult", "RDResult",
+    "partial_r2", "partial_f2", "robustness_value",
+    "adjusted_estimate", "adjusted_se", "adjusted_t",
+    "sensitivity_stats", "ovb_partial_r2_bound", "ovb_bounds",
+    "sensitivity_analysis", "ovb_contour_grid",
+    "dml_sensitivity", "dml_sensitivity_variation",
+    "SensitivityStats", "SensitivityResult", "ContourGrid",
+    "DMLSensitivityResult",
     "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",

@@ -189,6 +189,14 @@ if is_unsupported(result):
 - `register_causal_estimator` 支持装饰器、`overwrite`、`result_adapter` 与 `metadata`；`fit_causal_estimator` 调用已注册的估计器。
 - `list_capabilities`、`get_capability` 与 `capability_matrix` 集中列出功能、函数、支持选项与拒绝条件。
 
+### 8. 敏感性分析
+
+`tbci.empirical.sensitivity` 提供两类敏感性分析。第一类为 Cinelli-Hazlett 遗漏变量偏误分析，`sensitivity_stats(estimate, se, dof)` 返回 `r2yd_x`、`rv_q`、`rv_qa`、`f2yd_x`，`sensitivity_analysis(ols_result, treatment, benchmark_covariates=None, kd=1.0)` 对经典同方差 OLS 结果计算基准协变量边界与调整后估计，`ovb_contour_grid` 返回部分 R² 网格与临界曲线数据。第二类为 DML 敏感性分析，`dml_sensitivity(dml_result, cf_y=0.03, cf_d=0.03, rho=1.0)` 支持 `DoubleMLPLR` 与 `DoubleMLIRM`，返回 `theta_lower`、`theta_upper`、`se_lower`、`se_upper`、`ci_lower`、`ci_upper`、`rv` 与 `rva`；多重复抽样按中位数聚合。
+
+- `sensitivity_analysis` 仅接受 `method="ols"` 且 `cov_type="nonrobust"` 的结果；稳健或聚类协方差、WLS 与 `IVResult` 返回 `UnsupportedOperation`。2SLS 的排除限制敏感性不属于遗漏变量偏误公式，应改用后续的 `iv_sensitivity`。
+- `dml_sensitivity` 对 PLIV 与 IIVM 返回 `UnsupportedOperation`，不输出可能误导的数值区间。
+- 引用格式：`sensitivity_stats` 与 `ovb_bounds` 的数值定义遵循 Cinelli 与 Hazlett 的偏误公式；DML 敏感性定义遵循 DoubleML 的 `cf_y`、`cf_d` 与 `rho` 参数化。运行期仅依赖标准库与 NumPy。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。
