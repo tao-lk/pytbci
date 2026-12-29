@@ -38,7 +38,7 @@ if str(ROOT / "python") not in sys.path:
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
           "staggered", "synth", "discovery", "sensitivity", "heterogeneity",
-          "placebo", "iv_diagnostics", "design_diagnostics")
+          "placebo", "iv_diagnostics", "design_diagnostics", "experiment")
 
 
 def _add_path(path, prepend=False):
@@ -2787,6 +2787,298 @@ cat(sprintf('psm\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
                     reason="%s: %s" % (type(exc).__name__, exc))
 
 
+def _experiment_r_reference(y, treat):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    with tempfile.TemporaryDirectory() as tmpdir:
+        data_path = Path(tmpdir) / "experiment.csv"
+        rows = ["y,treat"]
+        for i in range(len(y)):
+            rows.append("%.17g,%d" % (y[i], int(round(treat[i]))))
+        data_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+d <- read.csv('__DATA__')
+y <- d$y
+trt <- as.integer(d$treat)
+tt <- t.test(y[trt == 1], y[trt == 0], var.equal = FALSE, conf.level = 0.95)
+cat(sprintf('effect\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    tt$estimate[1] - tt$estimate[2], tt$stderr, tt$parameter,
+    unname(tt$statistic), tt$p.value, tt$conf.int[1], tt$conf.int[2]))
+if (length(y) <= 20) {
+    obs <- mean(y[trt == 1]) - mean(y[trt == 0])
+    cmb <- combn(length(y), sum(trt == 1))
+    diffs <- apply(cmb, 2, function(idx) mean(y[idx]) - mean(y[-idx]))
+    obs_idx <- which(trt == 1)
+    keep <- apply(cmb, 2, function(idx) !identical(as.integer(idx), as.integer(obs_idx)))
+    dist <- diffs[keep]
+    cat(sprintf('exact\\t%.17g\\t%.17g\\t%.17g\\n',
+        obs,
+        (1 + sum(abs(dist) >= abs(obs) - 1e-12)) / (length(dist) + 1),
+        (1 + sum(dist >= obs - 1e-12)) / (length(dist) + 1)))
+}
+"""
+        code = code.replace("__DATA__", data_path.as_posix())
+        script_path = Path(tmpdir) / "experiment.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)], capture_output=True, text=True, timeout=120
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] == "effect":
+            vals = [float(v) for v in parts[1:]]
+            parsed["effect"] = {
+                "estimate": vals[0], "std_error": vals[1], "df": vals[2],
+                "t_stat": vals[3], "pvalue": vals[4],
+                "ci_lower": vals[5], "ci_upper": vals[6],
+            }
+        elif parts[0] == "exact":
+            vals = [float(v) for v in parts[1:]]
+            parsed["exact"] = {
+                "observed": vals[0], "pvalue_two_sided": vals[1],
+                "pvalue_greater": vals[2],
+            }
+    return parsed
+
+
+def run_experiment(rec, paths=None):
+    from tbci.empirical import (
+        block_randomization, cluster_randomization,
+        complete_randomization, experiment_effect,
+        randomization_balance, randomization_test,
+        simple_randomization, stratified_randomization,
+    )
+
+    try:
+        import pandas as pd
+        statspai, _ = _load_statspai(paths.get("statspai"))
+    except Exception as exc:
+        for case in (
+            "statspai_simple_assignment", "statspai_complete_assignment",
+            "statspai_complete_prob_assignment", "statspai_stratified_assignment",
+            "statspai_block_assignment", "statspai_cluster_assignment",
+            "statspai_stratified_cluster_assignment", "statspai_balance_welch",
+            "statspai_balance_pooled",
+        ):
+            rec.add("experiment", case, "skip",
+                    reason="StatsPAI is not available: %s" % exc)
+    else:
+        version = _version_of(statspai)
+        simple = simple_randomization(
+            40, n_arms=3, prob=[0.2, 0.3, 0.5], seed=11
+        )
+        frame = pd.DataFrame({"id": np.arange(40)})
+        ref = statspai.randomize(
+            frame, n_arms=3, prob=[0.2, 0.3, 0.5],
+            method="simple", seed=11,
+        )
+        rec.compare(
+            "experiment", "statspai_simple_assignment",
+            {"assignment": simple.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "simple"},
+        )
+
+        complete = complete_randomization(37, n_treated=15, seed=123)
+        prob_fixed = [22.0 / 37.0, 15.0 / 37.0]
+        ref = statspai.randomize(
+            pd.DataFrame({"id": np.arange(37)}), method="complete",
+            prob=prob_fixed, seed=123,
+        )
+        rec.compare(
+            "experiment", "statspai_complete_assignment",
+            {"assignment": complete.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "complete fixed counts"},
+        )
+
+        complete_prob = complete_randomization(
+            37, n_arms=3, prob=[0.2, 0.3, 0.5], seed=124
+        )
+        ref = statspai.randomize(
+            pd.DataFrame({"id": np.arange(37)}), n_arms=3,
+            prob=[0.2, 0.3, 0.5], method="complete", seed=124,
+        )
+        rec.compare(
+            "experiment", "statspai_complete_prob_assignment",
+            {"assignment": complete_prob.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "complete with misfit draws"},
+        )
+
+        strata = np.repeat([0, 1, 2], 20)
+        stratified = stratified_randomization(
+            strata, n_arms=3, prob=[0.2, 0.3, 0.5], seed=456
+        )
+        ref = statspai.randomize(
+            pd.DataFrame({"strata": strata, "id": np.arange(60)}),
+            n_arms=3, prob=[0.2, 0.3, 0.5], strata="strata",
+            method="stratified", seed=456,
+        )
+        rec.compare(
+            "experiment", "statspai_stratified_assignment",
+            {"assignment": stratified.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "stratified"},
+        )
+
+        blocks = np.repeat(np.arange(10), 4)
+        blocked = block_randomization(blocks, n_treated=2, seed=789)
+        ref = statspai.randomize(
+            pd.DataFrame({"block": blocks, "id": np.arange(40)}),
+            method="stratified", strata="block", prob=[0.5, 0.5], seed=789,
+        )
+        rec.compare(
+            "experiment", "statspai_block_assignment",
+            {"assignment": blocked.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "block randomization"},
+        )
+
+        sizes = [3, 4, 2, 5, 3, 4, 2, 3]
+        cluster_ids = np.repeat(np.arange(8), sizes)
+        clustered = cluster_randomization(cluster_ids, n_clusters_treated=5, seed=321)
+        prob_cluster = [(8 - 5) / 8.0, 5.0 / 8.0]
+        ref = statspai.randomize(
+            pd.DataFrame({"cluster": cluster_ids, "id": np.arange(len(cluster_ids))}),
+            method="cluster", cluster="cluster", prob=prob_cluster, seed=321,
+        )
+        rec.compare(
+            "experiment", "statspai_cluster_assignment",
+            {"assignment": clustered.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "cluster"},
+        )
+
+        strata_cluster = np.repeat([0, 0, 0, 0, 1, 1, 1, 1], sizes)
+        grouped = cluster_randomization(
+            cluster_ids, prob=[0.5, 0.5], strata=strata_cluster, seed=322
+        )
+        ref = statspai.randomize(
+            pd.DataFrame({
+                "cluster": cluster_ids, "strata": strata_cluster,
+                "id": np.arange(len(cluster_ids)),
+            }),
+            method="stratified", strata="strata", cluster="cluster",
+            prob=[0.5, 0.5], seed=322,
+        )
+        rec.compare(
+            "experiment", "statspai_stratified_cluster_assignment",
+            {"assignment": grouped.assignment.tolist()},
+            {"assignment": ref.data["treatment"].astype(float).tolist()},
+            ["assignment"], atol=0.0, rtol=0.0,
+            details={"statspai": version, "method": "block_and_cluster_ra"},
+        )
+
+        rng = np.random.default_rng(505)
+        n_bal = 120
+        treat_bal = rng.integers(0, 2, n_bal).astype(float)
+        treat_bal[:3] = [0.0, 0.0, 1.0]
+        treat_bal[-3:] = [0.0, 1.0, 1.0]
+        cov_bal = rng.normal(size=(n_bal, 3))
+        names = ["a", "b", "c"]
+        frame = pd.DataFrame({
+            "treat": treat_bal, "a": cov_bal[:, 0],
+            "b": cov_bal[:, 1], "c": cov_bal[:, 2],
+        })
+        for case, equal_var in (
+            ("statspai_balance_welch", False),
+            ("statspai_balance_pooled", True),
+        ):
+            ours_bal = randomization_balance(
+                treat_bal, cov_bal, columns=names, equal_var=equal_var
+            )
+            ref_bal = statspai.balance_check(
+                frame, treatment="treat", covariates=names, equal_var=equal_var
+            )
+            ours = {"omnibus_f": ours_bal.omnibus_f, "omnibus_p": ours_bal.omnibus_p}
+            ref = {"omnibus_f": float(ref_bal.omnibus_f),
+                   "omnibus_p": float(ref_bal.omnibus_p)}
+            fields = ["omnibus_f", "omnibus_p"]
+            for j, name in enumerate(names):
+                ours[name + "_diff"] = ours_bal.table[j]["diff"]
+                ours[name + "_norm_diff"] = ours_bal.table[j]["norm_diff"]
+                ours[name + "_t"] = ours_bal.table[j]["t_stat"]
+                ours[name + "_p"] = ours_bal.table[j]["p_value"]
+                ref_row = ref_bal.table.iloc[j]
+                ref[name + "_diff"] = float(ref_row["diff"])
+                ref[name + "_norm_diff"] = float(ref_bal.normalized_diffs[name])
+                ref[name + "_t"] = float(ref_row["t_stat"])
+                ref[name + "_p"] = float(ref_row["p_value"])
+                fields.extend([
+                    name + "_diff", name + "_norm_diff",
+                    name + "_t", name + "_p",
+                ])
+            rec.compare(
+                "experiment", case, ours, ref, fields,
+                atol=1e-10, rtol=1e-9,
+                details={"statspai": version, "equal_var": equal_var},
+            )
+
+    rng = np.random.default_rng(606)
+    n_eff = 72
+    treat_eff = np.array([1.0] * 33 + [0.0] * 39)
+    rng.shuffle(treat_eff)
+    y_eff = 0.5 + 1.3 * treat_eff + rng.normal(scale=0.8, size=n_eff)
+    effect = experiment_effect(y_eff, treat_eff, alpha=0.05)
+    y_exact = np.array([0.4, 1.2, 0.8, 2.5, 3.0, 2.2, 1.7, 2.9, 3.4, 0.9])
+    treat_exact = np.array([0, 0, 0, 1, 1, 1, 1, 1, 0, 0], dtype=float)
+    exact = randomization_test(
+        y_exact, treat_exact, exact=True, alternative="two-sided"
+    )
+    try:
+        exp_ref = _experiment_r_reference(y_eff, treat_eff)
+        exact_ref = _experiment_r_reference(y_exact, treat_exact)
+    except Exception as exc:
+        exp_ref = exact_ref = None
+        rec.add("experiment", "experiment_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    if exp_ref is None:
+        if not rec.cases or rec.cases[-1]["case"] != "experiment_r":
+            rec.add("experiment", "experiment_r", "skip",
+                    reason="Rscript is unavailable")
+    else:
+        rec.compare(
+            "experiment", "experiment_effect_r",
+            {
+                "estimate": effect.estimate, "std_error": effect.std_error,
+                "df": effect.df, "t_stat": effect.t_stat,
+                "pvalue": effect.pvalue, "ci_lower": effect.ci_lower,
+                "ci_upper": effect.ci_upper,
+            },
+            exp_ref["effect"],
+            ["estimate", "std_error", "df", "t_stat",
+             "pvalue", "ci_lower", "ci_upper"],
+            atol=1e-11, rtol=1e-10,
+            details={"reference": "R t.test var.equal=FALSE"},
+        )
+        exact_r = _experiment_r_reference(y_exact, treat_exact)
+        rec.compare(
+            "experiment", "randomization_exact_r",
+            {
+                "observed": exact.observed,
+                "pvalue_two_sided": exact.pvalue_two_sided,
+                "pvalue_greater": exact.pvalue_greater,
+            },
+            exact_r["exact"],
+            ["observed", "pvalue_two_sided", "pvalue_greater"],
+            atol=1e-12, rtol=1e-11,
+            details={"reference": "R combn complete enumeration of mean differences"},
+        )
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -2840,6 +3132,8 @@ def main(argv=None):
         run_iv_diagnostics(rec, paths)
     if "design_diagnostics" in selected:
         run_design_diagnostics(rec, paths)
+    if "experiment" in selected:
+        run_experiment(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

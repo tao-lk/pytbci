@@ -233,6 +233,17 @@ if is_unsupported(result):
 - `matched_sample_data` 导出匹配样本唯一行与 ATT 权重；`to_semopy_data` 在 pandas 可用时返回 DataFrame；`to_lavaan_csv` 以标准库写出 CSV 供 R `lavaan` 等工具读取。`MatchResult.weights` 为处理组与对照组各总和为 1 的归一化 ATT 权重，`match_weights` 保留控制槽位 `1/k` 的旧口径。
 - 外部对照包括 R `lm`、`binom.test`、`rdrobust` 与读取导出 CSV 的加权统计，复现脚本为 `parity/run_empirical.py --group design_diagnostics`。
 
+### 13. 实验随机化设计、平衡诊断与随机化推断
+
+`tbci.empirical.experiment` 提供简单随机化、完全随机化、分层随机化、区组随机化、整群与分层整群随机化、协变量平衡诊断、随机化推断与均值差效应估计。
+
+- `simple_randomization(n, n_arms=2, prob=None, seed=None)` 独立抽取臂标签；`complete_randomization(n, n_treated=None, n_arms=2, prob=None, seed=None)` 固定总体各臂计数；`stratified_randomization(strata, n_treated=None, n_arms=2, prob=None, seed=None)` 在每个分层内固定分配；`block_randomization(blocks, n_treated=None, n_arms=2, prob=None, seed=None)` 在每个区组内固定分配。二分类设计可用 `n_treated` 指定每个分层或区组的处理数，多臂设计用 `prob` 指定各臂概率。
+- `cluster_randomization(cluster_ids, n_clusters_treated=None, n_arms=2, prob=None, strata=None, seed=None)` 对整簇分配并扩展到单位；提供 `strata` 时要求每个簇只属于一个分层并在分层内分配簇。结果保存单位级分配、簇级分配、簇大小、各臂计数、种子与分层或区组标签。
+- `randomization_balance(treat, covariates, columns=None, equal_var=False)` 返回各协变量的组均值、均值差、Imbens-Rubin归一化差异、Welch或等方差t检验以及omnibus F检验；协变量共线时 omnibus F 按设计矩阵秩确定分子自由度。
+- `randomization_test(y, treat, strata=None, clusters=None, n_rep=999, seed=42, alternative="two-sided", exact=False, max_exact=5000, statistic=None)` 在完全、分层、整群或分层整群设计下做置换检验，默认统计量为均值差；完全随机化支持精确枚举；p值复用 `permutation_pvalue` 的 `(1 + 极值数) / (B + 1)` 规则。
+- `experiment_effect(y, treat, alpha=0.05)` 返回均值差、Welch标准误、Welch自由度、t统计量、p值与置信区间；整群设计应按簇级分析另行处理。
+- 随机化设计是识别策略，效应估计与置换检验是设计下的推断工具；外部对照包括 StatsPAI 1.43.1 的六类随机化分配与平衡诊断、R `t.test` 与R `combn` 精确置换，复现脚本为 `parity/run_empirical.py --group experiment`。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。

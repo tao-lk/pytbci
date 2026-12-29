@@ -155,6 +155,20 @@ from .sensitivity import (
     sensitivity_analysis,
     sensitivity_stats,
 )
+from .experiment import (
+    ExperimentBalanceResult,
+    ExperimentEffectResult,
+    RandomizationDesign,
+    RandomizationTestResult,
+    block_randomization,
+    cluster_randomization,
+    complete_randomization,
+    experiment_effect,
+    randomization_balance,
+    randomization_test,
+    simple_randomization,
+    stratified_randomization,
+)
 from .staggered import (
     BaconResult,
     StaggeredResult,
@@ -204,6 +218,12 @@ __all__ = [
     "matched_sample_data", "to_semopy_data", "to_lavaan_csv",
     "DIDPretrendSensitivity", "RDDensityResult", "RDDesignRow",
     "RDDesignDiagnostics",
+    "simple_randomization", "complete_randomization",
+    "stratified_randomization", "block_randomization",
+    "cluster_randomization", "randomization_balance",
+    "randomization_test", "experiment_effect",
+    "RandomizationDesign", "ExperimentBalanceResult",
+    "RandomizationTestResult", "ExperimentEffectResult",
     "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",

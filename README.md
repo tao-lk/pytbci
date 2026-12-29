@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.1`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.2`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -627,6 +627,38 @@ to_lavaan_csv(matched, y, treat, x, "matched.csv",
 
 数值定义已与 R `lm` 的预趋势联合检验与逐期删除、R `binom.test` 的密度对称检验、R `rdrobust` 的主估计、带宽缩放、伪断点与协变量平衡，以及 R 读取导出 CSV 后的加权统计对照，复现脚本为 `parity/run_empirical.py --group design_diagnostics`。
 
+### 7.17 实验随机化设计、平衡诊断与随机化推断
+
+```python
+from tbci.empirical import (
+    block_randomization, cluster_randomization, complete_randomization,
+    experiment_effect, randomization_balance, randomization_test,
+    simple_randomization, stratified_randomization,
+)
+
+complete = complete_randomization(60, n_treated=30, seed=42)
+stratified = stratified_randomization(strata, n_treated=3, seed=42)
+blocked = block_randomization(blocks, n_treated=2, seed=42)
+clustered = cluster_randomization(
+    cluster_ids, n_clusters_treated=5, seed=42,
+)
+grouped_cluster = cluster_randomization(
+    cluster_ids, prob=[0.5, 0.5], strata=strata_cluster, seed=42,
+)
+
+balance = randomization_balance(complete.assignment, covariates,
+                                columns=["age", "income"])
+test = randomization_test(y, complete.assignment, n_rep=999, seed=42)
+exact = randomization_test(y, complete.assignment, exact=True)
+effect = experiment_effect(y, complete.assignment)
+```
+
+随机化设计函数返回 `RandomizationDesign`，保存单位级分配、各臂计数、种子、分层或区组标签，以及整群设计下的簇级分配、簇大小与簇级计数。`simple_randomization` 对每个单位独立抽取臂标签；`complete_randomization` 与 `block_randomization` 采用与 `randomizr::complete_ra` 一致的余数分配规则，前者固定总体各臂计数，后者在每个区组内固定分配；`stratified_randomization` 在每个分层内执行固定计数分配；`cluster_randomization` 对整簇分配并将簇标签扩展到单位，支持簇嵌套于分层的分层整群设计。二分类设计可用 `n_treated` 或 `n_clusters_treated` 指定处理数量，多臂设计通过 `prob` 指定各臂概率。
+
+`randomization_balance` 报告各协变量的处理组均值、对照组均值、均值差、Imbens-Rubin归一化差异、Welch或等方差t检验与p值，以及以处理变量对所有协变量回归得到的omnibus F检验；协变量存在共线时按设计矩阵秩确定分子自由度。`randomization_test` 以置换分布检验实验处理效应，支持完全随机化、分层内置换、整群置换与分层整群置换，统计量默认为处理组与对照组均值差，也可传入可调用统计量；完全随机化下可做精确枚举，置换p值复用 `permutation_pvalue` 的有限样本规则。`experiment_effect` 给出均值差、Welch标准误、Welch自由度、t统计量、p值与置信区间；整群设计的效应与区间应按簇级分析另行处理。
+
+随机化设计属于识别策略，均值差与置换检验属于该设计下的估计与推断工具，不能替代对实际执行与依从性的核查。设计分配与 StatsPAI 1.43.1 的简单随机化、完全随机化含余数抽样、分层随机化、区组随机化、整群随机化与分层整群随机化逐值一致，平衡诊断的均值、归一化差异、t检验、omnibus F与StatsPAI一致，Welch效应与精确置换p值与R `t.test`、`combn` 对照通过，复现脚本为 `parity/run_empirical.py --group experiment`。
+
 ## 8. 示例与模板数据集
 
 `examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
@@ -661,14 +693,15 @@ python examples/check_style_options.py --lang zh
 - 断点回归的数值核心来自 StatsPAI 1.43.1 的 CCT 带宽、偏差校正与最近邻方差模块，仅替换异常类与 SciPy 正态密度、三角求解调用；固定数据下默认带宽、偏差校正估计、稳健标准误与 StatsPAI 的对照误差小于 1e-10。
 - 倾向得分、IPW、AIPW、标准化差异与最近邻匹配与 StatsPAI 对照；`aipw` 的 `linear`、`logit`、`probit`、`poisson` 结局模型在非交叉拟合下与 StatsPAI 的估计值和标准误差异小于 1e-7；默认路径不调用外部库，所有公共接口在 Python 3.8 至 3.12 使用同一算法分支。
 - 学习器与 scikit-learn 对照：线性与岭回归差异约 1e-14，逻辑回归在统一 Newton 型求解下预测差异约 4e-7；测试期对照不使 scikit-learn 成为运行时依赖。
-- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 85 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
+- 交错 DiD、合成控制与因果发现与 StatsPAI 1.43.1 对照：CS 三种控制组与基期组合、SA、Goodman-Bacon、SCM 六种配置与 PC 三组结构全部通过，`parity/empirical_parity_report.json` 当前记录 96 passed、0 failed、0 skipped；在 Python 3.12 安装 DoubleML 0.11.5 与 EconML 0.17.1 后，`dml` 组 PLR、IRM、PLIV、IIVM 与 `meta` 组 T、S、X、DR 全部通过对照。
 - 因果森林用手算闭式解验证根节点矩解与线性矩加权最小二乘解，用手算候选阈值梯度得分验证根节点分裂特征与阈值，并通过固定种子复现、效应恢复、拒绝条件与功能注册表测试。
 - 敏感性分析与 R `sensemakr 0.1.6` 以及 DoubleML-Python `0.11.5` 对照：`darfur` 数据的 `sensitivity_stats`、`rv_q`、`rv_qa`、基准协变量边界与调整后估计逐值一致；DML PLR 与 IRM 的 `ATE`、`ATTE` 多重复敏感性边界、标准误、置信区间、`rv` 与 `rva` 均通过，复现脚本为 `parity/run_empirical.py --group sensitivity`。
 - 异质性分析与 statsmodels 以及 R `lm`、`anova`、`sandwich`、`lmtest` 对照：交互检验、分组处理效应、GATES、BLP 与 CATE 分位数汇总全部通过，`parity/run_empirical.py --group heterogeneity` 记录 6 项通过；GATES 与 BLP 的 AIPW 路径整体 ATE 与 `aipw` 估计一致。
 - 安慰剂与随机化推断与 R `combn` 精确置换、`lm`、`sandwich::vcovHC` 与 `lmtest::coeftest` 对照：精确置换分布、双侧与单侧 p 值、负对照 HC1 系数与推断全部通过，`parity/run_empirical.py --group placebo` 记录 5 项通过。
 - 工具变量诊断与 R `ivmodel 1.9.1`、`ivreg 0.6-5` 以及 StatsPAI 1.43.1 对照：Anderson-Rubin F 统计量与 p 值、解析置信集、第一阶段 F、Sargan 检验以及 HC1 有效 F 全部通过，`parity/run_empirical.py --group iv_diagnostics` 记录 5 项通过；组合诊断对象与分量函数、2SLS 系数一致。
 - 设计诊断与 PSM 衔接与 R `lm`、`binom.test`、`rdrobust` 对照：DiD 预趋势联合检验、线性预趋势斜率与调整后均值、逐期删除敏感性、RD 密度对称二项检验、RD 固定带宽主估计与缩放带宽、伪断点、协变量平衡检验，以及匹配样本导出后的加权均值与 ATT 全部通过，`parity/run_empirical.py --group design_diagnostics` 记录 11 项通过。
-- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断与设计诊断十四组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
+- 实验随机化与 StatsPAI 1.43.1、R `t.test` 与R `combn` 对照：简单、完全含余数、分层、区组、整群与分层整群六类分配的逐单位结果全部一致，Welch与等方差平衡诊断的均值、归一化差异、t检验与omnibus F一致，均值差Welch推断与精确置换p值一致，`parity/run_empirical.py --group experiment` 记录 11 项通过。
+- `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断、设计诊断与实验随机化十五组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
 - `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
 - 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。

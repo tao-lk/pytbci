@@ -1,6 +1,6 @@
 [package]
 name = "tbci-core"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 description = "Numerical core for text topic measurement and causal-learning adapters"
 license = "Apache-2.0"

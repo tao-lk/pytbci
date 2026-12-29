@@ -226,6 +226,27 @@ CAPABILITY_REGISTRY = {
         "supported": ["logit and probit propensity", "linear, logit, probit and poisson outcome models", "cross-fitting", "trimming"],
         "refused": ["unknown nuisance models"],
     },
+    "experiment": {
+        "module": "tbci.empirical.experiment",
+        "entry_points": [
+            "simple_randomization", "complete_randomization",
+            "stratified_randomization", "block_randomization",
+            "cluster_randomization", "randomization_balance",
+            "randomization_test", "experiment_effect",
+        ],
+        "supported": [
+            "simple, complete, stratified, block and cluster randomization",
+            "stratified cluster randomization with clusters nested in strata",
+            "normalized differences, Welch and pooled t tests and omnibus F balance diagnostics",
+            "complete, stratified and cluster randomization inference",
+            "difference-in-means effect with Welch standard error and t inference",
+        ],
+        "refused": [
+            "exact enumeration outside complete randomization",
+            "clusters spanning multiple strata",
+            "nonbinary treatment in experimental designs and inference",
+        ],
+    },
     "interop": {
         "module": "tbci.empirical.interop",
         "entry_points": [
