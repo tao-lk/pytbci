@@ -197,6 +197,7 @@ def _did_placebo(
     y, entity, time, treatment, *, scheme, covariates=None, clusters=None,
     n_rep=199, seed=42, alternative="two-sided",
     cluster_entity=True, cluster_time=False, group_debias=True, debiased=True,
+    progress=None,
 ):
     y_arr = _as_float_1d(y, "y")
     t_arr = _as_float_1d(treatment, "treatment", y_arr.shape[0])
@@ -213,7 +214,7 @@ def _did_placebo(
         return float(res.att)
 
     kwargs = {"entity": entity, "n_rep": n_rep, "seed": seed,
-              "alternative": alternative}
+              "alternative": alternative, "progress": progress}
     if scheme == "pseudo_time":
         kwargs["time"] = time
     return placebo_test(y_arr, t_arr, estimator=estimator, scheme=scheme, **kwargs)

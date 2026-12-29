@@ -1909,7 +1909,8 @@ def _match_to_reference(ref_sets, boot_sets):
     return match, quality, margin
 
 
-def _bootstrap_refits(model, docs, *, n_boot, topn, seed, model_factory, refit, **fit_kwargs):
+def _bootstrap_refits(model, docs, *, n_boot, topn, seed, model_factory, refit,
+                      tick=None, **fit_kwargs):
     """Refit on `n_boot` document resamples, matching each refit's topics back to
     the reference model. Yields ``(picks, boot_model, match, jaccard)`` per
     resample. `refit(picks)->fitted model` overrides the default
@@ -1960,6 +1961,8 @@ def _bootstrap_refits(model, docs, *, n_boot, topn, seed, model_factory, refit, 
         boot = refit(picks, seed + b + 1) if takes_seed else refit(picks)
         _, boot_sets = _top_word_strings(boot, topn)
         match, quality, margin = _match_to_reference(ref_sets, boot_sets)
+        if tick is not None:
+            tick()
         yield picks, boot, match, quality, margin
 
 
@@ -1982,6 +1985,7 @@ def standard_errors(
     min_margin=0.1,
     model_factory=None,
     refit=None,
+    progress=None,
     **fit_kwargs,
 ):
     """Standard errors for the quantities people publish, with topic-estimation
@@ -2046,21 +2050,38 @@ def standard_errors(
     if docs is None:
         raise ValueError("method='bootstrap' needs corpus= (a Corpus or token lists)")
     docs = [list(d) for d in docs]
+    from .progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, "standard_errors")
+    steps = int(n_boot) + 1
+    report(reporter, 0, steps)
+    done = {"value": 0}
+
+    def tick():
+        done["value"] += 1
+        report(reporter, done["value"], steps)
+
     if of == "effect":
         Xm, fnames = _resolve_design(X, formula, data)
-        return _effect_bootstrap(
+        result = _effect_bootstrap(
             model, docs, Xm, feature_names or fnames, names, z, n_boot, topn, seed,
-            min_alignment, min_margin, model_factory, refit, **fit_kwargs,
+            min_alignment, min_margin, model_factory, refit, tick=tick, **fit_kwargs,
         )
+        report(reporter, steps, steps)
+        return result
     if of == "prevalence":
-        return _prevalence_bootstrap(
+        result = _prevalence_bootstrap(
             model, docs, names, z, n_boot, topn, seed, min_alignment, min_margin,
-            model_factory, refit, **fit_kwargs,
+            model_factory, refit, tick=tick, **fit_kwargs,
         )
-    return _top_words_bootstrap(
+        report(reporter, steps, steps)
+        return result
+    result = _top_words_bootstrap(
         model, docs, names, z, n_boot, topn, seed, min_alignment, min_margin,
-        model_factory, refit, **fit_kwargs,
+        model_factory, refit, tick=tick, **fit_kwargs,
     )
+    report(reporter, steps, steps)
+    return result
 
 
 def _z_for(ci):
@@ -2100,14 +2121,14 @@ def _aligned_theta(boot, match, k):
 
 
 def _prevalence_bootstrap(model, docs, names, z, n_boot, topn, seed, min_alignment,
-                          min_margin, model_factory, refit, **fit_kwargs):
+                          min_margin, model_factory, refit, tick=None, **fit_kwargs):
     k = len(names)
     ref_prev = np.asarray(model.doc_topic, dtype=np.float64).mean(axis=0)
     samples = [[] for _ in range(k)]
     quals, margins = [[] for _ in range(k)], [[] for _ in range(k)]
     for picks, boot, match, quality, margin in _bootstrap_refits(
         model, docs, n_boot=n_boot, topn=topn, seed=seed,
-        model_factory=model_factory, refit=refit, **fit_kwargs,
+        model_factory=model_factory, refit=refit, tick=tick, **fit_kwargs,
     ):
         th = _aligned_theta(boot, match, k)
         col = th.mean(axis=0)
@@ -2138,7 +2159,7 @@ def _reliability(quals, margins, min_alignment, min_margin, n_samples):
 
 
 def _top_words_bootstrap(model, docs, names, z, n_boot, topn, seed, min_alignment,
-                         min_margin, model_factory, refit, **fit_kwargs):
+                         min_margin, model_factory, refit, tick=None, **fit_kwargs):
     k = len(names)
     ref_lists, _ = _top_word_strings(model, topn)
     # inclusion[i][w] = count of resamples whose matched topic keeps word w in its top-topn
@@ -2147,7 +2168,7 @@ def _top_words_bootstrap(model, docs, names, z, n_boot, topn, seed, min_alignmen
     n_used = 0
     for picks, boot, match, quality, margin in _bootstrap_refits(
         model, docs, n_boot=n_boot, topn=topn, seed=seed,
-        model_factory=model_factory, refit=refit, **fit_kwargs,
+        model_factory=model_factory, refit=refit, tick=tick, **fit_kwargs,
     ):
         boot_lists, _ = _top_word_strings(boot, topn)
         n_used += 1
@@ -2174,7 +2195,8 @@ def _top_words_bootstrap(model, docs, names, z, n_boot, topn, seed, min_alignmen
 
 
 def _effect_bootstrap(model, docs, X, feature_names, names, z, n_boot, topn, seed,
-                      min_alignment, min_margin, model_factory, refit, **fit_kwargs):
+                      min_alignment, min_margin, model_factory, refit, tick=None,
+                      **fit_kwargs):
 
     k = len(names)
     X = np.asarray(X, dtype=np.float64)
@@ -2190,7 +2212,7 @@ def _effect_bootstrap(model, docs, X, feature_names, names, z, n_boot, topn, see
     quals, margins = [[] for _ in range(k)], [[] for _ in range(k)]
     for picks, boot, match, quality, margin in _bootstrap_refits(
         model, docs, n_boot=n_boot, topn=topn, seed=seed,
-        model_factory=model_factory, refit=refit, **fit_kwargs,
+        model_factory=model_factory, refit=refit, tick=tick, **fit_kwargs,
     ):
         for i in range(k):
             quals[i].append(quality[i])
@@ -2329,6 +2351,7 @@ def permutation_test(
     seed=0,
     model_factory=None,
     iters=None,
+    progress=None,
 ):
     """Permutation test for a binary prevalence covariate (R ``stm``'s ``permutationTest``).
 
@@ -2462,6 +2485,10 @@ def permutation_test(
 
     # null_effects[i] holds one float per permutation for topic i
     null_effects = {t: [] for t in topic_list}
+    from .progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, "permutation_test")
+    report(reporter, 0, n_perm)
 
     for perm in range(n_perm):
         perm_seed = seed + perm + 1
@@ -2493,6 +2520,7 @@ def permutation_test(
 
         for t in topic_list:
             null_effects[t].append(float(eff_perm[t]))
+        report(reporter, perm + 1, n_perm)
 
     # --- assemble results ------------------------------------------------------
     out = []

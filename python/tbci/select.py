@@ -41,14 +41,13 @@ def _argbest_k(rows, score):
     return int(min(rows[i]["k"] for i in tied))
 
 
-def _resolve_workers(n_jobs, n_tasks):
-    if n_tasks <= 1:
-        return 1
-    if n_jobs is None or not np.isfinite(n_jobs) or n_jobs <= 0:
-        import os
+def _resolve_workers(n_jobs, n_tasks, bytes_per_task=0, memory_limit=None):
+    """Normalize ``n_jobs`` and bound workers by CPUs and available memory."""
+    from .shared.runtime import resolve_workers
 
-        n_jobs = os.cpu_count() or 1
-    return max(1, min(int(n_jobs), n_tasks))
+    return resolve_workers(
+        n_jobs, n_tasks, bytes_per_task=bytes_per_task, memory_limit=memory_limit
+    )
 
 
 def _frontier_score(coherence, exclusivity):
@@ -571,6 +570,8 @@ def search_k(
     n_jobs=1,
     num_seeds=_DEFAULT_SEEDS,
     criteria=(),
+    progress=None,
+    memory_limit=None,
 ):
     """Fit a model at each K and return diagnostic rows with a safe ``best_k``.
 
@@ -643,11 +644,12 @@ def search_k(
 
         if model == "stm":
             fitted_model = STM(num_topics=k, seed=fit_seed)
-            fitted_model.fit(docs, prevalence, content=content, iters=iters)
+            fitted_model.fit(docs, prevalence, content=content, iters=iters, progress=False)
         else:
             fitted_model = LDA(num_topics=k, seed=fit_seed)
             fitted_model.fit(
-                docs, iters=iters, num_samples=num_samples, sample_interval=sample_interval
+                docs, iters=iters, num_samples=num_samples, sample_interval=sample_interval,
+                progress=False,
             )
         return fitted_model
 
@@ -717,14 +719,45 @@ def search_k(
 
     seeds = [seed + offset for offset in range(int(num_seeds))]
     tasks = [(k, fit_seed) for k in ks for fit_seed in seeds]
-    workers = _resolve_workers(n_jobs, len(tasks))
+    n_ref_docs = len(ref_docs)
+    n_ref_tokens = sum(len(d) for d in ref_docs)
+    bytes_per_task = max(
+        1,
+        n_ref_tokens * 24 + n_ref_docs * max(ks) * 32,
+    )
+    workers = _resolve_workers(
+        n_jobs, len(tasks), bytes_per_task=bytes_per_task, memory_limit=memory_limit
+    )
+    from .shared.progress import resolve_progress, report
+    reporter = resolve_progress(progress, "search_k")
+    total = len(tasks)
+    report(reporter, 0, total)
     if workers == 1:
-        fitted = [_fit_row(k, fit_seed) for k, fit_seed in tasks]
+        fitted = []
+        for index, (k, fit_seed) in enumerate(tasks, 1):
+            fitted.append(_fit_row(k, fit_seed))
+            report(reporter, index, total)
     else:
-        from concurrent.futures import ThreadPoolExecutor
+        import contextlib
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from .shared.runtime import blas_threads, blas_threads_per_worker
 
-        with ThreadPoolExecutor(max_workers=workers) as pool:
-            fitted = list(pool.map(lambda task: _fit_row(*task), tasks))
+        fitted = [None] * total
+        pool_guard = (
+            blas_threads(blas_threads_per_worker(workers))
+            if workers > 1 else contextlib.nullcontext()
+        )
+        with pool_guard:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                pending = {
+                    pool.submit(_fit_row, k, fit_seed): index
+                    for index, (k, fit_seed) in enumerate(tasks)
+                }
+                done = 0
+                for future in as_completed(pending):
+                    fitted[pending[future]] = future.result()
+                    done += 1
+                    report(reporter, done, total)
     if len(seeds) == 1:
         return SearchKResult(fitted)
     return _aggregate_over_seeds(ks, seeds, tasks, fitted)

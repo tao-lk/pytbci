@@ -12,7 +12,9 @@ import re
 import warnings
 from typing import Sequence
 
-from .._tbci import Corpus, tokenize_many
+from .._tbci import Corpus, CorpusBuilder, tokenize_many
+from .progress import resolve_progress, report
+from .runtime import estimate_documents_memory, memory_budget
 
 # HTML tags/entities and http/www URLs, removed by from_dataframe(strip_html=True).
 _HTML_TAG = re.compile(r"<[^>]+>")
@@ -41,8 +43,18 @@ def _is_polars(obj) -> bool:
 
 
 def _build_reporter(verbose, total, *, label):
-    """Kept for signature compatibility; progress reporting is disabled."""
-    return None
+    """Build a progress callback from the public None / bool / callable contract."""
+    reporter = resolve_progress(verbose, label)
+    if reporter is None:
+        return None
+    if total <= 0:
+        return reporter
+
+    def tick(done, total_arg=None, info=None):
+        target = total if total_arg is None else int(total_arg)
+        return reporter(int(done), max(target, 1), {} if info is None else info)
+
+    return tick
 
 
 def _resolve_df_aliases(min_df, max_df, min_doc_freq, max_doc_fraction, n_docs):
@@ -111,6 +123,9 @@ def from_dataframe(
     min_df=None,
     max_df=None,
     verbose=None,
+    progress=None,
+    shard_size=None,
+    memory_limit=None,
 ):
     """Build a :class:`Corpus` from a pandas or Polars DataFrame, keeping
     per-document metadata aligned to the documents that survive pruning.
@@ -186,19 +201,73 @@ def from_dataframe(
         drops terms in more than half the documents (tbci's ``max_doc_fraction``).
         Pass at most one of each pair — ``min_df`` or ``min_doc_freq``, ``max_df`` or
         ``max_doc_fraction`` — not both.
-    verbose : bool, optional
+    verbose : bool or callable, optional
         Show a progress bar for the tokenization pass, which on a large corpus is
         the longest silent wait (it can exceed the model fit). ``None`` (default)
         shows the bar only when stderr is an interactive terminal, matching
-        ``fit(progress=)``; pass ``True`` / ``False`` to force it on or off.
+        ``fit(progress=)``; pass ``True`` / ``False`` to force it on or off, or a
+        callable ``(done, total, info)``. ``progress`` is an alias accepted for
+        consistency with the model fits; pass only one of the two.
+    shard_size : int, optional
+        Tokenize and intern this many rows at a time. ``None`` consults
+        ``memory_limit`` and switches to chunked loading automatically when the
+        estimated tokenization peak exceeds the memory budget.
+    memory_limit : int, str, optional
+        Byte budget or size string such as ``"2GB"`` used for the streaming
+        decision. Defaults to ``TBCI_MEMORY_LIMIT`` and then 60 percent of
+        currently available physical memory.
     """
-    texts = list(df[text_col])  # pandas Series and Polars Series both iterate to values
-    if strip_html:
-        texts = [_strip_web(t) if isinstance(t, str) else t for t in texts]
+    n_total = len(df)
+    if progress is not None:
+        if verbose is not None:
+            raise ValueError("pass either verbose or progress, not both")
+        verbose = progress
+    min_doc_freq, max_doc_fraction = _resolve_df_aliases(
+        min_df, max_df, min_doc_freq, max_doc_fraction, n_total
+    )
 
-    reporter = _build_reporter(verbose, len(texts), label="corpus")
+    def _slice_texts(start, stop):
+        series = df[text_col]
+        if _is_polars(df):
+            return series[start:stop].to_list()
+        if hasattr(series, "iloc"):
+            return series.iloc[start:stop].tolist()
+        return list(series)[start:stop]
+
+    sample_texts = []
+    if n_total <= 64:
+        sample_texts = _slice_texts(0, n_total)
+    else:
+        picks = 8
+        per = 8
+        for block in range(picks):
+            start = int(block * (n_total - per) / (picks - 1))
+            sample_texts.extend(_slice_texts(start, start + per))
+    sample_peak = estimate_documents_memory(sample_texts)["peak_bytes"]
+    estimated_peak = int(sample_peak * (float(n_total) / max(1, len(sample_texts))))
+    budget = memory_budget(memory_limit)
+    streaming = shard_size is not None
+    if shard_size is not None and int(shard_size) <= 0:
+        raise ValueError("shard_size must be a positive integer")
+    if not streaming and budget is not None and estimated_peak > budget:
+        streaming = True
+    if streaming:
+        if shard_size is not None:
+            chunk_size = int(shard_size)
+        elif budget:
+            chunk_size = max(1, int(n_total * budget / max(1, estimated_peak)))
+            chunk_size = min(8192, chunk_size)
+        else:
+            chunk_size = 4096
+    else:
+        chunk_size = n_total
+
+    reporter = _build_reporter(verbose, n_total, label="corpus")
+    report(reporter, 0, n_total)
+
+    tokenizer_adapter = None
+    sw = None
     if tokenizer is None:
-        safe = [t if isinstance(t, str) else "" for t in texts]
         if domain_dict is not None:
             from .tokenization import Tokenizer
             tokenizer_adapter = Tokenizer(
@@ -206,13 +275,6 @@ def from_dataframe(
                 custom_stopwords=custom_stopwords, keep_words=keep_words,
                 domain_dict=domain_dict, min_length=min_length,
             )
-            docs = []
-            total = len(safe)
-            step = max(1, total // 200)
-            for i, text in enumerate(safe, 1):
-                docs.append(tokenizer_adapter(text))
-                if reporter is not None and (i % step == 0 or i == total):
-                    reporter(i, total, {})
         else:
             from .stopwords import resolve_stopwords
             effective = resolve_stopwords(
@@ -220,89 +282,149 @@ def from_dataframe(
                 keep_words=keep_words, lowercase=True,
             )
             sw = list(effective) if effective is not None else None
-            docs = tokenize_many(safe, stopwords=sw, min_length=min_length,
-                                 progress=reporter)
-    else:
-        # A custom tokenizer is an arbitrary Python callable, so it cannot be
-        # parallelized under the GIL; loop, but still report progress if asked.
-        # Throttle to ~200 ticks (matching tokenize_many's chunk cadence) so a
-        # redirected stderr does not collect one bar frame per document.
-        n = len(texts)
-        step = max(1, n // 200)
-        docs = []
-        for i, t in enumerate(texts, 1):
-            docs.append(tokenizer(t if isinstance(t, str) else ""))
-            if reporter is not None and (i % step == 0 or i == n):
-                reporter(i, n, {})
 
-    # scikit-learn min_df/max_df aliases -> tbci's min_doc_freq/max_doc_fraction.
-    min_doc_freq, max_doc_fraction = _resolve_df_aliases(
-        min_df, max_df, min_doc_freq, max_doc_fraction, len(docs)
-    )
-
-    # max_doc_fraction removes the highest document-frequency terms — which on a
-    # focused corpus can be the very words it is about (e.g. "immigration" in an
-    # immigration corpus). The pruning happens in the Rust core with no feedback, so
-    # surface the dropped high-frequency terms here before they vanish silently.
-    if max_doc_fraction < 1.0 and docs and vocabulary is None:
-        import math
-        from collections import Counter
-
-        n_docs = len(docs)
-        doc_freq: Counter = Counter()
-        for d in docs:
-            doc_freq.update(w for w in set(d) if w)  # ignore empty tokens, as the core does
-        # Match the Rust core's cutoff exactly: a term is dropped iff its document
-        # frequency exceeds ceil(n_docs * max_doc_fraction) (mod.rs `max_df`). Using
-        # the un-rounded product would over-report on a non-integral threshold.
-        max_df = math.ceil(n_docs * max_doc_fraction)
-        # Frequency-descending, then alphabetical, so the sampled list is
-        # deterministic under any hash seed.
-        dropped = sorted(
-            (w for w, c in doc_freq.items() if c > max_df),
-            key=lambda w: (-doc_freq[w], w),
-        )
-        if dropped:
-            shown = ", ".join(f"{w!r} ({doc_freq[w] / n_docs:.0%})" for w in dropped[:8])
-            more = "" if len(dropped) <= 8 else f", +{len(dropped) - 8} more"
+    streamed_tokens = 0
+    streamed_nonempty = 0
+    docs = None
+    if streaming:
+        builder = CorpusBuilder()
+        step = max(1, n_total // 200)
+        for start in range(0, n_total, chunk_size):
+            stop = min(n_total, start + chunk_size)
+            chunk_texts = _slice_texts(start, stop)
+            if strip_html:
+                chunk_texts = [
+                    _strip_web(t) if isinstance(t, str) else t
+                    for t in chunk_texts
+                ]
+            if tokenizer is None and tokenizer_adapter is not None:
+                chunk_docs = []
+                for offset, text in enumerate(chunk_texts, start + 1):
+                    chunk_docs.append(tokenizer_adapter(text if isinstance(text, str) else ""))
+                    if offset % step == 0 or offset == n_total:
+                        report(reporter, offset, n_total)
+            elif tokenizer is None:
+                safe = [t if isinstance(t, str) else "" for t in chunk_texts]
+                if reporter is None:
+                    chunk_progress = None
+                else:
+                    def chunk_progress(done, total_arg=None, info=None, _base=start):
+                        report(reporter, _base + int(done), n_total)
+                chunk_docs = tokenize_many(
+                    safe, stopwords=sw, min_length=min_length,
+                    progress=chunk_progress,
+                )
+            else:
+                chunk_docs = []
+                for offset, text in enumerate(chunk_texts, start + 1):
+                    chunk_docs.append(tokenizer(text if isinstance(text, str) else ""))
+                    if offset % step == 0 or offset == n_total:
+                        report(reporter, offset, n_total)
+            streamed_tokens += sum(len(d) for d in chunk_docs)
+            streamed_nonempty += sum(1 for d in chunk_docs if d)
+            builder.add_documents(chunk_docs)
+            del chunk_docs
+        report(reporter, n_total, n_total)
+        try:
+            corpus = builder.finish(
+                min_doc_freq=min_doc_freq,
+                max_doc_fraction=max_doc_fraction,
+                min_cf=min_cf,
+                rm_top=rm_top,
+                max_features=max_features,
+                vocabulary=vocabulary,
+            )
+        except ValueError as e:
+            if "no words after frequency filtering" in str(e):
+                others = [str(c) for c in df.columns if c != text_col]
+                raise ValueError(
+                    f"text_col={text_col!r} produced an empty corpus: it tokenized to "
+                    f"{streamed_tokens} token(s) across {streamed_nonempty} non-empty "
+                    f"document(s), then pruning removed them all. If that count is "
+                    f"small, {text_col!r} may be a covariate rather than the text "
+                    f"column — other columns are {others}. Otherwise relax the pruning "
+                    "(min_doc_freq / max_doc_fraction / rm_top)."
+                ) from e
+            raise
+        if max_doc_fraction < 1.0 and vocabulary is None:
             warnings.warn(
-                f"max_doc_fraction={max_doc_fraction} drops {len(dropped)} very "
-                f"common term(s) from the vocabulary: {shown}{more}. On a focused "
-                "corpus these can be the words it is about; raise max_doc_fraction "
-                "(or leave it at 1.0) to keep them.",
+                f"max_doc_fraction={max_doc_fraction} pruning was applied while "
+                "streaming rows; high-frequency terms were removed by the Rust core.",
                 UserWarning,
                 stacklevel=2,
             )
+    else:
+        texts = _slice_texts(0, n_total)
+        if strip_html:
+            texts = [_strip_web(t) if isinstance(t, str) else t for t in texts]
+        if tokenizer is None and tokenizer_adapter is not None:
+            docs = []
+            step = max(1, n_total // 200)
+            for i, text in enumerate(texts, 1):
+                docs.append(tokenizer_adapter(text if isinstance(text, str) else ""))
+                if i % step == 0 or i == n_total:
+                    report(reporter, i, n_total)
+        elif tokenizer is None:
+            safe = [t if isinstance(t, str) else "" for t in texts]
+            docs = tokenize_many(safe, stopwords=sw, min_length=min_length,
+                                 progress=reporter)
+        else:
+            step = max(1, n_total // 200)
+            docs = []
+            for i, t in enumerate(texts, 1):
+                docs.append(tokenizer(t if isinstance(t, str) else ""))
+                if i % step == 0 or i == n_total:
+                    report(reporter, i, n_total)
+        if max_doc_fraction < 1.0 and docs and vocabulary is None:
+            import math
+            from collections import Counter
 
-    try:
-        corpus = Corpus.from_documents(
-            docs,
-            min_doc_freq=min_doc_freq,
-            max_doc_fraction=max_doc_fraction,
-            min_cf=min_cf,
-            rm_top=rm_top,
-            max_features=max_features,
-            vocabulary=vocabulary,
-        )
-    except ValueError as e:
-        # A frequent first-timer mistake is pointing text_col= at a covariate
-        # (e.g. a blog-name column), which tokenizes to almost nothing and empties
-        # the vocabulary. The core's "no words after frequency filtering" is
-        # column-blind; re-raise naming the column, how little it produced, and the
-        # other columns to pick from (issue #732).
-        if "no words after frequency filtering" in str(e):
-            n_tok = sum(len(d) for d in docs)
-            n_nonempty = sum(1 for d in docs if d)
-            others = [str(c) for c in df.columns if c != text_col]
-            raise ValueError(
-                f"text_col={text_col!r} produced an empty corpus: it tokenized to "
-                f"{n_tok} token(s) across {n_nonempty} non-empty document(s), then "
-                f"pruning removed them all. If that count is small, {text_col!r} may "
-                f"be a covariate rather than the text column — other columns are "
-                f"{others}. Otherwise relax the pruning (min_doc_freq / "
-                f"max_doc_fraction / rm_top)."
-            ) from e
-        raise
+            n_docs = len(docs)
+            doc_freq = Counter()
+            for d in docs:
+                doc_freq.update(w for w in set(d) if w)
+            max_df = math.ceil(n_docs * max_doc_fraction)
+            dropped = sorted(
+                (w for w, c in doc_freq.items() if c > max_df),
+                key=lambda w: (-doc_freq[w], w),
+            )
+            if dropped:
+                shown = ", ".join(f"{w!r} ({doc_freq[w] / n_docs:.0%})" for w in dropped[:8])
+                more = "" if len(dropped) <= 8 else f", +{len(dropped) - 8} more"
+                warnings.warn(
+                    f"max_doc_fraction={max_doc_fraction} drops {len(dropped)} very "
+                    f"common term(s) from the vocabulary: {shown}{more}. On a focused "
+                    "corpus these can be the words it is about; raise max_doc_fraction "
+                    "(or leave it at 1.0) to keep them.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+        try:
+            corpus = Corpus.from_documents(
+                docs,
+                min_doc_freq=min_doc_freq,
+                max_doc_fraction=max_doc_fraction,
+                min_cf=min_cf,
+                rm_top=rm_top,
+                max_features=max_features,
+                vocabulary=vocabulary,
+            )
+        except ValueError as e:
+            if "no words after frequency filtering" in str(e):
+                n_tok = sum(len(d) for d in docs)
+                n_nonempty = sum(1 for d in docs if d)
+                others = [str(c) for c in df.columns if c != text_col]
+                raise ValueError(
+                    f"text_col={text_col!r} produced an empty corpus: it tokenized to "
+                    f"{n_tok} token(s) across {n_nonempty} non-empty document(s), then "
+                    f"pruning removed them all. If that count is small, {text_col!r} may "
+                    f"be a covariate rather than the text column — other columns are "
+                    f"{others}. Otherwise relax the pruning (min_doc_freq / "
+                    f"max_doc_fraction / rm_top)."
+                ) from e
+            raise
+
+    # scikit-learn min_df/max_df aliases were already resolved before tokenizing.
 
     # Web-scraped text often leaves markup tokens (href/http/aspx) in the vocab,
     # where they form a spurious boilerplate topic. If the user did not strip and

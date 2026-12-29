@@ -244,6 +244,8 @@ if is_unsupported(result):
 - `experiment_effect(y, treat, alpha=0.05)` 返回均值差、Welch标准误、Welch自由度、t统计量、p值与置信区间；整群设计应按簇级分析另行处理。
 - 随机化设计是识别策略，效应估计与置换检验是设计下的推断工具；外部对照包括 StatsPAI 1.43.1 的六类随机化分配与平衡诊断、R `t.test` 与R `combn` 精确置换，复现脚本为 `parity/run_empirical.py --group experiment`。
 
+`tbci.empirical` 独立导入，仅依赖标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。四类 DoubleML 估计器接收 `progress` 参数，默认显示逐阶段进度；安慰剂检验、随机化检验、精确枚举、合成控制与设计诊断同样支持 `progress`，回调签名为 `callable(done, total, info=None)`，传入 `False` 关闭。外层传入 `progress=False` 时内层不重复输出。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。

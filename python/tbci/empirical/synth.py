@@ -779,6 +779,7 @@ def synthetic_control(
     perfect_fit="legacy",
     optimizer="Nelder-Mead",
     max_iter=500,
+    progress=None,
 ):
     """Fit a synthetic control estimator with predictor and donor weights.
 
@@ -887,6 +888,16 @@ def synthetic_control(
     y_donors = mat[donor_indices].T
     if y_donors.shape[1] == 1:
         pass
+    from ..shared.progress import resolve_progress, report
+
+    total_steps = 1
+    if placebo and len(donor_indices) >= 2:
+        total_steps += len(donor_indices)
+    if leave_one_out and len(donor_indices) >= 2:
+        total_steps += len(donor_indices)
+    reporter = resolve_progress(progress, "synthetic_control")
+    done_steps = 0
+    report(reporter, done_steps, total_steps)
     # Build predictor rows averaged over pre-treatment periods.
     pre_rows = pre_mask[time_codes]
     has_predictors = False
@@ -1011,6 +1022,8 @@ def synthetic_control(
 
     solver = fit_core(y_treated, y_donors, X_treated, X_donors,
                       run_nested=(resolved_v == "nested"))
+    done_steps += 1
+    report(reporter, done_steps, total_steps)
     weights = solver["w"]
     V = solver["v"]
     y_synth = y_donors @ weights
@@ -1037,16 +1050,16 @@ def synthetic_control(
         failures = []
         for i in range(len(donor_units)):
             idx = i + 1
-            Y_p = Y_all[:, idx]
-            donors_idx = [j for j in range(Y_all.shape[1]) if j != idx]
-            Y_p_donors = Y_all[:, donors_idx]
-            if has_predictors:
-                X_p = X_all[:, idx]
-                X_p_donors = X_all[:, donors_idx]
-            else:
-                X_p = Y_p[pre_mask]
-                X_p_donors = Y_p_donors[pre_mask]
             try:
+                Y_p = Y_all[:, idx]
+                donors_idx = [j for j in range(Y_all.shape[1]) if j != idx]
+                Y_p_donors = Y_all[:, donors_idx]
+                if has_predictors:
+                    X_p = X_all[:, idx]
+                    X_p_donors = X_all[:, donors_idx]
+                else:
+                    X_p = Y_p[pre_mask]
+                    X_p_donors = Y_p_donors[pre_mask]
                 sol_p = fit_core(Y_p, Y_p_donors, X_p, X_p_donors,
                                  run_nested=(resolved_v == "nested"))
                 w_p = sol_p["w"]
@@ -1072,6 +1085,8 @@ def synthetic_control(
                     "error_type": type(exc).__name__,
                     "message": str(exc),
                 })
+            done_steps += 1
+            report(reporter, done_steps, total_steps)
         if ratios:
             pvalue = _placebo_rank_pvalue(ratio_treated, ratios)
             se = float(np.std(atts)) if len(atts) > 1 else 0.0
@@ -1138,6 +1153,8 @@ def synthetic_control(
                     "omitted_donor": donor_units[omit_pos],
                     "error": "%s: %s" % (type(exc).__name__, exc),
                 })
+            done_steps += 1
+            report(reporter, done_steps, total_steps)
         loo_out = {"fits": fits}
     elif leave_one_out:
         loo_out = {"fits": []}

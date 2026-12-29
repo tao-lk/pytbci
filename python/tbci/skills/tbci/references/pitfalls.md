@@ -11,6 +11,18 @@
 | skill 未更新 | 包版本未变化，同步逻辑按版本跳过 | 执行 `tbci._skill_install.install(tbci.__version__, force=True)`，或提升版本后重新安装 |
 | 不希望写入 `~/.agents/skills` | 自动同步默认开启 | 设置环境变量 `TBCI_NO_SKILL=1` |
 
+## 进度、调度与分片载入
+
+| 现象 | 原因 | 处理 |
+|---|---|---|
+| 并行路径看不到内层进度 | 外层已统一报告，内层显式关闭以避免重复进度条 | 需要自定义逐任务观测时改用外层回调读取 `(done, total, info)` |
+| `from_dataframe` 抛出 `ValueError` | 同时传入 `verbose` 与 `progress` | 只保留其中一个参数 |
+| 进度回调不触发或未显示 | 传入 `progress=False` | 改为 `progress=True` 或自定义回调 |
+| 内存预算未限制并行数 | 未设置 `memory_limit` 且未设置 `TBCI_MEMORY_LIMIT` | 显式传入 `memory_limit`，或设置环境变量为字节数或 `2GB` 等字符串 |
+| BLAS 线程控制返回 `False` | 当前加载的后端既不支持 `threadpoolctl`，也未导出 OpenBLAS 或 MKL 符号 | 通过 `describe_runtime()` 查看 `blas_backend` 与 `blas_thread_control`，结果仍精确一致 |
+| 分片语料比一次性载入少一个空文档 | 词项文件最后一行是空文档但缺少末尾换行符 | 保留末尾换行符，或使用 `CorpusBuilder.add_documents` 传入空列表 |
+| `CorpusBuilder.finish` 二次调用报错 | 构建器已完成汇总 | 每次汇总使用独立构建器 |
+
 ## 主题模型
 
 | 现象 | 原因 | 处理 |

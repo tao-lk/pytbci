@@ -570,6 +570,7 @@ def content_trajectory(
     B=50,
     level=0.95,
     seed=0,
+    progress=None,
 ):
     """How two content groups word a topic differently, across ordered time.
 
@@ -616,7 +617,7 @@ def content_trajectory(
         reps = _bootstrap(
             corpus, fit_kwargs, cluster, B, seed, anchor_words,
             lambda m: _traj_from_model(m, kept, (g1, g2), anchor_words, periods),
-            shape=est.shape,
+            shape=est.shape, progress=progress,
         )
         low, high = _percentile_ci(reps, level)
     return ContentTrajectory(kept, periods, (g1, g2), k, est, low, high)
@@ -636,6 +637,7 @@ def content_divergence(
     B=50,
     level=0.95,
     seed=0,
+    progress=None,
 ):
     """Whole-vocabulary distance between two groups' wording of a topic, per period.
 
@@ -663,7 +665,7 @@ def content_divergence(
         reps = _bootstrap(
             corpus, fit_kwargs, cluster, B, seed, anchor_words,
             lambda m: _div_from_model(m, (g1, g2), anchor_words, measure, periods),
-            shape=div.shape,
+            shape=div.shape, progress=progress,
         )
         low, high = _percentile_ci(reps, level)
     return ContentDivergence(periods, (g1, g2), k, measure, div, low, high)
@@ -689,7 +691,8 @@ def _div_from_model(model, groups, anchor_words, measure, periods):
     return _div_point(beta, groups[0], groups[1], k, periods, lookup, measure)
 
 
-def _bootstrap(corpus, fit_kwargs, cluster, B, seed, anchor_words, read_fn, shape):
+def _bootstrap(corpus, fit_kwargs, cluster, B, seed, anchor_words, read_fn, shape,
+               progress=None):
     """Design-preserving bootstrap: resample documents (or clusters), refit the STM
     content_time model, realign the topic by ``anchor_words``, and collect the
     reader statistic. Returns a ``(B_ok, *shape)`` stack of replicates."""
@@ -705,10 +708,14 @@ def _bootstrap(corpus, fit_kwargs, cluster, B, seed, anchor_words, read_fn, shap
     n = len(docs)
     rng = np.random.default_rng(seed)
     B = int(B)
+    from .progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, "content_bootstrap")
+    report(reporter, 0, B)
     reps = []
     fails = 0
     last_err = None
-    for _ in range(B):
+    for step in range(B):
         idx = _boot_indices(n, cluster, rng)
         try:
             m = _refit_stm(docs, idx, fit_kwargs)
@@ -716,6 +723,7 @@ def _bootstrap(corpus, fit_kwargs, cluster, B, seed, anchor_words, read_fn, shap
         except Exception as exc:  # a degenerate resample (e.g. a period drops out) is skipped
             fails += 1
             last_err = exc
+        report(reporter, step + 1, B)
     # A handful of degenerate resamples is expected; every replicate failing is
     # not, and previously returned an all-NaN band with no signal. Surface it so a
     # misassembled ``fit_kwargs`` (e.g. a dropped ``content_time``) is not read as

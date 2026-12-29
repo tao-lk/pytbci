@@ -555,7 +555,7 @@ def _experiment_statistic(y, treat, statistic):
 
 def randomization_test(y, treat, *, strata=None, clusters=None, n_rep=999,
                        seed=42, alternative="two-sided", exact=False,
-                       max_exact=5000, statistic=None):
+                       max_exact=5000, statistic=None, progress=None):
     """Randomization inference for an experimental binary treatment.
 
     The observed statistic is compared with its distribution under
@@ -607,11 +607,18 @@ def randomization_test(y, treat, *, strata=None, clusters=None, n_rep=999,
         if design_label != "complete":
             raise ValueError("exact enumeration supports complete randomization only")
         assignments = _exact_binary_permutations(t_arr, max_exact=max_exact)
-        distribution = np.asarray(
-            [_experiment_statistic(y_arr, np.asarray(a, dtype=np.float64), statistic)
-             for a in assignments],
-            dtype=np.float64,
-        )
+        from ..shared.progress import resolve_progress, report
+
+        reporter = resolve_progress(progress, "randomization_test")
+        total = len(assignments)
+        report(reporter, 0, total)
+        values = []
+        for position, assignment in enumerate(assignments, 1):
+            values.append(
+                _experiment_statistic(y_arr, np.asarray(assignment, dtype=np.float64), statistic)
+            )
+            report(reporter, position, total)
+        distribution = np.asarray(values, dtype=np.float64)
         pvalue = permutation_pvalue(observed, distribution, alternative=alt)
         return RandomizationTestResult(
             observed=observed, permutation_distribution=distribution,
@@ -627,7 +634,11 @@ def randomization_test(y, treat, *, strata=None, clusters=None, n_rep=999,
     rng = np.random.default_rng(seed)
     draws = []
     failures = []
-    for _ in range(reps):
+    from ..shared.progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, "randomization_test")
+    report(reporter, 0, reps)
+    for draw in range(reps):
         try:
             if cluster_codes is not None:
                 if cluster_strata is None:
@@ -649,6 +660,7 @@ def randomization_test(y, treat, *, strata=None, clusters=None, n_rep=999,
             draws.append(_experiment_statistic(y_arr, perm_t, statistic))
         except Exception as exc:
             failures.append("%s: %s" % (type(exc).__name__, exc))
+        report(reporter, draw + 1, reps)
     if not draws:
         raise ValueError("all randomization draws failed")
     distribution = np.asarray(draws, dtype=np.float64)

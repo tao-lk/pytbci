@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.1.2
+version: 0.1.3
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
@@ -317,7 +317,36 @@ print(panel.to_frame().head())
 
 完整面板清单、面板输入与样式参数见 `references/viz-export.md`。
 
-## 九、常见问题
+## 九、进度提示、运行时调度与大语料流式载入
+
+所有耗时入口统一接收 `progress` 参数，默认显示进度条，传递 `False` 关闭，传递 `callable(done, total, info=None)` 时逐步回调。覆盖一致性评分与自助区间、K 寻优、监督与无监督交叉验证、标准误自助、主题置换检验、内容轨迹与散度自助、DoubleML 四类估计器、安慰剂检验、随机化精确枚举与随机化检验、合成控制以及设计诊断的传递调用。过渡期间并行外层向内层拟合传递 `progress=False`，仅由外层报告进度，避免进度条相互覆盖。顶层提供 `tbci.progress(name, total=None, ...)` 构造进度条。
+
+运行时调度入口位于 `tbci.shared.runtime` 并在顶层导出常用名称：`parse_bytes`、`available_memory_bytes`、`memory_budget`、`resolve_workers`、`describe_runtime`、`blas_threads`、`blas_thread_count` 与 `estimate_documents_memory`。`search_k` 与 `cross_validate` 新增 `memory_limit`，未显式指定时按可用内存的 60% 作为预算或读取环境变量 `TBCI_MEMORY_LIMIT`，按每任务内存估算自动限制 worker 数。并行执行期间使用 `with blas_threads(blas_threads_per_worker(workers)):` 为每个 worker 分配 BLAS 线程并在退出时恢复原值。NumPy 没有按调用设置 BLAS 线程数的统一接口；实现优先尝试 `threadpoolctl`，识别不到库时直接调用已加载 OpenBLAS 或 MKL 的导出符号。单任务矩阵乘法增加线程可以缩短耗时，并发场景按核心拆线程主要避免超订并保持结果数值一致，不保证快于默认线程数。
+
+超内存语料默认使用分片流式载入：
+
+```python
+import pandas as pd
+import tbci
+
+frame = pd.DataFrame({"text": ["人工智能政策推进", "基层治理与人工智能"]})
+corpus = tbci.from_dataframe(
+    frame, text_col="text", strip_html=True,
+    memory_limit="2GB", progress=True,
+)
+builder = tbci.CorpusBuilder()
+builder.add_documents([["alpha", "beta"], ["beta", "gamma"]])
+corpus = builder.finish(min_doc_freq=1)
+```
+
+- `from_dataframe` 未指定 `shard_size` 时按抽样文档长度估算峰值，超过内存预算自动分片清洗与分词并经 Rust 侧 `CorpusBuilder` 汇总；显式指定 `shard_size` 时始终走流式路径。
+- `from_dataframe` 接受 `progress` 与兼容别名 `verbose`，两者不能同时传入，否则抛出 `ValueError`。
+- `Corpus.from_shards(paths, ...)` 按行读取词项文件，每一行是一个文档，空行表示空文档；若末尾为空文档，文件需保留末尾换行符。
+- 分片路径与一次性载入在词表、文档、保留索引、剪枝结果与元数据上完全一致；Rust 侧仅保留全局唯一词项记录，Python 侧不再同时持有全量分词结果。
+- `CorpusBuilder.finish(min_doc_freq=1, max_doc_fraction=1.0, min_cf=0, rm_top=0, max_features=None, vocabulary=None)` 结束构建，构建器只能完成一次，重复调用抛出 `ValueError`。
+- 完整对照记录见仓库 `benchmarks/architecture_report.md` 与 `benchmarks/architecture_results.json`，新增验证见 `tests/test_progress_runtime_shards.py`。
+
+## 十、常见问题
 
 - 导入 `tbci` 后无 `tbci.viz`：该模块采用惰性导入，应写 `import tbci.viz as viz`。
 - `tbci.__version__` 与 `pyproject.toml` 不一致：检查 `tbci.__file__`，可能命中了旧源码目录或旧 `.pyd`。

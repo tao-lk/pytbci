@@ -15,7 +15,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use pyo3::types::{PyBytes, PyDict, PyString};
 
-use super::build_corpus_from_docs_ext;
+use super::{build_corpus_from_docs_ext, finalize_dynamic, finalize_fixed, resolve_progress, RawCorpus};
 use super::error::io_err;
 use crate::corpus::{self, InputFormat, LoadOptions};
 
@@ -481,6 +481,110 @@ impl Corpus {
         })
     }
 
+    /// Build a corpus from pre-tokenized shard files.
+    ///
+    /// Each shard is a UTF-8 text file with one document per line and
+    /// whitespace-separated tokens. A blank line denotes an empty document; when
+    /// the final document is empty, terminate it with a newline so it forms a
+    /// line of its own. Shards are read in the given order, one line at a time;
+    /// tokens are mapped to one global vocabulary and stored as integer ids, so
+    /// token strings from earlier shards are not retained. A malformed or
+    /// unreadable file raises immediately rather than yielding a partial corpus.
+    #[staticmethod]
+    #[pyo3(signature = (paths, *, stopwords=None, min_doc_freq=1,
+                        max_doc_fraction=1.0, min_cf=0, rm_top=0,
+                        max_features=None, vocabulary=None, progress=None,
+                        chunk_docs=2048))]
+    #[allow(clippy::too_many_arguments)]
+    fn from_shards(
+        py: Python<'_>,
+        paths: Vec<String>,
+        stopwords: Option<&Bound<'_, PyAny>>,
+        min_doc_freq: u32,
+        max_doc_fraction: f64,
+        min_cf: u32,
+        rm_top: usize,
+        max_features: Option<usize>,
+        vocabulary: Option<Vec<String>>,
+        progress: Option<PyObject>,
+        chunk_docs: usize,
+    ) -> PyResult<Self> {
+        if paths.is_empty() {
+            return Err(PyValueError::new_err("paths must not be empty"));
+        }
+        if let Some(mf) = max_features {
+            if mf == 0 {
+                return Err(PyValueError::new_err(
+                    "max_features must be a positive integer",
+                ));
+            }
+        }
+        if vocabulary.is_some()
+            && (min_doc_freq > 1
+                || max_doc_fraction != 1.0
+                || min_cf > 0
+                || rm_top > 0
+                || max_features.is_some())
+        {
+            return Err(PyValueError::new_err(
+                "vocabulary= pins a fixed vocabulary and cannot be combined with \
+                 frequency pruning (a non-default min_doc_freq, max_doc_fraction, \
+                 min_cf, rm_top, or max_features); drop those arguments or prune first \
+                 and pass the resulting corpus.vocabulary",
+            ));
+        }
+        let used_fixed_vocab = vocabulary.is_some();
+        let stop = stopwords_set(stopwords)?;
+        let resolved = resolve_progress(py, progress, "corpus shards")?;
+        let mut total_bytes = 0usize;
+        for path in &paths {
+            let meta = fs::metadata(path).map_err(io_err)?;
+            total_bytes = total_bytes.saturating_add(meta.len() as usize);
+        }
+        let mut raw = RawCorpus::new(stop);
+        let mut offset = 0usize;
+        for path in &paths {
+            let size = fs::metadata(path).map_err(io_err)?.len() as usize;
+            raw.add_token_file(
+                py,
+                path,
+                resolved.as_ref(),
+                offset,
+                total_bytes,
+                chunk_docs,
+            )?;
+            offset = offset.saturating_add(size);
+        }
+        let num_input_docs = Some(raw.docs.len());
+        let (inner, kept_indices) = if let Some(vocab_list) = vocabulary {
+            finalize_fixed(raw, vocab_list)?
+        } else {
+            finalize_dynamic(
+                raw,
+                min_doc_freq,
+                max_doc_fraction,
+                min_cf,
+                rm_top,
+                max_features,
+            )?
+        };
+        Ok(Corpus {
+            inner,
+            kept_indices,
+            num_input_docs,
+            pruned_upstream: false,
+            metadata: None,
+            preprocessing: Some(PrepInfo {
+                min_doc_freq,
+                max_doc_fraction,
+                min_cf,
+                rm_top,
+                max_features,
+                vocabulary: used_fixed_vocab,
+            }),
+        })
+    }
+
     /// Load a binary corpus file written by the ``preprocess`` CLI or
     /// :meth:`save`.
     ///
@@ -691,5 +795,143 @@ impl Corpus {
             self.inner.num_types(),
             self.inner.total_tokens()
         )
+    }
+}
+
+/// Incremental corpus builder used by chunked dataframe tokenization and
+/// callers that already hold documents in pieces.
+#[pyclass(module = "tbci")]
+pub struct CorpusBuilder {
+    inner: Option<RawCorpus>,
+}
+
+#[pymethods]
+impl CorpusBuilder {
+    #[new]
+    #[pyo3(signature = (*, stopwords=None))]
+    fn new(stopwords: Option<&Bound<'_, PyAny>>) -> PyResult<Self> {
+        Ok(CorpusBuilder {
+            inner: Some(RawCorpus::new(stopwords_set(stopwords)?)),
+        })
+    }
+
+    #[pyo3(signature = (documents, *, doc_names=None, doc_labels=None))]
+    fn add_documents(
+        &mut self,
+        documents: Vec<Vec<String>>,
+        doc_names: Option<Vec<String>>,
+        doc_labels: Option<Vec<String>>,
+    ) -> PyResult<usize> {
+        self._take()?.add_documents(documents, doc_names, doc_labels)
+    }
+
+    #[pyo3(signature = (path, *, progress=None, chunk_docs=2048))]
+    fn add_token_file(
+        &mut self,
+        py: Python<'_>,
+        path: &str,
+        progress: Option<PyObject>,
+        chunk_docs: usize,
+    ) -> PyResult<usize> {
+        let size = fs::metadata(path).map_err(io_err)?.len() as usize;
+        self._take()?
+            .add_token_file(py, path, progress.as_ref(), 0, size, chunk_docs)
+    }
+
+    #[pyo3(signature = (min_doc_freq=1, max_doc_fraction=1.0, min_cf=0,
+                        rm_top=0, max_features=None, vocabulary=None))]
+    #[allow(clippy::too_many_arguments)]
+    fn finish(
+        &mut self,
+        min_doc_freq: u32,
+        max_doc_fraction: f64,
+        min_cf: u32,
+        rm_top: usize,
+        max_features: Option<usize>,
+        vocabulary: Option<Vec<String>>,
+    ) -> PyResult<Corpus> {
+        if let Some(mf) = max_features {
+            if mf == 0 {
+                return Err(PyValueError::new_err(
+                    "max_features must be a positive integer",
+                ));
+            }
+        }
+        if vocabulary.is_some()
+            && (min_doc_freq > 1
+                || max_doc_fraction != 1.0
+                || min_cf > 0
+                || rm_top > 0
+                || max_features.is_some())
+        {
+            return Err(PyValueError::new_err(
+                "vocabulary= pins a fixed vocabulary and cannot be combined with \
+                 frequency pruning (a non-default min_doc_freq, max_doc_fraction, \
+                 min_cf, rm_top, or max_features); drop those arguments or prune first \
+                 and pass the resulting corpus.vocabulary",
+            ));
+        }
+        let used_fixed_vocab = vocabulary.is_some();
+        let raw = self
+            .inner
+            .take()
+            .ok_or_else(|| PyValueError::new_err("CorpusBuilder was already finalized"))?;
+        let num_input_docs = Some(raw.docs.len());
+        let (inner, kept_indices) = if let Some(vocab_list) = vocabulary {
+            finalize_fixed(raw, vocab_list)?
+        } else {
+            finalize_dynamic(
+                raw,
+                min_doc_freq,
+                max_doc_fraction,
+                min_cf,
+                rm_top,
+                max_features,
+            )?
+        };
+        Ok(Corpus {
+            inner,
+            kept_indices,
+            num_input_docs,
+            pruned_upstream: false,
+            metadata: None,
+            preprocessing: Some(PrepInfo {
+                min_doc_freq,
+                max_doc_fraction,
+                min_cf,
+                rm_top,
+                max_features,
+                vocabulary: used_fixed_vocab,
+            }),
+        })
+    }
+
+    #[getter]
+    fn num_documents(&self) -> PyResult<usize> {
+        Ok(self._peek()?.docs.len())
+    }
+
+    #[getter]
+    fn num_tokens(&self) -> PyResult<usize> {
+        Ok(self._peek()?.docs.iter().map(|d| d.len()).sum())
+    }
+
+    #[getter]
+    fn vocabulary_size(&self) -> PyResult<usize> {
+        Ok(self._peek()?.id_to_word.len())
+    }
+}
+
+impl CorpusBuilder {
+    fn _take(&mut self) -> PyResult<&mut RawCorpus> {
+        self.inner
+            .as_mut()
+            .ok_or_else(|| PyValueError::new_err("CorpusBuilder was already finalized"))
+    }
+
+    fn _peek(&self) -> PyResult<&RawCorpus> {
+        self.inner
+            .as_ref()
+            .ok_or_else(|| PyValueError::new_err("CorpusBuilder was already finalized"))
     }
 }

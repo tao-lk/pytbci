@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.2`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.3`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -180,6 +180,30 @@ docs = [tok("本文讨论基层治理与人工智能政策")]
 `tbci.shared.stopwords.filter_stopwords`、`tbci.tokenize` 与 `tbci.from_dataframe` 接受 `keep_words`、`custom_stopwords` 与 `domain_dict`。保留词的优先级高于内置停用词与自定义停用词。
 
 `Tokenizer` 不绑定特定语言或分词实现。`backend` 支持 `regex`、`jieba`、`auto` 与自定义可调用对象；领域词典作为保留词加入 jieba 私有分词器，避免领域词被错误切分。未安装 jieba 时，`auto` 自动退回正则分词。
+
+### 5.1 进度提示、运行时调度与大语料流式载入
+
+耗时操作统一使用 `progress` 参数。默认显示进度条并接受自定义回调 `callable(done, total, info=None)`；传入 `False` 关闭提示。主题模型拟合、K 寻优、交叉验证、一致性评分与自助区间、标准误自助、置换检验、内容轨迹自助、DoubleML 估计器、安慰剂检验、随机化检验与合成控制均已接入统一步进回调。顶层提供 `tbci.progress` 构造进度条，`from_dataframe` 同时保留 `verbose` 作为兼容别名，两者不可同时传入。
+
+运行时调度由 `tbci.shared.runtime` 提供并导出常用入口：`parse_bytes`、`available_memory_bytes`、`memory_budget`、`resolve_workers`、`describe_runtime`、`blas_threads` 与 `blas_thread_count`。`search_k` 与 `cross_validate` 支持 `memory_limit`，按可用内存预算与任务数量自动限制并行 worker，并通过 `blas_threads(...)` 在并行阶段为每个 worker 分配 BLAS 线程数，结束后恢复原线程数。NumPy 本身没有按调用设置 BLAS 核心数的统一接口；本实现在 `threadpoolctl` 可用且能识别后端时使用它，否则直接调用已加载 OpenBLAS 或 MKL 的线程设置符号。实测表明单任务增加 BLAS 线程可缩短矩阵乘法耗时，多任务并发时按核心拆分线程主要作用是避免线程超订并保持结果一致，不保证快于默认线程数。
+
+超内存语料默认采用分片流式载入。`from_dataframe(..., shard_size=..., memory_limit=..., progress=...)` 未显式给出 `shard_size` 时按抽样文档长度估算峰值内存，超过预算自动按块切分、清洗、分词并交给 Rust 侧 `CorpusBuilder` 汇总；`Corpus.from_shards` 与 `CorpusBuilder` 已作为公开接口导出。分片路径与一次性载入在词表、文档、保留索引、剪枝结果与元数据上保持一致，每一行视为一个文档，空行视为空文档，末尾空文档需保留换行符。Python 侧峰值内存显著降低，Rust 汇总阶段仅保留全局唯一词项记录。
+
+```python
+import pandas as pd
+import tbci
+
+frame = pd.DataFrame({"text": ["人工智能政策推进", "基层治理与人工智能"]})
+corpus = tbci.from_dataframe(
+    frame, text_col="text", strip_html=True,
+    memory_limit="2GB", progress=True,
+)
+builder = tbci.CorpusBuilder()
+builder.add_documents([["alpha", "beta"], ["beta", "gamma"]])
+corpus = builder.finish(min_doc_freq=1)
+```
+
+实际对照结果由 `benchmarks/bench_architecture.py` 生成到 `benchmarks/architecture_report.md` 与同目录 JSON 文件，覆盖进度回调一致性、串并行加速比、BLAS 线程调整、内存预算限制与分片等价性。测试程序 `tests/test_progress_runtime_shards.py` 验证全部新增路径。
 
 ## 6. 五类因果角色模块
 
@@ -703,6 +727,7 @@ python examples/check_style_options.py --lang zh
 - 实验随机化与 StatsPAI 1.43.1、R `t.test` 与R `combn` 对照：简单、完全含余数、分层、区组、整群与分层整群六类分配的逐单位结果全部一致，Welch与等方差平衡诊断的均值、归一化差异、t检验与omnibus F一致，均值差Welch推断与精确置换p值一致，`parity/run_empirical.py --group experiment` 记录 11 项通过。
 - `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断、设计诊断与实验随机化十五组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
+- `benchmarks/bench_architecture.py` 在固定语料与数据上对照进度开关、串并行调度、BLAS 线程数、内存上限与分片载入，结果写入 `benchmarks/architecture_results.json` 与 `benchmarks/architecture_report.md`；记录显示进度回调不改变数值结果，一致性评分单次耗时远低于模型拟合，选 K 与交叉验证可通过并行拟合获得约 2.6 倍加速，分片载入与一次性载入在词表、文档与索引上完全一致。
 - `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
 - 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本划分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DRLearner 的最终回归仍是设定依赖的投影，不应外推至共同支撑之外。

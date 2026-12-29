@@ -1,6 +1,8 @@
 //! PyO3 bindings for the retained topic-model classes and shared helpers.
 
 use std::collections::{HashMap, HashSet};
+use std::fs::File;
+use std::io::{BufRead, BufReader};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Once;
@@ -42,7 +44,7 @@ mod topics_over_time;
 use arrays::*;
 use detm::DETM;
 use error::*;
-use py_corpus::Corpus;
+use py_corpus::{Corpus, CorpusBuilder};
 use save::*;
 use scholar::Scholar;
 use topics_over_time::TopicsOverTime;
@@ -692,50 +694,231 @@ pub(super) fn build_corpus_from_docs_ext(
         }
     }
 
-    // Fixed-vocabulary path: map against a predetermined term list, dropping
-    // out-of-vocabulary tokens and all frequency filters. Kept separate from the
-    // dynamic path so the latter's "retain an already-empty input document"
-    // contract is untouched.
     if let Some(vocab_list) = fixed_vocab {
         return build_with_fixed_vocab(docs_in, doc_names_in, doc_labels_in, stopwords, vocab_list);
     }
 
-    let mut vocab: HashMap<String, usize> = HashMap::new();
-    let mut id_to_word: Vec<String> = Vec::new();
-    let mut total_freqs: Vec<u32> = Vec::new();
-    let mut docs: Vec<Vec<u32>> = Vec::with_capacity(n);
-    let mut per_doc_type_sets: Vec<HashSet<usize>> = Vec::with_capacity(n);
+    let mut raw = RawCorpus::new(stopwords);
+    raw.add_documents(docs_in, doc_names_in, doc_labels_in)?;
+    finalize_dynamic(
+        raw,
+        min_doc_freq,
+        max_doc_fraction,
+        min_cf,
+        rm_top,
+        max_features,
+    )
+}
 
-    for tokens in &docs_in {
-        let mut token_ids: Vec<u32> = Vec::with_capacity(tokens.len());
-        let mut seen: HashSet<usize> = HashSet::new();
-        for tok in tokens {
-            // An empty string is not a word; skip it so it never becomes a
-            // vocabulary type (which a later fixed-vocab `transform` would reject).
-            if tok.is_empty() || stopwords.contains(tok) {
-                continue;
-            }
-            let id = if let Some(&eid) = vocab.get(tok) {
-                eid
-            } else {
-                let new_id = id_to_word.len();
-                vocab.insert(tok.clone(), new_id);
-                id_to_word.push(tok.clone());
-                total_freqs.push(0);
-                new_id
-            };
-            total_freqs[id] += 1;
-            token_ids.push(id as u32);
-            seen.insert(id);
+fn fnv1a(text: &str) -> u64 {
+    let mut hash = 0xcbf29ce484222325u64;
+    for byte in text.as_bytes() {
+        hash ^= *byte as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// Incremental raw corpus used by one-shot, dataframe-chunked and shard-file
+/// builders. Documents are never retained as token strings after insertion:
+/// tokens are interned into one global vocabulary and stored as `u32` ids.
+pub(super) struct RawCorpus {
+    vocab: HashMap<u64, Vec<u32>>,
+    pub(super) id_to_word: Vec<String>,
+    pub(super) total_freqs: Vec<u32>,
+    pub(super) doc_freqs: Vec<u32>,
+    pub(super) docs: Vec<Vec<u32>>,
+    pub(super) doc_names: Vec<String>,
+    pub(super) doc_labels: Vec<String>,
+    stopwords: HashSet<String>,
+}
+
+impl RawCorpus {
+    pub(super) fn new(stopwords: HashSet<String>) -> Self {
+        RawCorpus {
+            vocab: HashMap::new(),
+            id_to_word: Vec::new(),
+            total_freqs: Vec::new(),
+            doc_freqs: Vec::new(),
+            docs: Vec::new(),
+            doc_names: Vec::new(),
+            doc_labels: Vec::new(),
+            stopwords,
         }
-        docs.push(token_ids);
-        per_doc_type_sets.push(seen);
     }
 
-    let doc_names: Vec<String> =
-        doc_names_in.unwrap_or_else(|| (0..n).map(|i| format!("doc_{}", i)).collect());
-    let doc_labels: Vec<String> = doc_labels_in.unwrap_or_else(|| vec![String::new(); n]);
+    fn intern(&mut self, token: &str) -> u32 {
+        let hash = fnv1a(token);
+        if let Some(ids) = self.vocab.get(&hash) {
+            for &id in ids {
+                if self.id_to_word[id as usize] == token {
+                    return id;
+                }
+            }
+        }
+        let id = self.id_to_word.len() as u32;
+        self.id_to_word.push(token.to_owned());
+        self.total_freqs.push(0);
+        self.doc_freqs.push(0);
+        self.vocab.entry(hash).or_default().push(id);
+        id
+    }
 
+    pub(super) fn add_documents(
+        &mut self,
+        docs_in: Vec<Vec<String>>,
+        doc_names_in: Option<Vec<String>>,
+        doc_labels_in: Option<Vec<String>>,
+    ) -> PyResult<usize> {
+        let n = docs_in.len();
+        if let Some(names) = &doc_names_in {
+            if names.len() != n {
+                return Err(PyValueError::new_err(format!(
+                    "doc_names has {} entries but there are {} documents",
+                    names.len(),
+                    n
+                )));
+            }
+        }
+        if let Some(labels) = &doc_labels_in {
+            if labels.len() != n {
+                return Err(PyValueError::new_err(format!(
+                    "doc_labels has {} entries but there are {} documents",
+                    labels.len(),
+                    n
+                )));
+            }
+        }
+        let base = self.docs.len();
+        self.docs.reserve(n);
+        self.doc_names.reserve(n);
+        self.doc_labels.reserve(n);
+        let mut token_ids: Vec<u32> = Vec::new();
+        let mut seen: HashSet<u32> = HashSet::new();
+        for (offset, tokens) in docs_in.iter().enumerate() {
+            token_ids.clear();
+            seen.clear();
+            for tok in tokens {
+                if tok.is_empty() || self.stopwords.contains(tok.as_str()) {
+                    continue;
+                }
+                let id = self.intern(tok);
+                self.total_freqs[id as usize] += 1;
+                token_ids.push(id);
+                seen.insert(id);
+            }
+            for &id in &seen {
+                self.doc_freqs[id as usize] += 1;
+            }
+            self.docs.push(token_ids.clone());
+            self.doc_names.push(
+                doc_names_in
+                    .as_ref()
+                    .map(|names| names[offset].clone())
+                    .unwrap_or_else(|| format!("doc_{}", base + offset)),
+            );
+            self.doc_labels.push(
+                doc_labels_in
+                    .as_ref()
+                    .map(|labels| labels[offset].clone())
+                    .unwrap_or_default(),
+            );
+        }
+        Ok(self.docs.len())
+    }
+
+    /// Read a pre-tokenized shard line by line. Each line is one document,
+    /// whitespace separates tokens, and order is preserved exactly. A blank line
+    /// is an empty document; every document should be newline-terminated when an
+    /// empty final document is present.
+    pub(super) fn add_token_file(
+        &mut self,
+        py: Python<'_>,
+        path: &str,
+        progress: Option<&PyObject>,
+        offset: usize,
+        total_bytes: usize,
+        chunk_docs: usize,
+    ) -> PyResult<usize> {
+        let file = File::open(path).map_err(io_err)?;
+        let mut reader = BufReader::new(file);
+        let mut line = String::new();
+        let mut bytes_read = 0usize;
+        let mut added = 0usize;
+        let mut token_ids: Vec<u32> = Vec::new();
+        let mut seen: HashSet<u32> = HashSet::new();
+        let step = chunk_docs.max(1);
+        loop {
+            line.clear();
+            let n = reader.read_line(&mut line).map_err(io_err)?;
+            if n == 0 {
+                break;
+            }
+            bytes_read += n;
+            let text = line.trim();
+            // Every newline-terminated line is one document; an empty line in the
+            // middle, or a trailing blank line that ends a file, is an empty
+            // document just like [] in Corpus.from_documents.
+            token_ids.clear();
+            seen.clear();
+            for tok in text.split_whitespace() {
+                if self.stopwords.contains(tok) {
+                    continue;
+                }
+                let id = self.intern(tok);
+                self.total_freqs[id as usize] += 1;
+                token_ids.push(id);
+                seen.insert(id);
+            }
+            for &id in &seen {
+                self.doc_freqs[id as usize] += 1;
+            }
+            let doc_index = self.docs.len();
+            self.docs.push(token_ids.clone());
+            self.doc_names.push(format!("doc_{}", doc_index));
+            self.doc_labels.push(String::new());
+            added += 1;
+            if let Some(cb) = progress {
+                if added % step == 0 {
+                    let info = PyDict::new_bound(py);
+                    let done = (offset + bytes_read).min(total_bytes.max(1));
+                    let total = total_bytes.max(1);
+                    if !deliver_progress(py, cb, done, total, info) {
+                        reraise_if_interrupted(py)?;
+                        return Ok(added);
+                    }
+                }
+            }
+        }
+        if let Some(cb) = progress {
+            let info = PyDict::new_bound(py);
+            let done = (offset + bytes_read).min(total_bytes.max(1));
+            let total = total_bytes.max(1);
+            if !deliver_progress(py, cb, done, total, info) {
+                reraise_if_interrupted(py)?;
+            }
+        }
+        Ok(added)
+    }
+}
+
+pub(super) fn finalize_dynamic(
+    raw: RawCorpus,
+    min_doc_freq: u32,
+    max_doc_fraction: f64,
+    min_cf: u32,
+    rm_top: usize,
+    max_features: Option<usize>,
+) -> PyResult<(corpus::Corpus, Vec<usize>)> {
+    let RawCorpus {
+        id_to_word,
+        total_freqs,
+        doc_freqs,
+        docs,
+        doc_names,
+        doc_labels,
+        ..
+    } = raw;
     let num_types = id_to_word.len();
     if num_types == 0 {
         return Err(PyValueError::new_err(
@@ -743,18 +926,6 @@ pub(super) fn build_corpus_from_docs_ext(
         ));
     }
     let num_docs = docs.len();
-
-    let mut doc_freqs = vec![0u32; num_types];
-    for set in &per_doc_type_sets {
-        for &id in set {
-            doc_freqs[id] += 1;
-        }
-    }
-
-    // Frequency filtering. `min_doc_freq`/`max_doc_fraction` prune by document
-    // frequency; `min_cf` prunes by collection (total) frequency; `rm_top` drops
-    // the most frequent words by collection frequency (tomotopy's min_df/min_cf/
-    // rm_top). The top-`rm_top` set is by total frequency, ties broken by id.
     let max_df = (num_docs as f64 * max_doc_fraction).ceil() as u32;
     let drop_top: HashSet<usize> = if rm_top > 0 {
         let mut order: Vec<usize> = (0..num_types).collect();
@@ -772,10 +943,6 @@ pub(super) fn build_corpus_from_docs_ext(
         })
         .collect();
 
-    // `max_features`: after the df/cf/rm_top filters, keep only the N most
-    // frequent survivors (by total frequency, ties broken by ascending id — the
-    // same ordering `rm_top` uses). Matches scikit-learn's CountVectorizer, which
-    // also applies max_features last. `None` = unlimited.
     if let Some(mf) = max_features {
         let mut surviving: Vec<usize> = (0..num_types).filter(|&id| keep[id]).collect();
         if surviving.len() > mf {
@@ -801,7 +968,6 @@ pub(super) fn build_corpus_from_docs_ext(
         ));
     }
 
-    // Remap surviving vocabulary to a dense id range.
     let mut remap: Vec<Option<usize>> = vec![None; num_types];
     let mut new_id_to_word: Vec<String> = Vec::new();
     let mut new_doc_freqs: Vec<u32> = Vec::new();
@@ -814,7 +980,6 @@ pub(super) fn build_corpus_from_docs_ext(
             new_total_freqs.push(total_freqs[id]);
         }
     }
-
     let new_docs: Vec<Vec<u32>> = docs
         .into_iter()
         .map(|doc| {
@@ -823,10 +988,6 @@ pub(super) fn build_corpus_from_docs_ext(
                 .collect()
         })
         .collect();
-
-    // Drop documents emptied by pruning, keeping names/labels aligned and
-    // recording which original document indices survived (so callers can align
-    // external covariates/metadata).
     let mut final_docs: Vec<Vec<u32>> = Vec::new();
     let mut final_names: Vec<String> = Vec::new();
     let mut final_labels: Vec<String> = Vec::new();
@@ -844,21 +1005,92 @@ pub(super) fn build_corpus_from_docs_ext(
             kept_indices.push(orig_idx);
         }
     }
-
     if new_id_to_word.is_empty() {
         return Err(PyValueError::new_err(
             "corpus has no words after frequency filtering (min_doc_freq / rm_top too aggressive)",
         ));
     }
-    let corpus = corpus::Corpus {
-        id_to_word: new_id_to_word,
-        docs: final_docs,
-        doc_names: final_names,
-        doc_labels: final_labels,
-        doc_freqs: new_doc_freqs,
-        total_freqs: new_total_freqs,
-    };
-    Ok((corpus, kept_indices))
+    Ok((
+        corpus::Corpus {
+            id_to_word: new_id_to_word,
+            docs: final_docs,
+            doc_names: final_names,
+            doc_labels: final_labels,
+            doc_freqs: new_doc_freqs,
+            total_freqs: new_total_freqs,
+        },
+        kept_indices,
+    ))
+}
+
+pub(super) fn finalize_fixed(
+    raw: RawCorpus,
+    vocab_list: Vec<String>,
+) -> PyResult<(corpus::Corpus, Vec<usize>)> {
+    if vocab_list.is_empty() {
+        return Err(PyValueError::new_err("vocabulary must not be empty"));
+    }
+    let num_types = vocab_list.len();
+    let mut word_to_id: HashMap<&str, u32> = HashMap::with_capacity(num_types);
+    for (i, w) in vocab_list.iter().enumerate() {
+        if w.is_empty() {
+            return Err(PyValueError::new_err(
+                "vocabulary contains an empty-string term",
+            ));
+        }
+        if word_to_id.insert(w.as_str(), i as u32).is_some() {
+            return Err(PyValueError::new_err(format!(
+                "vocabulary contains a duplicate term: {:?}",
+                w
+            )));
+        }
+    }
+    let mut raw_to_fixed: Vec<Option<u32>> = vec![None; raw.id_to_word.len()];
+    for (id, word) in raw.id_to_word.iter().enumerate() {
+        raw_to_fixed[id] = word_to_id.get(word.as_str()).copied();
+    }
+    let mut total_freqs = vec![0u32; num_types];
+    let mut doc_freqs = vec![0u32; num_types];
+    let mut final_docs: Vec<Vec<u32>> = Vec::new();
+    let mut final_names: Vec<String> = Vec::new();
+    let mut final_labels: Vec<String> = Vec::new();
+    let mut kept_indices: Vec<usize> = Vec::new();
+    for (idx, doc) in raw.docs.into_iter().enumerate() {
+        let mut token_ids: Vec<u32> = Vec::with_capacity(doc.len());
+        let mut seen: HashSet<usize> = HashSet::new();
+        for id in doc {
+            if let Some(fixed) = raw_to_fixed[id as usize] {
+                total_freqs[fixed as usize] += 1;
+                token_ids.push(fixed);
+                seen.insert(fixed as usize);
+            }
+        }
+        if !token_ids.is_empty() {
+            for &id in &seen {
+                doc_freqs[id] += 1;
+            }
+            final_docs.push(token_ids);
+            final_names.push(raw.doc_names[idx].clone());
+            final_labels.push(raw.doc_labels[idx].clone());
+            kept_indices.push(idx);
+        }
+    }
+    if final_docs.is_empty() {
+        return Err(PyValueError::new_err(
+            "no documents survived: none of the tokens matched the fixed vocabulary",
+        ));
+    }
+    Ok((
+        corpus::Corpus {
+            id_to_word: vocab_list,
+            docs: final_docs,
+            doc_names: final_names,
+            doc_labels: final_labels,
+            doc_freqs,
+            total_freqs,
+        },
+        kept_indices,
+    ))
 }
 
 /// Build a corpus against a fixed, predetermined vocabulary (scikit-learn's
@@ -968,7 +1200,7 @@ fn build_with_fixed_vocab(
 /// `fit` re-raises it via [`reraise_if_interrupted`] once the fit unwinds. An
 /// ordinary `Exception` from a buggy user callback is still swallowed (returns
 /// `true`) so the progress display can never kill a fit (#785).
-fn deliver_progress(
+pub(super) fn deliver_progress(
     py: Python<'_>,
     cb: &PyObject,
     iter: usize,
@@ -1002,7 +1234,7 @@ fn deliver_progress(
 /// After a GIL-released fit returns, re-raise a progress-triggered interrupt
 /// (`Ctrl-C` / `SystemExit`) that [`deliver_progress`] parked in the error
 /// indicator. No-op when the fit ran to completion. (#794)
-fn reraise_if_interrupted(py: Python<'_>) -> PyResult<()> {
+pub(super) fn reraise_if_interrupted(py: Python<'_>) -> PyResult<()> {
     match PyErr::take(py) {
         Some(e) => Err(e),
         None => Ok(()),
@@ -1073,7 +1305,7 @@ fn emit_progress_bare(py: Python<'_>, cb: &PyObject, iter: usize, total: usize) 
 /// A non-`None`, non-callable `progress` is a `TypeError` here (with the GIL,
 /// before `allow_threads`), so a typo'd callback fails loudly instead of a
 /// silent no-op fit (#794).
-fn resolve_progress(
+pub(super) fn resolve_progress(
     py: Python<'_>,
     progress: Option<PyObject>,
     label: &str,
@@ -12631,6 +12863,7 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<TopicsOverTime>()?;
     m.add_class::<DETM>()?;
     m.add_class::<Corpus>()?;
+    m.add_class::<CorpusBuilder>()?;
     m.add_function(wrap_pyfunction!(tokenize, m)?)?;
     m.add_function(wrap_pyfunction!(tokenize_many, m)?)?;
     m.add_function(wrap_pyfunction!(window_cooccurrence, m)?)?;

@@ -222,6 +222,7 @@ def placebo_test(
     alternative="two-sided",
     exact=False,
     max_exact=5000,
+    progress=None,
 ):
     """Run a placebo test by reassigning treatment and recomputing a statistic.
 
@@ -277,6 +278,10 @@ def placebo_test(
     else:
         candidates = None
     total_draws = len(candidates) if candidates is not None else n_rep
+    from ..shared.progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, "placebo_test")
+    report(reporter, 0, total_draws)
     for draw in range(total_draws):
         if candidates is not None:
             permuted = candidates[draw]
@@ -300,6 +305,7 @@ def placebo_test(
             n_fail += 1
             if len(failures) < 20:
                 failures.append("%s: %s" % (type(exc).__name__, exc))
+        report(reporter, draw + 1, total_draws)
     if not placebo_values:
         raise ValueError("all placebo draws failed; check estimator and scheme")
     placebo_arr = np.asarray(placebo_values, dtype=np.float64)

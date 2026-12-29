@@ -4,9 +4,15 @@ from __future__ import annotations
 
 import importlib
 
-from ._tbci import Corpus, DEFAULT_TOKEN_REGEX, __version__
+from ._tbci import Corpus, CorpusBuilder, DEFAULT_TOKEN_REGEX, __version__
 from ._tbci import tokenize as _rust_tokenize
 from .shared.frames import align, from_dataframe
+from .shared.progress import progress
+from .shared.runtime import (
+    blas_thread_count,
+    blas_threads,
+    available_memory_bytes,
+)
 from .shared.design import one_hot, spline, interaction
 from . import shared, core, design, measure, causal
 from .core import STM, KeyATM, STS
@@ -54,10 +60,11 @@ def tokenize(text, *, lowercase=True, stopwords=None, token_regex=None,
     )
 
 __all__ = [
-    "Corpus", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
+    "Corpus", "CorpusBuilder", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
     "LDA", "STM", "CTM", "DMR", "GDMR", "SAGE", "DTM", "DETM",
     "TopicsOverTime", "KeyATM", "STS", "Scholar", "SupervisedLDA",
-    "from_dataframe", "align", "one_hot",
+    "from_dataframe", "align", "one_hot", "progress", "blas_threads",
+    "blas_thread_count", "available_memory_bytes",
     "core", "design", "measure", "causal", "shared",
 ]
 

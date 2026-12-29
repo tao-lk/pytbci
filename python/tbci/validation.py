@@ -502,8 +502,19 @@ def _fit_predict_fold(factory, seed_fold, train_docs, test_docs, y, train_idx,
     return destination, yhat, std, record
 
 
+def _fold_workers(n_jobs, doc_lists, n_jobs_total, memory_limit=None):
+    from .shared.runtime import resolve_workers
+
+    tokens = sum(len(d) for d in doc_lists)
+    bytes_per_fold = max(1, tokens * 24 + len(doc_lists) * 32)
+    return resolve_workers(
+        n_jobs, n_jobs_total, bytes_per_task=bytes_per_fold,
+        memory_limit=memory_limit,
+    )
+
+
 def _supervised_cv(factory, doc_lists, y, cov, fold_obj, vocab, fixed_corpus,
-                   fit_kwargs, n_jobs):
+                   fit_kwargs, n_jobs, progress=None, memory_limit=None):
     n_docs = len(doc_lists)
     oof_pred = np.full(n_docs, np.nan)
     oof_std = np.full(n_docs, np.nan)
@@ -520,13 +531,34 @@ def _supervised_cv(factory, doc_lists, y, cov, fold_obj, vocab, fixed_corpus,
             cov, vocab, fixed_corpus, fit_kwargs,
         )
 
-    if n_jobs and n_jobs != 1:
-        from concurrent.futures import ThreadPoolExecutor
+    from .shared.progress import resolve_progress, report
+    reporter = resolve_progress(progress, "cross_validate")
+    total = len(jobs)
+    report(reporter, 0, total)
+    workers = _fold_workers(n_jobs, doc_lists, total, memory_limit=memory_limit)
+    if workers > 1:
+        import contextlib
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from .shared.runtime import blas_threads, blas_threads_per_worker
 
-        with ThreadPoolExecutor(max_workers=n_jobs) as pool:
-            results = list(pool.map(run, jobs))
+        results = [None] * total
+        pool_guard = (
+            blas_threads(blas_threads_per_worker(workers))
+            if workers > 1 else contextlib.nullcontext()
+        )
+        with pool_guard:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                pending = {pool.submit(run, job): i for i, job in enumerate(jobs)}
+                done = 0
+                for future in as_completed(pending):
+                    results[pending[future]] = future.result()
+                    done += 1
+                    report(reporter, done, total)
     else:
-        results = [run(job) for job in jobs]
+        results = []
+        for index, job in enumerate(jobs, 1):
+            results.append(run(job))
+            report(reporter, index, total)
 
     per_fold = []
     for fold_index, (destination, yhat, std, record) in enumerate(results):
@@ -590,7 +622,8 @@ def cross_validate(factory, docs, *, y=None, covariates=None, folds=5,
                    strategy="kfold", groups=None, times=None, window=None,
                    vocab="per_fold", seed=13, fit_kwargs=None,
                    coherence_type="c_v", topn=10, n_jobs=1,
-                   fit_fn=None, score_fn=None, preprocessing=None):
+                   fit_fn=None, score_fn=None, preprocessing=None, progress=None,
+                   memory_limit=None):
     """Cross-validate a topic model or a supervised response model.
 
     ``factory(seed_fold)`` must return a fresh unfitted model. Without ``y`` the
@@ -664,7 +697,8 @@ def cross_validate(factory, docs, *, y=None, covariates=None, folds=5,
 
     if y is not None:
         return _supervised_cv(
-            factory, doc_lists, y, cov, fold_obj, vocab, fixed_corpus, fit_kwargs, n_jobs
+            factory, doc_lists, y, cov, fold_obj, vocab, fixed_corpus, fit_kwargs,
+            n_jobs, progress=progress, memory_limit=memory_limit,
         )
 
     jobs = [
@@ -672,6 +706,10 @@ def cross_validate(factory, docs, *, y=None, covariates=None, folds=5,
         for index, ((train_idx, test_idx), seed_fold)
         in enumerate(zip(fold_obj.splits, fold_obj.fold_seeds))
     ]
+    from .shared.progress import resolve_progress, report
+    reporter = resolve_progress(progress, "cross_validate")
+    total = len(jobs)
+    report(reporter, 0, total)
 
     def run(job):
         fold_index, (train_idx, test_idx), seed_fold = job
@@ -707,13 +745,30 @@ def cross_validate(factory, docs, *, y=None, covariates=None, folds=5,
         record.update(_fold_quality(model, train_docs, coherence_type, topn))
         return record
 
-    if n_jobs and n_jobs != 1:
-        from concurrent.futures import ThreadPoolExecutor
+    workers = _fold_workers(n_jobs, doc_lists, total, memory_limit=memory_limit)
+    if workers > 1:
+        import contextlib
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+        from .shared.runtime import blas_threads, blas_threads_per_worker
 
-        with ThreadPoolExecutor(max_workers=n_jobs) as pool:
-            per_fold = list(pool.map(run, jobs))
+        per_fold = [None] * total
+        pool_guard = (
+            blas_threads(blas_threads_per_worker(workers))
+            if workers > 1 else contextlib.nullcontext()
+        )
+        with pool_guard:
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                pending = {pool.submit(run, job): i for i, job in enumerate(jobs)}
+                done = 0
+                for future in as_completed(pending):
+                    per_fold[pending[future]] = future.result()
+                    done += 1
+                    report(reporter, done, total)
     else:
-        per_fold = [run(job) for job in jobs]
+        per_fold = []
+        for index, job in enumerate(jobs, 1):
+            per_fold.append(run(job))
+            report(reporter, index, total)
 
     aggregate = _macro_metrics(per_fold, ("perplexity", "coherence", "exclusivity"))
     return CrossValResult(

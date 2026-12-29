@@ -140,15 +140,31 @@ def _clone_fitted_fit_predict(estimator, x, y, train, test, method):
     return fitted, np.asarray(prediction, dtype=np.float64)
 
 
-def _cv_predict(estimator, x, y, smpls, method="predict"):
+def _cv_predict(estimator, x, y, smpls, method="predict", tick=None):
     n = x.shape[0]
     preds = np.full(n, np.nan, dtype=np.float64)
     for train, test in smpls:
         _, values = _clone_fitted_fit_predict(estimator, x, y, train, test, method)
         preds[test] = values
+        if tick is not None:
+            tick()
     if not np.all(np.isfinite(preds)):
         raise ValueError("cross-fitted predictions contain non-finite values")
     return preds
+
+
+def _progress_ticker(progress, label, total):
+    from ..shared.progress import resolve_progress, report
+
+    reporter = resolve_progress(progress, label)
+    report(reporter, 0, total)
+    state = {"done": 0}
+
+    def tick():
+        state["done"] += 1
+        report(reporter, state["done"], total)
+
+    return tick
 
 
 def _conditional_smpls(smpls, binary_variable, level):
@@ -390,7 +406,8 @@ class DoubleMLPLR(object):
 
     def __init__(self, y, d, x, ml_l="linear", ml_m="linear", ml_g=None,
                  n_folds=5, n_rep=1, score="partialling out",
-                 dml_procedure="dml2", smpls=None, random_state=None):
+                 dml_procedure="dml2", smpls=None, random_state=None,
+                 progress=None):
         self.y, self.d, self.x = _validate_vector_pair(y, d, x)
         if score not in ("partialling out", "IV-type"):
             raise ValueError('score must be "partialling out" or "IV-type"')
@@ -437,6 +454,7 @@ class DoubleMLPLR(object):
         self.dml_procedure = dml_procedure
         self.smpls_input = smpls
         self.random_state = random_state
+        self.progress = progress
 
     def fit(self):
         if self._unsupported is not None:
@@ -446,6 +464,11 @@ class DoubleMLPLR(object):
             self.smpls_input, n, self.n_folds, self.n_rep,
             random_state=self.random_state,
         )
+        calls = 3 if self.score == "IV-type" else 2
+        tick = _progress_ticker(
+            self.progress, "DoubleMLPLR",
+            sum(len(rep) for rep in smpls_by_rep) * calls,
+        )
         coefs = []
         ses = []
         predictions_all = []
@@ -454,8 +477,8 @@ class DoubleMLPLR(object):
         psi_a_all = []
         psi_b_all = []
         for rep_smpls in smpls_by_rep:
-            l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, self.l_method)
-            m_hat = _cv_predict(self.ml_m, self.x, self.d, rep_smpls, self.m_method)
+            l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, self.l_method, tick)
+            m_hat = _cv_predict(self.ml_m, self.x, self.d, rep_smpls, self.m_method, tick)
             g_hat = None
             if self.score == "IV-type":
                 v_initial = self.d - m_hat
@@ -464,7 +487,7 @@ class DoubleMLPLR(object):
                 theta_initial = -float(np.mean(psi_b_initial)) / float(np.mean(psi_a_initial))
                 g_hat = _cv_predict(
                     self.ml_g, self.x, self.y - theta_initial * self.d,
-                    rep_smpls, "predict",
+                    rep_smpls, "predict", tick,
                 )
             v_hat = self.d - m_hat
             if self.score == "partialling out":
@@ -522,7 +545,8 @@ class DoubleMLIRM(object):
     def __init__(self, y, d, x, ml_g="linear", ml_m="logistic",
                  n_folds=5, n_rep=1, score="ATE", weights=None,
                  normalize_ipw=False, trimming_threshold=1e-2,
-                 dml_procedure="dml2", smpls=None, random_state=None):
+                 dml_procedure="dml2", smpls=None, random_state=None,
+                 progress=None):
         self.y, self.d, self.x = _validate_vector_pair(y, d, x)
         _validate_binary(self.d, "d")
         score_upper = str(score).upper()
@@ -545,12 +569,17 @@ class DoubleMLIRM(object):
         self.dml_procedure = dml_procedure
         self.smpls_input = smpls
         self.random_state = random_state
+        self.progress = progress
 
     def fit(self):
         n = self.y.shape[0]
         smpls_by_rep = _normalize_smpls(
             self.smpls_input, n, self.n_folds, self.n_rep,
             stratify=self.d, random_state=self.random_state,
+        )
+        tick = _progress_ticker(
+            self.progress, "DoubleMLIRM",
+            sum(len(rep) for rep in smpls_by_rep) * 3,
         )
         weights = _validate_irm_weights(self.weights, self.score, n, len(smpls_by_rep))
         if weights is None:
@@ -566,9 +595,9 @@ class DoubleMLIRM(object):
         for rep_index, rep_smpls in enumerate(smpls_by_rep):
             smpls_0 = _conditional_smpls(rep_smpls, self.d, 0.0)
             smpls_1 = _conditional_smpls(rep_smpls, self.d, 1.0)
-            g0_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_0, self.g_method)
-            g1_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_1, self.g_method)
-            m_raw = _cv_predict(self.ml_m, self.x, self.d, rep_smpls, "predict_proba")
+            g0_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_0, self.g_method, tick)
+            g1_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_1, self.g_method, tick)
+            m_raw = _cv_predict(self.ml_m, self.x, self.d, rep_smpls, "predict_proba", tick)
             m_hat, _ = _clip_propensity(m_raw, self.trimming_threshold)
             if self.normalize_ipw:
                 m_adj = _normalize_ipw(m_hat, self.d)
@@ -651,7 +680,7 @@ class DoubleMLPLIV(object):
     def __init__(self, y, d, x, z, ml_l=None, ml_m=None, ml_r=None, ml_g=None,
                  n_folds=5, n_rep=1, score="partialling out",
                  partial_x=True, partial_z=False, dml_procedure="dml2",
-                 smpls=None, random_state=None):
+                 smpls=None, random_state=None, progress=None):
         self.y, self.d, self.x = _validate_vector_pair(y, d, x)
         self.z = _validate_z(z, self.y.shape[0])
         if score not in ("partialling out", "IV-type"):
@@ -713,13 +742,14 @@ class DoubleMLPLIV(object):
         self.dml_procedure = dml_procedure
         self.smpls_input = smpls
         self.random_state = random_state
+        self.progress = progress
 
-    def _fit_partial_x(self, rep_smpls):
-        l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, "predict")
+    def _fit_partial_x(self, rep_smpls, tick=None):
+        l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, "predict", tick)
         if self.z.shape[1] == 1:
             z_col = self.z[:, 0]
-            m_hat = _cv_predict(self.ml_m, self.x, z_col, rep_smpls, "predict")
-            r_hat = _cv_predict(self.ml_r, self.x, self.d, rep_smpls, "predict")
+            m_hat = _cv_predict(self.ml_m, self.x, z_col, rep_smpls, "predict", tick)
+            r_hat = _cv_predict(self.ml_r, self.x, self.d, rep_smpls, "predict", tick)
             g_hat = None
             if self.score == "IV-type":
                 v_hat = z_col - m_hat
@@ -729,7 +759,7 @@ class DoubleMLPLIV(object):
                 theta_init = -float(np.mean(psi_b_init)) / float(np.mean(psi_a_init))
                 g_hat = _cv_predict(
                     self.ml_g, self.x, self.y - theta_init * self.d,
-                    rep_smpls, "predict",
+                    rep_smpls, "predict", tick,
                 )
             v_hat = z_col - m_hat
             w_hat = self.d - r_hat
@@ -749,9 +779,9 @@ class DoubleMLPLIV(object):
             m_hat = np.empty_like(self.z)
             for column in range(self.z.shape[1]):
                 m_hat[:, column] = _cv_predict(
-                    self.ml_m, self.x, self.z[:, column], rep_smpls, "predict",
+                    self.ml_m, self.x, self.z[:, column], rep_smpls, "predict", tick,
                 )
-            r_hat = _cv_predict(self.ml_r, self.x, self.d, rep_smpls, "predict")
+            r_hat = _cv_predict(self.ml_r, self.x, self.d, rep_smpls, "predict", tick)
             v_hat = self.z - m_hat
             w_hat = self.d - r_hat
             design = np.column_stack([np.ones(v_hat.shape[0], dtype=np.float64), v_hat])
@@ -768,17 +798,17 @@ class DoubleMLPLIV(object):
             }
         return psi_a, psi_b, predictions
 
-    def _fit_partial_z(self, rep_smpls):
+    def _fit_partial_z(self, rep_smpls, tick=None):
         xz = np.hstack([self.x, self.z])
-        r_hat = _cv_predict(self.ml_r, xz, self.d, rep_smpls, "predict")
+        r_hat = _cv_predict(self.ml_r, xz, self.d, rep_smpls, "predict", tick)
         psi_a = -r_hat * self.d
         psi_b = r_hat * self.y
         predictions = {"ml_l": None, "ml_m": None, "ml_r": r_hat, "ml_g": None}
         return psi_a, psi_b, predictions
 
-    def _fit_partial_xz(self, rep_smpls):
+    def _fit_partial_xz(self, rep_smpls, tick=None):
         n = self.y.shape[0]
-        l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, "predict")
+        l_hat = _cv_predict(self.ml_l, self.x, self.y, rep_smpls, "predict", tick)
         xz = np.hstack([self.x, self.z])
         m_hat = np.full(n, np.nan, dtype=np.float64)
         m_tilde = np.full(n, np.nan, dtype=np.float64)
@@ -790,6 +820,8 @@ class DoubleMLPLIV(object):
             r_model = clone_estimator(self.ml_r)
             r_model.fit(self.x[train], m_train_pred)
             m_tilde[test] = np.asarray(r_model.predict(self.x[test]), dtype=np.float64).reshape(-1)
+            if tick is not None:
+                tick()
         if not np.all(np.isfinite(m_hat)) or not np.all(np.isfinite(m_tilde)):
             raise ValueError("cross-fitted predictions contain non-finite values")
         u_hat = self.y - l_hat
@@ -820,13 +852,25 @@ class DoubleMLPLIV(object):
         psi_all = []
         psi_a_all = []
         psi_b_all = []
+        if self.partial_x and self.partial_z:
+            calls = 2
+        elif self.partial_z:
+            calls = 1
+        elif self.z.shape[1] == 1:
+            calls = 4 if self.score == "IV-type" else 3
+        else:
+            calls = 2 + self.z.shape[1]
+        tick = _progress_ticker(
+            self.progress, "DoubleMLPLIV",
+            sum(len(rep) for rep in smpls_by_rep) * calls,
+        )
         for rep_smpls in smpls_by_rep:
             if self.partial_x and self.partial_z:
-                psi_a, psi_b, predictions = self._fit_partial_xz(rep_smpls)
+                psi_a, psi_b, predictions = self._fit_partial_xz(rep_smpls, tick)
             elif self.partial_z:
-                psi_a, psi_b, predictions = self._fit_partial_z(rep_smpls)
+                psi_a, psi_b, predictions = self._fit_partial_z(rep_smpls, tick)
             else:
-                psi_a, psi_b, predictions = self._fit_partial_x(rep_smpls)
+                psi_a, psi_b, predictions = self._fit_partial_x(rep_smpls, tick)
             fold_ids = _fold_ids(n, rep_smpls)
             theta, se, psi = _score_estimate(psi_a, psi_b, fold_ids, self.dml_procedure)
             coefs.append(theta)
@@ -873,7 +917,8 @@ class DoubleMLIIVM(object):
     def __init__(self, y, d, x, z, ml_g="linear", ml_m="logistic",
                  ml_r="logistic", n_folds=5, n_rep=1, score="LATE",
                  subgroups=None, normalize_ipw=False, trimming_threshold=1e-2,
-                 dml_procedure="dml2", smpls=None, random_state=None):
+                 dml_procedure="dml2", smpls=None, random_state=None,
+                 progress=None):
         self.y, self.d, self.x = _validate_vector_pair(y, d, x)
         _validate_binary(self.d, "d")
         z_mat = _validate_z(z, self.y.shape[0])
@@ -907,6 +952,7 @@ class DoubleMLIIVM(object):
         self.dml_procedure = dml_procedure
         self.smpls_input = smpls
         self.random_state = random_state
+        self.progress = progress
 
     def fit(self):
         n = self.y.shape[0]
@@ -914,6 +960,11 @@ class DoubleMLIIVM(object):
         smpls_by_rep = _normalize_smpls(
             self.smpls_input, n, self.n_folds, self.n_rep,
             stratify=stratify, random_state=self.random_state,
+        )
+        calls = 3 + int(self.subgroups["always_takers"]) + int(self.subgroups["never_takers"])
+        tick = _progress_ticker(
+            self.progress, "DoubleMLIIVM",
+            sum(len(rep) for rep in smpls_by_rep) * calls,
         )
         coefs = []
         ses = []
@@ -925,20 +976,20 @@ class DoubleMLIIVM(object):
         for rep_smpls in smpls_by_rep:
             smpls_z0 = _conditional_smpls(rep_smpls, self.z, 0.0)
             smpls_z1 = _conditional_smpls(rep_smpls, self.z, 1.0)
-            g0_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_z0, self.g_method)
-            g1_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_z1, self.g_method)
-            m_raw = _cv_predict(self.ml_m, self.x, self.z, rep_smpls, "predict_proba")
+            g0_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_z0, self.g_method, tick)
+            g1_hat = _cv_predict(self.ml_g, self.x, self.y, smpls_z1, self.g_method, tick)
+            m_raw = _cv_predict(self.ml_m, self.x, self.z, rep_smpls, "predict_proba", tick)
             m_hat, _ = _clip_propensity(m_raw, self.trimming_threshold)
             if self.normalize_ipw:
                 m_adj = _normalize_ipw(m_hat, self.z)
             else:
                 m_adj = m_hat
             if self.subgroups["always_takers"]:
-                r0_hat = _cv_predict(self.ml_r, self.x, self.d, smpls_z0, "predict_proba")
+                r0_hat = _cv_predict(self.ml_r, self.x, self.d, smpls_z0, "predict_proba", tick)
             else:
                 r0_hat = np.zeros(n, dtype=np.float64)
             if self.subgroups["never_takers"]:
-                r1_hat = _cv_predict(self.ml_r, self.x, self.d, smpls_z1, "predict_proba")
+                r1_hat = _cv_predict(self.ml_r, self.x, self.d, smpls_z1, "predict_proba", tick)
             else:
                 r1_hat = np.ones(n, dtype=np.float64)
             u0 = self.y - g0_hat

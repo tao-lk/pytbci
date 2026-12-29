@@ -121,6 +121,38 @@ def window_cooccurrence(
     ...
 
 
+class CorpusBuilder:
+    """Incremental corpus builder that interns tokens into one global table."""
+
+    def __init__(self, *, stopwords: list[str] | None = None) -> None: ...
+    def add_documents(
+        self,
+        documents: list[list[str]],
+        *,
+        doc_names: list[str] | None = None,
+        doc_labels: list[str] | None = None,
+    ) -> int: ...
+    def add_token_file(
+        self, path: str, *, progress: object | None = None, chunk_docs: int = 2048
+    ) -> int: ...
+    def finish(
+        self,
+        *,
+        min_doc_freq: int = 1,
+        max_doc_fraction: float = 1.0,
+        min_cf: int = 0,
+        rm_top: int = 0,
+        max_features: int | None = None,
+        vocabulary: list[str] | None = None,
+    ) -> Corpus: ...
+    @property
+    def num_documents(self) -> int: ...
+    @property
+    def num_tokens(self) -> int: ...
+    @property
+    def vocabulary_size(self) -> int: ...
+
+
 class Corpus:
     """A preprocessed token corpus for LDA training."""
 
@@ -177,6 +209,30 @@ class Corpus:
         no in-vocabulary token are dropped, with the survivors' indices in the
         result's ``kept_indices``. scikit-learn's ``vectorizer.transform`` /
         gensim's ``doc2bow`` on held-out text. Raises if no document survives.
+        """
+        ...
+
+    @staticmethod
+    def from_shards(
+        paths: list[str],
+        *,
+        stopwords: list[str] | None = None,
+        min_doc_freq: int = 1,
+        max_doc_fraction: float = 1.0,
+        min_cf: int = 0,
+        rm_top: int = 0,
+        max_features: int | None = None,
+        vocabulary: list[str] | None = None,
+        progress: object | None = None,
+        chunk_docs: int = 2048,
+    ) -> Corpus:
+        """Build a Corpus by streaming pre-tokenized shard files.
+
+        Each line is one document and whitespace separates tokens. A blank line
+        denotes an empty document; terminate an empty final document with a
+        newline so it forms its own line. Tokens are interned into one global
+        string table and stored as integer ids. Results are identical to
+        :meth:`from_documents` on the concatenated token lists.
         """
         ...
 

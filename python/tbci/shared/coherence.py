@@ -387,7 +387,7 @@ def _warn_if_non_distributional(topics):
         pass  # exotic topic_word; skip the check rather than fail coherence
 
 
-def coherence(topics, texts, *, coherence_type="c_v", metric=None, n=10, topn=None, window_size=None, epsilon=1e-12):
+def coherence(topics, texts, *, coherence_type="c_v", metric=None, n=10, topn=None, window_size=None, epsilon=1e-12, progress=None):
     """Per-topic coherence against a reference corpus.
 
     Parameters
@@ -457,19 +457,34 @@ def coherence(topics, texts, *, coherence_type="c_v", metric=None, n=10, topn=No
     tops = _extract_topics(topics, topn)
     relevant = sorted({w for t in tops for w in t})
     vocab = {w: i for i, w in enumerate(relevant)}
+    from .progress import resolve_progress, report
+    reporter = resolve_progress(progress, "coherence")
+    steps = len(tops) + 1
+    report(reporter, 0, steps)
 
     if ct == "u_mass":
         # window=0 → document-level co-occurrence.
         occ, co, _ = _occurrences(texts, vocab, tops, 0)
-        return np.array([_score_umass(t, vocab, occ, co, epsilon) for t in tops])
+        report(reporter, 1, steps)
+        out = []
+        for i, t in enumerate(tops, 2):
+            out.append(_score_umass(t, vocab, occ, co, epsilon))
+            report(reporter, i, steps)
+        return np.array(out)
 
     win = window_size if window_size is not None else _DEFAULT_WINDOW[ct]
     occ, co, nw = _occurrences(texts, vocab, tops, int(win) if win else 0)
     if nw == 0:
+        report(reporter, steps, steps)
         return np.full(len(tops), float("nan"))
     p = occ / nw
     scorer = {"c_uci": _score_uci, "c_npmi": _score_npmi, "c_v": _score_cv}[ct]
-    return np.array([scorer(t, vocab, p, co, nw, epsilon) for t in tops])
+    report(reporter, 1, steps)
+    out = []
+    for i, t in enumerate(tops, 2):
+        out.append(scorer(t, vocab, p, co, nw, epsilon))
+        report(reporter, i, steps)
+    return np.array(out)
 
 
 @dataclass
@@ -498,6 +513,7 @@ def coherence_ci(
     ci=0.9,
     seed=0,
     epsilon=1e-12,
+    progress=None,
 ):
     """Bootstrap standard errors and a credible interval for topic coherence.
 
@@ -541,8 +557,15 @@ def coherence_ci(
     # Fix the top words once; pass them as the `topics` argument on every resample
     # so the coherence is recomputed for the same words against new corpora.
     tops = _extract_topics(topics, topn)
-    common = dict(coherence_type=coherence_type, topn=topn, window_size=window_size, epsilon=epsilon)
+    common = dict(coherence_type=coherence_type, topn=topn, window_size=window_size,
+                  epsilon=epsilon, progress=False)
     estimate = coherence(tops, texts, **common)
+    from .progress import resolve_progress, report
+    reporter = resolve_progress(progress, "coherence_ci")
+    steps = int(n_boot) + 1
+    report(reporter, 0, steps)
+    # The point estimate on the full corpus is the first completed step.
+    report(reporter, 1, steps)
 
     d = len(texts)
     k = len(tops)
@@ -552,6 +575,7 @@ def coherence_ci(
         picks = rng.integers(0, d, size=d)
         boot = [texts[i] for i in picks]
         draws[b] = coherence(tops, boot, **common)
+        report(reporter, b + 2, steps)
 
     lo_q, hi_q = (1.0 - ci) / 2.0, 1.0 - (1.0 - ci) / 2.0
     se = np.full(k, np.nan)

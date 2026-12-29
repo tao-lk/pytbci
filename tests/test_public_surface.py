@@ -17,10 +17,11 @@ MODELS = {
 }
 
 ROOT_ALL = [
-    "Corpus", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
+    "Corpus", "CorpusBuilder", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
     "LDA", "STM", "CTM", "DMR", "GDMR", "SAGE", "DTM", "DETM",
     "TopicsOverTime", "KeyATM", "STS", "Scholar", "SupervisedLDA",
-    "from_dataframe", "align", "one_hot",
+    "from_dataframe", "align", "one_hot", "progress", "blas_threads",
+    "blas_thread_count", "available_memory_bytes",
     "core", "design", "measure", "causal", "shared",
 ]
 
