@@ -374,7 +374,7 @@ class IVDiagnosticsPlot(Panel):
     def _draw(self, fig):
         t = theme.tokens()
         if self._interval_rows and self._f_rows:
-            axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.35, 1.0], "wspace": 0.42})
+            axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.35, 1.0], "wspace": 0.08})
         elif self._interval_rows:
             axes = [fig.subplots()]
         else:
