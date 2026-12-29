@@ -3,8 +3,8 @@
 ``ENGLISH_STOPWORDS`` is a small frozenset of common English function words that
 rarely carry topic-modeling meaning. ``stopwords(language)`` serves the merged
 stopword resource: stopwords-iso, NLTK stopword corpora when available at build
-time, the project local stopwords-master Chinese lists, and jieba analyzer
-stopwords when configured. Pass any list or language code to
+time, public Chinese stopword lists, and jieba analyzer stopwords when configured.
+Pass any list or language code to
 :func:`filter_stopwords`, :func:`tbci.tokenize`, or the corpus builders::
 
     docs = [tbci.tokenize(t, stopwords="english") for t in texts]

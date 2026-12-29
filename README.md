@@ -154,7 +154,7 @@ print(m.model_family)
 
 ## 5. 文本预处理与停用词
 
-停用词资源由 `scripts/update_stopwords.py` 合并去重生成，来源包括 `stopwords-iso`、NLTK 可用语言停用词、`stopwords-master` 中文词库与 jieba 已配置停用词。`tbci.shared.stopwords.stopwords("zh")` 与 `stopwords("en")` 默认读取合并后的词表，`merged=False` 可返回原始 ISO 词表。
+停用词资源由项目构建流程合并去重生成，来源包括 `stopwords-iso`、NLTK 可用语言停用词、公开中文停用词集合与 jieba 已配置停用词；原始词表与构建脚本属于本地开发资源，不随公开仓库分发。`tbci.shared.stopwords.stopwords("zh")` 与 `stopwords("en")` 默认读取随包合并词表，`merged=False` 可返回原始 ISO 词表。
 
 ```python
 import tbci
@@ -205,7 +205,7 @@ builder.add_documents([["alpha", "beta"], ["beta", "gamma"]])
 corpus = builder.finish(min_doc_freq=1)
 ```
 
-实际对照结果由 `benchmarks/bench_architecture.py` 生成到 `benchmarks/architecture_report.md` 与同目录 JSON 文件，覆盖进度回调一致性、串并行加速比、BLAS 线程调整、内存预算限制与分片等价性。测试程序 `tests/test_progress_runtime_shards.py` 验证全部新增路径。
+进度回调一致性、串并行加速比、BLAS 线程调整、内存预算限制与分片等价性的对照结论由本地开发基准程序生成，相关基准脚本与结果文件不随公开仓库分发。测试程序 `tests/test_progress_runtime_shards.py` 验证全部新增路径。
 
 ## 6. 五类因果角色模块
 
@@ -901,8 +901,7 @@ python examples/check_style_options.py --lang zh
 - 文本测量误差模块与 R `mecor` 1.0.0、R `ivreg` 0.6.7 与 `sandwich`、R `psych` 2.6.3、R `mice` 3.19.0 以及 StatsPAI 1.43.1 对照：回归校准内部与外部验证路径、经典衰减校正、测量误差IV、重复测量信度、Rubin 合并与 PPI/PPI++ 共 43 项全部通过，系数、Rubin 合并与 PPI 差异在 `1e-12` 量级，`mecor` 标准误差异不超过 `2e-5`；模拟真值恢复与区间覆盖率验证显示未校正 OLS 覆盖率 0，回归校准与多重插补覆盖率 1.00，测量误差 IV 覆盖率 0.97；速度对照显示本模块在信度、回归校准、测量误差IV 与 PPI 上均快于对应外部实现，`pool_rubin` 与 `mice::pool.scalar` 同量级；参考值、计时与完整结果见 `parity/measurement_error_reference.json`、`parity/measurement_error_statspai_reference.json` 与 `parity/measurement_error_report.json`，单元测试为 `tests/test_empirical_measurement_error.py`。
 - Rust 因果发现内核 `fisher_z_batch` 与 `pc_skeleton` 与 Python 后端逐值对照：批量 Fisher-z p 值、PC-stable 骨架、CPDAG、分离集、背景约束与冲突记录全部一致，`n=1500,d=10` 的骨架搜索约 2.3 倍加速；`pc_algorithm` 的 `backend` 自动选择扩展并记录实际后端，单元测试为 `tests/test_empirical_discovery.py`。
 - `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断、设计诊断与实验随机化十五组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
-- `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。
-- `benchmarks/bench_architecture.py` 在固定语料与数据上对照进度开关、串并行调度、BLAS 线程数、内存上限与分片载入，结果写入 `benchmarks/architecture_results.json` 与 `benchmarks/architecture_report.md`；记录显示进度回调不改变数值结果，一致性评分单次耗时远低于模型拟合，选 K 与交叉验证可通过并行拟合获得约 2.6 倍加速，分片载入与一次性载入在词表、文档与索引上完全一致。
+- 固定数据上的性能对照覆盖 `tbci.empirical`、可用上游库与手写 NumPy 参考实现；进度开关、串并行调度、BLAS 线程数、内存上限与分片载入的本地基准记录显示，进度回调不改变数值结果，一致性评分单次耗时远低于模型拟合，选 K 与交叉验证可通过并行拟合获得约 2.6 倍加速，分片载入与一次性载入在词表、文档与索引上完全一致。基准脚本与结果文件属于本地开发资源，不随公开仓库分发；单机单版本计时结果不外推为跨版本性能结论。
 - `tbci.empirical` 当前覆盖 P0、P1、P2、P2.5 与 P3 主体功能。多类别处理、连续处理元学习器、多维结局与因果发现中的 GES 与 LiNGAM 尚未实现，仍返回 `UnsupportedOperation`；因果森林为纯 NumPy 独立实现，尚未加入与 EconML GRF 的逐值对照。
 - 面板与 DiD 假设无时变混杂，并按文档中的固定效应与聚类设定解释；匹配与 IPW 依赖条件可忽略性、重叠性与正确设定的倾向得分模型；断点回归要求运行变量在阈值附近无操纵、局部多项式阶数与带宽内支撑点足够，离散运行变量与 mass point 情形仅提供诊断与常规方差，不提供离散运行变量专用诚实区间。
 - DML 要求条件可忽略性、重叠性、学习器一致性与交叉拟合样本划分；PLIV 与 IIVM 还需工具变量外生性、相关性，IIVM 的 LATE 解释还需排他性与单调性。元学习器的 CATE 解释依赖无混杂、正倾向得分与学习器设定；当处理效应异质或重叠不足时，DRLearner 的最终回归仍是设定依赖的投影，不应外推至共同支撑之外。

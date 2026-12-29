@@ -350,9 +350,9 @@ corpus = builder.finish(min_doc_freq=1)
 - `Corpus.from_shards(paths, ...)` 按行读取词项文件，每一行是一个文档，空行表示空文档；若末尾为空文档，文件需保留末尾换行符。
 - 分片路径与一次性载入在词表、文档、保留索引、剪枝结果与元数据上完全一致；Rust 侧仅保留全局唯一词项记录，Python 侧不再同时持有全量分词结果。
 - `CorpusBuilder.finish(min_doc_freq=1, max_doc_fraction=1.0, min_cf=0, rm_top=0, max_features=None, vocabulary=None)` 结束构建，构建器只能完成一次，重复调用抛出 `ValueError`。
-- 完整对照记录见仓库 `benchmarks/architecture_report.md` 与 `benchmarks/architecture_results.json`，新增验证见 `tests/test_progress_runtime_shards.py`。
+- 本地对照记录覆盖进度回调一致性、串并行调度、BLAS 线程调整、内存预算限制与分片等价性，基准脚本与结果文件不随公开仓库分发；新增验证见 `tests/test_progress_runtime_shards.py`。
 
-`tbci.causallearn` 完整纳入 causal-learn 与 LiNGAM 因果发现算法，顶层提供228项快捷导出并在访问时延迟加载，包括全部算法、图类、条件独立检验、评分函数与常用工具。可直接使用 `from tbci.causallearn import pc, fci, cdnod, ges, dges, boss, grasp, bic_exact_search, calm, DirectLiNGAM, ICALiNGAM, RCD, GIN, RLCD, Granger, ANM, PNL, CALM, CIT, FisherZ, GeneralGraph, Dag, CausalGraph, GraphNode, Edge, BackgroundKnowledge, dag2cpdag, pdag2dag, local_score_BIC, local_score_BIC_from_cov, load_dataset`；子模块快捷方式包括 `lingam` 与 `CAMUV`。完整名称列表见 `tbci.causallearn.__all__`。未安装可选依赖时抛出带 `discovery` 或 `discovery-torch` 安装提示的 `ImportError`。PC、FCI、CDNOD、GES、BOSS、GRaSP、ExactSearch、DirectLiNGAM、ICALiNGAM、CALM、PNL、ANM 均接受统一 `progress` 参数；GES 与图转换热点已重写并验证逐值等价，基准与 Rust 收益评估见 `benchmarks/causallearn_report.md`。跨平台构建由 `.github/workflows/cross-platform.yml` 覆盖 Windows、Linux 与 macOS。
+`tbci.causallearn` 完整纳入 causal-learn 与 LiNGAM 因果发现算法，顶层提供228项快捷导出并在访问时延迟加载，包括全部算法、图类、条件独立检验、评分函数与常用工具。可直接使用 `from tbci.causallearn import pc, fci, cdnod, ges, dges, boss, grasp, bic_exact_search, calm, DirectLiNGAM, ICALiNGAM, RCD, GIN, RLCD, Granger, ANM, PNL, CALM, CIT, FisherZ, GeneralGraph, Dag, CausalGraph, GraphNode, Edge, BackgroundKnowledge, dag2cpdag, pdag2dag, local_score_BIC, local_score_BIC_from_cov, load_dataset`；子模块快捷方式包括 `lingam` 与 `CAMUV`。完整名称列表见 `tbci.causallearn.__all__`。未安装可选依赖时抛出带 `discovery` 或 `discovery-torch` 安装提示的 `ImportError`。PC、FCI、CDNOD、GES、BOSS、GRaSP、ExactSearch、DirectLiNGAM、ICALiNGAM、CALM、PNL、ANM 均接受统一 `progress` 参数；GES 与图转换热点已重写并验证逐值等价，本地基准与 Rust 收益评估脚本不随公开仓库分发。跨平台构建由 `.github/workflows/cross-platform.yml` 覆盖 Windows、Linux 与 macOS。
 
 ## 十、常见问题
 

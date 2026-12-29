@@ -25,9 +25,10 @@ __pycache__/
 .github-upload.json
 .env
 
-# 本地开发记录，不随公开仓库分发
+# 本地开发与构建资源，不随公开仓库分发
 EMPIRICAL_PLAN.md
 PORTING_NOTES.md
 CHANGELOG.md
-benchmarks/README.md
-benchmarks/RESULTS.md
+/benchmarks/
+/scripts/
+/stopwords-master/

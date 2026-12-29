@@ -169,7 +169,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ## 停用词与示例数据
 
 - stopwords-iso，MIT License，Copyright (c) 2020 Gene Diaz，许可证全文随包保存在 `python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt`。
-- `stopwords-master/` 中的中文停用词表来自公开停用词集合，来源说明见该目录的 `README.md`。
+- 公开中文停用词集合中的词表已并入随包合并词表；原始语料目录不随公开仓库分发。
 - `python/tbci/shared/datasets/_data/gadarian.csv` 为 Gadarian 与 Albertson 移民实验开放式回答的公开教学数据集，引用见 `tbci.shared.datasets` 注册信息。
 
 ## 测试期使用但未复制的项目
