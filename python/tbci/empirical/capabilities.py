@@ -133,6 +133,28 @@ CAPABILITY_REGISTRY = {
             "DML sensitivity for PLIV and IIVM",
         ],
     },
+    "iv_diagnostics": {
+        "module": "tbci.empirical.iv_diagnostics",
+        "entry_points": [
+            "first_stage_f", "effective_f_test", "ar_test",
+            "ar_confidence_set", "sargan_test", "direct_effect_sensitivity",
+            "iv_diagnostics", "dml_iv_diagnostics", "dml_iv_sensitivity",
+        ],
+        "supported": [
+            "classical and HC1 first-stage F tests",
+            "Olea-Pflueger HC0, HC1 and classical effective F",
+            "nonrobust F and HC1 chi-squared Anderson-Rubin tests",
+            "analytic and grid-inverted weak-IV robust confidence sets",
+            "classical and HC1 Sargan overidentification tests",
+            "single-instrument direct-effect sensitivity",
+            "DML-IV fold, leave-one-fold-out, nuisance and learner diagnostics",
+        ],
+        "refused": [
+            "cluster-robust effective F",
+            "Sargan test in exactly identified models",
+            "direct-effect sensitivity with multiple instruments in scalar delta form",
+        ],
+    },
     "placebo": {
         "module": "tbci.empirical.placebo",
         "entry_points": [

@@ -214,6 +214,14 @@ if is_unsupported(result):
 - 精确枚举仅支持二元处理与个体置换，组合数超过 `max_exact` 时抛出 `ValueError`。
 - 安慰剂检验是诊断，不替代识别策略；外部对照包括 R `combn` 精确置换与 `lm`、`sandwich`、`lmtest`。
 
+### 11. 工具变量与 DML-IV 诊断
+
+`tbci.empirical.iv_diagnostics` 提供 `first_stage_f`、`effective_f_test`、`ar_test`、`ar_confidence_set`、`sargan_test`、`direct_effect_sensitivity`、`iv_diagnostics`、`dml_iv_diagnostics` 与 `dml_iv_sensitivity`。经典第一阶段 F 与 HC0/HC1 Wald F 均以控制协变量后的偏回归为基础；有效 F 采用 Olea-Pflueger 公式 `pi' (Z_t' Z_t) pi / tr(Omega (Z_t' Z_t)^-1)`，HC1 路径缩放 `n / df_resid`。经典 Anderson-Rubin 检验与解析置信集对应 R `ivmodel::AR.test` 的二次不等式，HC1 路径使用 Wald 卡方并在网格上反演。Sargan 检验在恰好识别时返回 `UnsupportedOperation`，直接效应敏感性只接受单工具变量。
+
+- `dml_iv_diagnostics` 适用于 `DoubleMLPLIV` 与 `DoubleMLIIVM`，从结果对象读取重复级得分与折编号，报告各折估计、留一折估计与干扰函数 R 方；传入原始数据时附加数据侧工具变量诊断。
+- `dml_iv_sensitivity` 比较学习器与折数配置，记录失败原因，不更改原始估计结果。
+- 诊断与弱工具稳健置信集是推断工具，不是新的识别策略；外部对照包括 R `ivmodel`、`ivreg` 与 StatsPAI。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。

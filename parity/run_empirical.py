@@ -38,7 +38,7 @@ if str(ROOT / "python") not in sys.path:
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
           "staggered", "synth", "discovery", "sensitivity", "heterogeneity",
-          "placebo")
+          "placebo", "iv_diagnostics")
 
 
 def _add_path(path, prepend=False):
@@ -2065,6 +2065,268 @@ def run_placebo(rec, paths=None):
     )
 
 
+def _ivdiag_data(seed=20241230, n=260):
+    rng = np.random.default_rng(seed)
+    x = rng.normal(size=(n, 2))
+    z = rng.normal(size=(n, 2))
+    d = 0.8 * z[:, 0] + 0.4 * z[:, 1] + 0.3 * x[:, 0] + rng.normal(size=n)
+    y = 1.0 + 1.5 * d + 0.4 * x[:, 1] + rng.normal(scale=0.8, size=n)
+    return y, d, z, x
+
+
+def _ivdiag_r_reference(y, d, z, x):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    rlib = ROOT / ".upstream_deps" / "r_lib"
+    with tempfile.TemporaryDirectory() as tmpdir:
+        data_path = Path(tmpdir) / "ivdiag.csv"
+        rows = ["y,d,z1,z2,x1,x2"]
+        for i in range(len(y)):
+            rows.append("%.17g,%.17g,%.17g,%.17g,%.17g,%.17g" % (
+                y[i], d[i], z[i, 0], z[i, 1], x[i, 0], x[i, 1]
+            ))
+        data_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+.libPaths(c('__RLIB__', .libPaths()))
+suppressPackageStartupMessages({library(ivmodel); library(ivreg); library(sandwich); library(lmtest)})
+d <- read.csv('__DATA__')
+m <- ivmodel::ivmodel(d$y, d$d, as.matrix(d[, c('z1', 'z2')]),
+    as.matrix(d[, c('x1', 'x2')]), intercept = TRUE)
+a0 <- ivmodel::AR.test(m, beta0 = 0, alpha = 0.05)
+a1 <- ivmodel::AR.test(m, beta0 = 0.3, alpha = 0.05)
+cat(sprintf('ar\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    a0$Fstat, a0$p.value, a0$ci[1, 1], a0$ci[1, 2],
+    a1$Fstat, a1$p.value, a1$ci[1, 1], a1$ci[1, 2],
+    a0$df[1], a0$df[2]))
+fit <- ivreg::ivreg(y ~ d + x1 + x2 | z1 + z2 + x1 + x2, data = d)
+sm <- summary(fit, diagnostics = TRUE)
+dg <- sm$diagnostics
+cat(sprintf('ivreg\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    dg['Weak instruments', 'statistic'],
+    dg['Weak instruments', 'p-value'],
+    dg['Sargan', 'statistic'],
+    dg['Sargan', 'p-value'],
+    dg['Weak instruments', 'df1'],
+    as.numeric(dg['Weak instruments', 'df2'])))
+ct <- coeftest(fit, vcov = sandwich::vcovHC(fit, type = 'HC1'))
+cat(sprintf('coef\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    coef(fit)[['d']], sqrt(diag(vcov(fit)))[['d']],
+    ct['d', 3], ct['d', 4]))
+"""
+        code = code.replace("__RLIB__", rlib.as_posix()).replace(
+            "__DATA__", data_path.as_posix()
+        )
+        script_path = Path(tmpdir) / "ivdiag.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)],
+            capture_output=True, text=True, timeout=120,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] == "ar":
+            values = [float(value) for value in parts[1:]]
+            parsed["ar0"] = {
+                "statistic": values[0], "pvalue": values[1],
+                "ci_lower": values[2], "ci_upper": values[3],
+            }
+            parsed["ar1"] = {
+                "statistic": values[4], "pvalue": values[5],
+                "ci_lower": values[6], "ci_upper": values[7],
+            }
+            parsed["df"] = {"df1": values[8], "df2": values[9]}
+        elif parts[0] == "ivreg":
+            values = [float(value) for value in parts[1:]]
+            parsed["ivreg"] = {
+                "first_stage_f": values[0],
+                "first_stage_pvalue": values[1],
+                "sargan_statistic": values[2],
+                "sargan_pvalue": values[3],
+                "df1": values[4],
+                "df2": values[5],
+            }
+        elif parts[0] == "coef":
+            values = [float(value) for value in parts[1:]]
+            parsed["coef"] = {
+                "estimate": values[0],
+                "std_error_classical": values[1],
+                "t_stat_hc1": values[2],
+                "pvalue_hc1": values[3],
+            }
+    return parsed
+
+
+def run_iv_diagnostics(rec, paths=None):
+    from tbci.empirical import (
+        ar_confidence_set, ar_test, effective_f_test, first_stage_f,
+        iv_diagnostics, sargan_test,
+    )
+
+    y, d, z, x = _ivdiag_data()
+    first = first_stage_f(y, d, z, x, cov_type="classic")
+    eff_classic = effective_f_test(y, d, z, x, vcov="classic")
+    eff_hc1 = effective_f_test(y, d, z, x, vcov="HC1")
+    ar0 = ar_test(y, d, z, x, beta0=0.0, cov_type="nonrobust")
+    ar1 = ar_test(y, d, z, x, beta0=0.3, cov_type="nonrobust")
+    ar_ci = ar_confidence_set(y, d, z, x, alpha=0.05, cov_type="nonrobust")
+    sargan = sargan_test(y, d, z, x, cov_type="classic")
+    combined = iv_diagnostics(y, d, z, x, ar_grid_points=201)
+    try:
+        ref = _ivdiag_r_reference(y, d, z, x)
+    except Exception as exc:
+        ref = None
+        rec.add("iv_diagnostics", "ivdiag_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    if ref is None:
+        if not rec.cases or rec.cases[-1]["case"] != "ivdiag_r":
+            rec.add("iv_diagnostics", "ivdiag_r", "skip",
+                    reason="Rscript or ivmodel/ivreg unavailable")
+    else:
+        rec.compare(
+            "iv_diagnostics", "ar_test_r",
+            {
+                "ar0_statistic": ar0.statistic,
+                "ar0_pvalue": ar0.pvalue,
+                "ar1_statistic": ar1.statistic,
+                "ar1_pvalue": ar1.pvalue,
+                "ar0_df1": float(ar0.df),
+                "ar0_df2": float(ar0.df_denom),
+            },
+            {
+                "ar0_statistic": ref["ar0"]["statistic"],
+                "ar0_pvalue": ref["ar0"]["pvalue"],
+                "ar1_statistic": ref["ar1"]["statistic"],
+                "ar1_pvalue": ref["ar1"]["pvalue"],
+                "ar0_df1": ref["df"]["df1"],
+                "ar0_df2": ref["df"]["df2"],
+            },
+            ["ar0_statistic", "ar0_pvalue", "ar1_statistic", "ar1_pvalue",
+             "ar0_df1", "ar0_df2"],
+            atol=1e-11, rtol=1e-10,
+            details={"reference": "R ivmodel 1.9.1 AR.test"},
+        )
+        ci_intervals = ar_ci.intervals[0] if ar_ci.intervals else (
+            -math.inf, math.inf,
+        )
+        rec.compare(
+            "iv_diagnostics", "ar_ci_r",
+            {"ci_lower": ci_intervals[0], "ci_upper": ci_intervals[1],
+             "bounded": float(ar_ci.bounded)},
+            {"ci_lower": ref["ar0"]["ci_lower"],
+             "ci_upper": ref["ar0"]["ci_upper"], "bounded": 1.0},
+            ["ci_lower", "ci_upper", "bounded"],
+            atol=1e-10, rtol=1e-9,
+            details={"reference": "R ivmodel AR.test quadratic confidence interval"},
+        )
+        rec.compare(
+            "iv_diagnostics", "first_stage_sargan_r",
+            {
+                "first_stage_f": first.f_stat,
+                "first_stage_pvalue": first.pvalue,
+                "first_stage_df1": float(first.df1),
+                "first_stage_df2": float(first.df2),
+                "sargan_statistic": sargan.statistic,
+                "sargan_pvalue": sargan.pvalue,
+            },
+            {
+                "first_stage_f": ref["ivreg"]["first_stage_f"],
+                "first_stage_pvalue": ref["ivreg"]["first_stage_pvalue"],
+                "first_stage_df1": ref["ivreg"]["df1"],
+                "first_stage_df2": ref["ivreg"]["df2"],
+                "sargan_statistic": ref["ivreg"]["sargan_statistic"],
+                "sargan_pvalue": ref["ivreg"]["sargan_pvalue"],
+            },
+            ["first_stage_f", "first_stage_pvalue", "first_stage_df1",
+             "first_stage_df2", "sargan_statistic", "sargan_pvalue"],
+            atol=1e-10, rtol=1e-9,
+            details={"reference": "R ivreg 0.6-5 diagnostics"},
+        )
+    try:
+        import pandas as pd
+        import statspai as sp
+        frame = pd.DataFrame({
+            "y": y, "d": d, "z1": z[:, 0], "z2": z[:, 1],
+            "x1": x[:, 0], "x2": x[:, 1],
+        })
+        ref_hc1 = sp.effective_f_test(
+            frame, "d", ["z1", "z2"], ["x1", "x2"], vcov="HC1"
+        )
+        ref_cls = sp.effective_f_test(
+            frame, "d", ["z1", "z2"], ["x1", "x2"], vcov="classic"
+        )
+        rec.compare(
+            "iv_diagnostics", "effective_f_statspai",
+            {
+                "f_eff_hc1": eff_hc1.f_eff,
+                "first_stage_f_hc1": eff_hc1.first_stage_f,
+                "f_eff_classic": eff_classic.f_eff,
+                "first_stage_f_classic": eff_classic.first_stage_f,
+            },
+            {
+                "f_eff_hc1": float(ref_hc1["F_eff"]),
+                "first_stage_f_hc1": float(ref_hc1["first_stage_F"]),
+                "f_eff_classic": float(ref_cls["F_eff"]),
+                "first_stage_f_classic": float(ref_cls["first_stage_F"]),
+            },
+            ["f_eff_hc1", "first_stage_f_hc1", "f_eff_classic",
+             "first_stage_f_classic"],
+            atol=1e-10, rtol=1e-9,
+            details={"reference": "StatsPAI 1.43.1 effective_f_test"},
+        )
+    except Exception as exc:
+        rec.add("iv_diagnostics", "effective_f_statspai", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    try:
+        from tbci.empirical import DoubleMLPLIV
+        fit = DoubleMLPLIV(
+            y, d, x, z, ml_l="linear", ml_m="linear", ml_r="linear",
+            n_folds=4, random_state=17,
+        ).fit()
+        diag = combined
+        rec.compare(
+            "iv_diagnostics", "combined_wrapper",
+            {
+                "estimate": diag.estimate,
+                "first_stage_f": diag.first_stage.f_stat,
+                "effective_f": diag.effective_f.f_eff,
+                "ar_statistic": diag.ar_test.statistic,
+                "ar_p": diag.ar_test.pvalue,
+                "ar_ci_lower": diag.ar_ci.intervals[0][0],
+                "ar_ci_upper": diag.ar_ci.intervals[0][1],
+                "sargan": diag.overid.statistic,
+                "dml_coef": float(fit.theta),
+            },
+            {
+                "estimate": float(
+                    __import__("tbci.empirical.iv", fromlist=["IV2SLS"]).IV2SLS(
+                        y, np.column_stack([np.ones(y.size), x]), d, z
+                    ).fit(cov_type="robust").params[-1]
+                ),
+                "first_stage_f": first.f_stat,
+                "effective_f": eff_hc1.f_eff,
+                "ar_statistic": ar0.statistic,
+                "ar_p": ar0.pvalue,
+                "ar_ci_lower": ar_ci.intervals[0][0],
+                "ar_ci_upper": ar_ci.intervals[0][1],
+                "sargan": sargan.statistic,
+                "dml_coef": float(fit.theta),
+            },
+            ["estimate", "first_stage_f", "effective_f", "ar_statistic",
+             "ar_p", "ar_ci_lower", "ar_ci_upper", "sargan", "dml_coef"],
+            atol=1e-12, rtol=0.0,
+            details={"check": "combined object consistency with component functions"},
+        )
+    except Exception as exc:
+        rec.add("iv_diagnostics", "combined_wrapper", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -2114,6 +2376,8 @@ def main(argv=None):
         run_heterogeneity(rec, paths)
     if "placebo" in selected:
         run_placebo(rec, paths)
+    if "iv_diagnostics" in selected:
+        run_iv_diagnostics(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"
