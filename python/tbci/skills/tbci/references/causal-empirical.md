@@ -260,6 +260,36 @@ if is_unsupported(result):
 
 `tbci.empirical.sem` 提供 CB-SEM 与 PLS-SEM，使用 lavaan 风格语法。CB-SEM 支持 `=~`、`~`、`~~`、`~ 1`、固定参数、标签等值约束、`NA`、`std_lv`、`auto_cov_y`、均值结构、标准化解、定义效应 `:=`、拟合指标、因子得分与 R²；`se="standard"` 与 `se="robust"` 分别对应正态理论标准误与 Huber-White 三明治标准误，`se="bootstrap"` 抛出 `ValueError`。多组、分类指标与 FIML 缺失不在当前范围内；缺失行按整行删除并记录 `n_dropped`。PLS-SEM 支持反射块 `=~` 与形成块 `<~`、`scheme="path"|"centroid"|"factorial"`、权重与载荷、AVE、复合信度 DG.rho、Cronbach α、HTMT、Fornell-Larcker、交叉载荷、VIF、f²、冗余度、GoF 与 `n_boot` bootstrap 区间；PLS 中 `:=` 显式抛出 `ValueError`。数值对照为 R `lavaan` 与 R `plspm`，参考文件为 `parity/sem_reference.json`，生成脚本为 `parity/sem_reference.R`，测试为 `tests/test_empirical_sem.py`。SEM 路径系数不构成因果识别，因果解释依赖理论方向、无遗漏混杂与外生性假设。
 
+### 16. 文本测量误差与验证集纠偏
+
+`tbci.empirical.measurement_error` 处理主题比例、embedding 投影与大语言模型打分作为回归变量时的测量误差。模块只依赖标准库与 NumPy，不提供因果识别策略；所有校正结果均在测量误差假设成立时解释。
+
+| 接口 | 关键输入 | 返回对象与关键字段 |
+|---|---|---|
+| `reliability_ratio(measures, method="anova")` | 形状为 `n_units × n_replicates` 的重复测量矩阵，或两个一维数组组成的 tuple | `ReliabilityResult`：`reliability_single`、`reliability_average`、组间与组内方差 |
+| `attenuation_correct(estimate, reliability, se=None, reliability_se=None, term=None, alpha=0.05)` | `EmpiricalResult` 或点估计数组；信度取值在 `(0, 1]` | `MeasurementErrorResult`，参数除以信度并按 delta 法传播协方差 |
+| `regression_calibration(y, proxy, covariates=None, true_exposure=None, validation_mask=None, validation_proxy=None, validation_true=None, validation_covariates=None, exposure_name="x", cov_type="delta", n_boot=0, random_state=None, alpha=0.05)` | 主样本代理与结局；内部验证用 `true_exposure` 的有限值或 `validation_mask`，外部验证用 `validation_*` 数组 | `MeasurementErrorResult`：校准系数、校正后参数与协方差；`cov_type="bootstrap"` 做配对重抽样 |
+| `measurement_error_iv(y, proxy, instrument, covariates=None, cov_type="robust", clusters=None, exposure_name="x", names=None, alpha=0.05)` | 第一次带噪打分作为暴露，第二次独立打分作为工具变量 | 继承 `IVResult`，增加 `naive_ols`、`implied_attenuation` 与 `diagnostics["measurement_error"]`；参数顺序为常数、协变量、暴露 |
+| `pool_rubin(estimates, std_errors=None, variances=None, complete_df=None, names=None, alpha=0.05, nobs=None)` | 形状为 `m × k` 的重复估计与标准误或方差 | `RubinResult`：`params`、`std_errors`、逐参数 `df`、`pvalues`、`conf_int`、`within_var`、`between_var`、`total_var`、`relative_increase`、`fraction_missing` |
+| `multiple_imputation(y, proxy, true_exposure=None, validation_mask=None, validation_proxy=None, validation_true=None, covariates=None, validation_covariates=None, exposure_name="x", names=None, m=20, random_state=None, alpha=0.05)` | 验证样本与主样本；内部或外部验证方式同回归校准 | `RubinResult`：按验证样本后验抽取校准系数并插补潜在暴露的条件均值，逐次拟合结局模型后合并；不添加独立残差噪声 |
+| `validation_debias_mean(y, yhat, yhat_unlabeled, tune=True, alpha=0.05)` | 人工验证集结局、验证集模型打分与未标注样本模型打分 | `EmpiricalResult`：PPI 或 PPI++ 均值纠偏，`tune=True` 时逐参数计算截断在 `[0, 1]` 的权重 |
+| `validation_debias_ols(X, y, yhat, X_unlabeled, yhat_unlabeled, tune=True, add_intercept=True, target=None, alpha=0.05, names=None)` | 验证集协变量、结局、打分与未标注样本协变量、打分 | `EmpiricalResult`：PPI 或 PPI++ 回归系数与标准误，`.detail` 保存调优权重与辅助量 |
+| `measurement_error_sensitivity(estimate, reliability_bounds=(0.5, 1.0), se=None, term=None, n_grid=11, alpha=0.05)` | `EmpiricalResult` 与项名，或点估计与标准误 | `MeasurementErrorSensitivityResult`：候选信度网格上的校正系数、标准误与置信区间 |
+
+- 经典衰减校正假设测量误差与真实指标及回归误差独立；信度未知时不得给出单一校正结果，应使用 `measurement_error_sensitivity` 报告区间。
+- 回归校准要求校准模型正确并可迁移到主样本；`cov_type="delta"` 与 R `mecor` 的默认标准误口径一致，将校准拟合与结局拟合视作独立估计；内部验证的 `cov_type="bootstrap"` 以配对重抽样传播两步估计的不确定性。
+- `measurement_error_iv` 要求两次打分的误差相互独立且第二次打分仅通过真实指标影响结局；若第二次打分直接影响结局，排除限制失败。
+- `multiple_imputation` 只插补条件均值，不加入独立残差扰动；加入独立残差会把衰减偏误重新带入模拟结果。该实现针对参数化验证样本插补，不是通用 MICE。
+- `validation_debias_mean` 与 `validation_debias_ols` 要求人工验证样本与未标注样本可交换，通常由随机抽取的审核子样本满足；预测打分可以有偏，纠偏不依赖无偏预测。
+- 与 `sensitivity.py` 的分工：前者处理测量误差导致的衰减偏误，`sensitivity.py` 处理遗漏变量混杂敏感性。
+
+文本打分与 embedding 的接入规则：
+
+- 大语言模型打分、情感分数或主题比例作为连续变量直接传入 `OLS`、`IV2SLS`、`aipw`、`DoubleMLPLR`、`subgroup_effects` 等估计器；有重复打分时先做信度估计，有人工验证样本时做回归校准、多重插补或 PPI 纠偏。
+- embedding 矩阵按文档行对齐后直接作为协变量矩阵进入估计器；若通过聚类或降维得到非负且行归一化的文档-主题矩阵，可传入 `ExternalTopicModel.from_matrices` 后进入 `tbci.causal`。
+- 外部打分与 embedding 的行顺序必须与语料、主题比例和结局变量一致；语料过滤后按 `corpus.kept_indices` 取对应行。由结局监督训练出的打分器必须在评估样本之外生成预测，或将其作为 `DoubleMLPLR` 的交叉拟合学习器步骤。
+- 数值对照覆盖 R `mecor`、R `ivreg` 与 `sandwich`、R `psych`、R `mice` 与 StatsPAI 1.43.1；参考文件为 `parity/measurement_error_reference.json`、`parity/measurement_error_statspai_reference.json` 与 `parity/measurement_error_report.json`，复现脚本为 `parity/verify_measurement_error.py`，测试为 `tests/test_empirical_measurement_error.py`。
+
 `tbci.empirical` 独立导入，仅依赖标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。四类 DoubleML 估计器接收 `progress` 参数，默认显示逐阶段进度；安慰剂检验、随机化检验、精确枚举、合成控制与设计诊断同样支持 `progress`，回调签名为 `callable(done, total, info=None)`，传入 `False` 关闭。外层传入 `progress=False` 时内层不重复输出。
 
 ## 三、`tbci.causallearn` 因果发现

@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.2.1`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.3.0`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -289,6 +289,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 | 不支持操作处理 | `UnsupportedOperation`、`is_unsupported` | 对形式上合法但当前不支持的操作返回非数值拒绝对象，阻止后续计算且不抛出异常 |
 | 外部库结果转换 | `as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` | 显式输入输出转换；外部库仅在调用相应函数时加载 |
 | 结构方程模型 | `cbsem`、`sem_cb`、`path_analysis`、`plssem`、`sem_pls`、`SEMResult`、`PLSSEMResult` | CB-SEM 的 lavaan 风格语法、最大似然、标准与稳健标准误、均值结构、定义效应、拟合指标与因子得分；PLS-SEM 的反射与形成块、内加权方案、权重与载荷、信效度、bootstrap 区间 |
+| 文本测量误差 | `reliability_ratio`、`attenuation_correct`、`regression_calibration`、`measurement_error_iv`、`pool_rubin`、`multiple_imputation`、`validation_debias_mean`、`validation_debias_ols`、`measurement_error_sensitivity` | 重复测量信度、经典衰减校正、回归校准、测量误差IV、Rubin合并、参数多重插补、PPI/PPI++小样本纠偏与未识别信度敏感性网格 |
 
 ### 7.2 线性模型与工具变量
 
@@ -775,6 +776,84 @@ PLS-SEM 支持反射块 `=~` 与形成块 `<~`，`scheme` 取 `"path"`、`"centr
 
 SEM 属于测量模型，路径系数在横截面数据中只表示条件关联，因果解释依赖理论指定的方向、无遗漏混杂与外生性假设；CB-SEM 与 PLS-SEM 的估计目标不同，不能以拟合指标高低直接判断两者优劣。CB-SEM 数值与 R `lavaan` 的标准与稳健估计逐值一致，PLS-SEM 与 R `plspm` 的载荷、路径、R²、AVE、DG.rho、Cronbach α、共同度、冗余度与 GoF 在 `1e-6` 量级一致，块内权重范数相差一个常数，方向一致。参考值保存在 `parity/sem_reference.json`，生成脚本为 `parity/sem_reference.R`，复现校验脚本为 `parity/verify_modern_did_sem.py`。
 
+### 7.19 文本测量误差与验证集纠偏
+
+主题比例、embedding投影或大语言模型打分作为解释变量进入回归时，观测值只是潜在构念的带噪测量。经典测量误差会使回归系数向零方向收缩，需要把测量误差校正与因果识别策略分开处理。`tbci.empirical.measurement_error` 全部以标准库与 NumPy 实现：
+
+```python
+import numpy as np
+from tbci.empirical import (
+    OLS, attenuation_correct, measurement_error_iv, measurement_error_sensitivity,
+    multiple_imputation, pool_rubin, regression_calibration, reliability_ratio,
+    validation_debias_mean, validation_debias_ols,
+)
+
+# 同一文本重复打分，形状为文档数乘重复次数
+reliability = reliability_ratio(repeated_scores)
+print(reliability.reliability_single, reliability.reliability_average)
+
+# 已知信度时校正衰减偏误，可为系数或已拟合的 EmpiricalResult
+naive = OLS(y, np.column_stack([np.ones(len(y)), score, controls]),
+            add_constant=False, missing="raise").fit()
+corrected = attenuation_correct(naive, reliability.reliability_single)
+
+# 内部验证集：真实指标在验证行有值，其余行为 NaN
+calibrated = regression_calibration(
+    y, score, controls, true_exposure=true_score, exposure_name="ai_score"
+)
+# 外部验证集
+calibrated_external = regression_calibration(
+    y, score, controls,
+    validation_proxy=score_val, validation_true=true_score_val,
+    validation_covariates=controls_val, exposure_name="ai_score",
+)
+# 两次条件独立打分互为重复测量，第二次打分作为工具变量
+iv = measurement_error_iv(y, score_run1, score_run2, controls,
+                          exposure_name="ai_score")
+
+# 基于验证样本的参数多重插补与 Rubin 合并，返回值已包含合并后的推断
+pooled = multiple_imputation(
+    y, score, true_exposure=true_score, covariates=controls,
+    m=30, random_state=42, exposure_name="ai_score",
+)
+# 若已有同一目标的多次完整数据估计，可直接调用 Rubin 合并
+pooled_direct = pool_rubin(estimates, std_errors=se, complete_df=len(y) - 4)
+
+# 人工标注验证集与未标注语料上的 PPI/PPI++ 纠偏
+mean_est = validation_debias_mean(y_audit, yhat_audit, yhat_unlabeled)
+ols_est = validation_debias_ols(
+    X_audit, y_audit, yhat_audit, X_unlabeled, yhat_unlabeled,
+    names=["ai_score"], target="ai_score",
+)
+
+# 缺少验证样本时报告不同信度下的校正结果
+sensitivity = measurement_error_sensitivity(
+    calibrated, reliability_bounds=(0.5, 1.0), term="ai_score"
+)
+```
+
+| 接口 | 作用 | 主要假设与限制 |
+| --- | --- | --- |
+| `reliability_ratio` | 由同一批单位的重复测量估计单次信度 ICC(1) 与均值信度 ICC(1,k) | 单因素随机效应方差分析；重复测量需为同一潜在量的平行测量 |
+| `attenuation_correct` | 按已知信度 λ 将系数除以 λ，并按 delta 法传播信度与回归不确定性 | 经典独立测量误差；信度未知时仅作敏感性分析 |
+| `regression_calibration` | 用验证样本拟合真实指标对带噪代理与协变量的校准模型，再变换主样本结果 | 需要内部或外部验证样本、校准模型正确且可迁移；delta 方差采用 R `mecor` 口径，将校准拟合与结局拟合视为独立估计，内部验证可用配对 bootstrap |
+| `measurement_error_iv` | 将第二次独立打分作为带噪代理的工具变量完成 2SLS | 两次打分的误差相互独立，第二次打分仅通过真实指标影响结局 |
+| `pool_rubin` | 合并多次完整数据估计，按 Barnard-Rubin 自由度做 t 推断 | 各次估计基于同一估计目标；需要提供估计值方差或标准误 |
+| `multiple_imputation` | 从验证样本后验分布抽取校准系数，插补潜在指标的条件均值，再以 Rubin 规则合并结局模型 | 参数化验证样本插补；不向插补值额外添加独立残差噪声，以免重新引入衰减偏误 |
+| `validation_debias_mean`、`validation_debias_ols` | 用少量人工标注验证集与大量模型打分做 PPI 或 PPI++ 纠偏 | 人工标注子样本与未标注样本可交换，即审核样本随机抽取；预测值可存在系统偏差，不要求无偏 |
+| `measurement_error_sensitivity` | 给定信度范围输出校正系数、标准误与置信区间网格 | 信度未被识别时只报告敏感性区间，不报告单一真实效应 |
+
+测量误差模块与 `sensitivity.py` 的遗漏变量敏感性分析处理不同问题：前者针对解释变量测量噪声导致的衰减偏误，后者针对遗漏混杂导致的内生性偏误。`validation_debias_*` 属于预测驱动推断下的推断工具，不能替代实验、IV、DID 或 RDD 等因果识别策略；`attenuation_correct`、`regression_calibration`、`multiple_imputation` 与 `measurement_error_iv` 也只在各自误差假设成立时有效。数值对照覆盖 R `mecor` 1.0.0、R `ivreg` 0.6.7 与 `sandwich` HC0、R `psych` 2.6.3 的 ANOVA 口径 ICC、R `mice` 3.19.0 的 `pool.scalar` 以及 StatsPAI 1.43.1 的 `ppi_mean` 与 `ppi_ols`，43 项对照全部通过；系数、Rubin 方差分量与 PPI 权重在 `1e-12` 量级一致，`mecor` 标准误最大差异约 `1.7e-5`，来自 `mecor` 数值差分雅可比矩阵与本模块解析 delta 法的差异。模拟数据真值 β=1.8 的 60 次重复中，未校正 OLS 平均偏误为 -0.532 且 95% 区间覆盖率为 0，回归校准、多重插补与测量误差 IV 的平均偏误分别为 0.015、0.025 与 -0.007，覆盖率分别为 1.00、1.00 与 0.97。参考值、计时与完整对照表见 `parity/measurement_error_reference.json`、`parity/measurement_error_statspai_reference.json` 与 `parity/measurement_error_report.json`，复现脚本为 `parity/measurement_error_reference.R`、`parity/measurement_error_benchmark.R`、`parity/measurement_error_statspai_reference.py` 与 `parity/verify_measurement_error.py`。
+
+#### 7.19.1 embedding 与大语言模型打分的接入方式
+
+pytbci 不捆绑 embedding 编码器或大语言模型评分器，外部生成的连续分数、embedding 向量与人工验证标签都可以直接接入原生估计流程，运行时无需额外依赖：
+
+- **大语言模型打分或词典情感分数**：将每篇文档的连续分数整理为与文档顺序一致的一维数组 `score`，作为处理变量、结局变量、协变量或工具变量传入 `OLS`、`IV2SLS`、`aipw`、`DoubleMLPLR`、`subgroup_effects` 等接口。若分数存在模型偏差且有一批随机抽取的人工标注文档，使用 `validation_debias_mean` 或 `validation_debias_ols` 做 PPI/PPI++ 纠偏；若有重复打分，使用 `reliability_ratio`、`attenuation_correct`、`regression_calibration`、`multiple_imputation` 或 `measurement_error_iv` 校正测量误差。
+- **embedding 向量**：形状为 `n_docs × d` 的二维数组可直接作为协变量矩阵传入 `OLS`、`IV2SLS`、`DoubleMLPLR`、`interaction_test`、`subgroup_effects` 与 `blp` 等接口，用于预测 CATE、调整混杂或构造设计矩阵。若先把 embedding 聚成主题或簇，可将非负且行归一化的文档-主题矩阵、主题-词分布与词表传给 `tbci.causal.adapters.ExternalTopicModel.from_matrices`，再进入 `tbci.causal` 的五类因果角色模块。
+- **行顺序与数据泄漏**：外部分数与 embedding 的行顺序必须与语料、主题比例和结局变量逐行一致；语料经过频率过滤时，用 `corpus.kept_indices` 选择对应行。由结局监督训练出的打分器或 embedding 模型在因果评估中应按文档或时间折做样本外生成，或交给 `DoubleMLPLR` 的交叉拟合学习器处理，不能在评估样本内先拟合后打分。
+- **外部拟合结果**：来自 statsmodels、linearmodels 或 StatsPAI 的回归结果可用 `as_arrays`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result` 与 `to_external_result` 转成统一格式；自定义估计器可用 `tbci.empirical.adapters.register_causal_estimator` 注册后通过 `fit_causal_estimator` 调用。
+
 ## 8. 示例与模板数据集
 
 `examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
@@ -819,6 +898,7 @@ python examples/check_style_options.py --lang zh
 - 实验随机化与 StatsPAI 1.43.1、R `t.test` 与R `combn` 对照：简单、完全含余数、分层、区组、整群与分层整群六类分配的逐单位结果全部一致，Welch与等方差平衡诊断的均值、归一化差异、t检验与omnibus F一致，均值差Welch推断与精确置换p值一致，`parity/run_empirical.py --group experiment` 记录 11 项通过。
 - 现代 DID 与 StatsPAI 1.43.1 及 R `DRDID` 对照：BJS 插补的普通与协变量版本、Wooldridge cohort×period 饱和 TWFE、Stacked 事件研究与合并设定、DID_M bootstrap 与面板 DRDID 的 `imp` 与 `trad` 路径点估计和标准误全部通过，最大绝对误差约 `1e-13`；参考值保存在 `parity/modern_did_reference.json`，校验脚本为 `parity/verify_modern_did_sem.py`，单元测试为 `tests/test_empirical_did_modern.py`。
 - 结构方程模型与 R `lavaan` 1.0.0 及 R `plspm` 对照：CB-SEM 标准与稳健估计的载荷、路径、协方差、定义效应、R² 与拟合指标，以及 PLS-SEM 的载荷、路径、R²、AVE、DG.rho、Cronbach α、共同度、冗余度与 GoF 全部通过，CB-SEM 最大差异约 `3e-7`，PLS-SEM 在 `1e-6` 量级一致；生成脚本为 `parity/sem_reference.R`，参考值为 `parity/sem_reference.json`，单元测试为 `tests/test_empirical_sem.py`。
+- 文本测量误差模块与 R `mecor` 1.0.0、R `ivreg` 0.6.7 与 `sandwich`、R `psych` 2.6.3、R `mice` 3.19.0 以及 StatsPAI 1.43.1 对照：回归校准内部与外部验证路径、经典衰减校正、测量误差IV、重复测量信度、Rubin 合并与 PPI/PPI++ 共 43 项全部通过，系数、Rubin 合并与 PPI 差异在 `1e-12` 量级，`mecor` 标准误差异不超过 `2e-5`；模拟真值恢复与区间覆盖率验证显示未校正 OLS 覆盖率 0，回归校准与多重插补覆盖率 1.00，测量误差 IV 覆盖率 0.97；速度对照显示本模块在信度、回归校准、测量误差IV 与 PPI 上均快于对应外部实现，`pool_rubin` 与 `mice::pool.scalar` 同量级；参考值、计时与完整结果见 `parity/measurement_error_reference.json`、`parity/measurement_error_statspai_reference.json` 与 `parity/measurement_error_report.json`，单元测试为 `tests/test_empirical_measurement_error.py`。
 - Rust 因果发现内核 `fisher_z_batch` 与 `pc_skeleton` 与 Python 后端逐值对照：批量 Fisher-z p 值、PC-stable 骨架、CPDAG、分离集、背景约束与冲突记录全部一致，`n=1500,d=10` 的骨架搜索约 2.3 倍加速；`pc_algorithm` 的 `backend` 自动选择扩展并记录实际后端，单元测试为 `tests/test_empirical_discovery.py`。
 - `parity/run_empirical.py` 为可重复对照程序，覆盖学习器、IV、面板协方差、AIPW、DoubleML、EconML、交错 DiD、合成控制、因果发现、敏感性、异质性、安慰剂、工具变量诊断、设计诊断与实验随机化十五组；默认从命令行参数或环境变量 `PYTBCI_DOUBLEML_PATH`、`PYTBCI_ECONML_PATH`、`PYTBCI_STATSPAI_PATH` 与 `PYTBCI_PARITY_DEPS` 查找上游源码与测试期依赖，缺少上游包时记录 `skip` 而非失败，`--json` 输出机器可读报告，任一对照失败时退出码为 1。
 - `benchmarks/bench_empirical.py` 在固定数据上对照 `tbci.empirical`、可用的上游库与手写 NumPy 参考实现，结果写入 `benchmarks/results.json`；单机单版本计时结果不外推为跨版本性能结论。

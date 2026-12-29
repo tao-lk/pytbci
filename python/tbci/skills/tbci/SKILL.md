@@ -1,9 +1,9 @@
 ---
 name: tbci
-version: 0.2.1
+version: 0.3.0
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
-description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
+description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计、文本测量误差校正、验证集纠偏以及 embedding 或大语言模型打分接入时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制、面板 DiD、衰减偏误、回归校准、测量误差 IV、Rubin 合并、PPI 或 embedding 与 LLM 打分时使用。
 description_zh: pytbci 文本因果推断主题测量包的使用手册。覆盖 13 个内置主题模型、文本预处理与停用词、结果矩阵读取、导出、可视化、Dashboard、五类因果角色模块、外部主题模型转换与 tbci.empirical 因果估计器。用户提到 pytbci、tbci、主题测量、主题作为因果变量或因果估计时先阅读本文件。
 description_en: Manual for pytbci, a text-based causal inference and topic measurement package with 13 topic models, five causal roles for exposure, outcome, mediator, confounder and mechanism, NumPy empirical estimators, export and visualization. Read first for pytbci, tbci, topic measurement, topics as exposure/outcome/mediator/confounder/mechanism, DML, RD, synthetic control or panel DiD.
 ---
@@ -39,6 +39,7 @@ description_en: Manual for pytbci, a text-based causal inference and topic measu
 | 主题测量结果 | 因果设计矩阵、五类因果角色结果 | 第 6 节 `tbci.causal` |
 | 外部主题模型结果 | 纳入同一因果角色模块 | `tbci.causal.adapters` |
 | 数值变量与面板数据 | 回归、IV、面板、RD、PS、DML、元学习 | 第 7 节 `tbci.empirical` |
+| 大语言模型打分、词典分数或 embedding | 测量误差校正、验证集纠偏、作为暴露/结局/协变量/工具变量进入估计 | 第 7 节 `measurement_error` 与 `references/causal-empirical.md` 第 16 节 |
 | 需要保存结果 | CSV、JSON、NPZ 与面板表 | `tbci.export.export_model` |
 | 仅需主题结果解读与绘图 | 不使用因果估计器 | 第 5 节与第 8 节，可独立使用 |
 | 使用因果估计器但不使用内置主题模型 | 外部模型矩阵或转换器 | 第 6.2 节，不要求内置模型类别 |
@@ -269,6 +270,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 - 实验随机化：`simple_randomization`、`complete_randomization`、`stratified_randomization`、`block_randomization`、`cluster_randomization`、`randomization_balance`、`randomization_test`、`experiment_effect`。
 - 交错 DiD、合成控制与因果发现：`callaway_santanna`、`sun_abraham`、`goodman_bacon`、`synthetic_control`、`pc_algorithm`、`fisher_z_pvalues`、`fisher_z_pvalue`。
 - 结构方程模型：`cbsem`、`sem_cb`、`path_analysis`、`plssem`、`sem_pls`、`SEMResult`、`PLSSEMResult`。
+- 文本测量误差与验证集纠偏：`reliability_ratio`、`attenuation_correct`、`regression_calibration`、`measurement_error_iv`、`pool_rubin`、`multiple_imputation`、`validation_debias_mean`、`validation_debias_ols`、`measurement_error_sensitivity`、`MeasurementErrorResult`、`ReliabilityResult`、`RubinResult`、`MeasurementErrorSensitivityResult`。
 - 因果森林：`CausalForest`、`LinearMomentForest`。
 - 外部库结果转换：`as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result`、`to_external_result`、`to_statspai_result`。
 - 不支持操作处理：`UnsupportedOperation`、`is_unsupported`；形式上合法但当前不支持的请求返回拒绝对象，`bool(result)` 为 `False`，不抛出异常。
@@ -277,6 +279,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 
 - 输入错误、维度不匹配、缺失值与非有限值仍抛出 `ValueError` 或 `TypeError`；仅模型能力不支持时返回 `UnsupportedOperation`。调用后应先判断 `is_unsupported(result)`，再读取数值字段。
 - 不应混合解释不同的识别假设：面板与 DiD 需要无时变混杂，匹配与 IPW 需要条件可忽略性与重叠性，RD 需要阈值附近无操纵，DML 与元学习器依赖交叉拟合与学习器质量，SCM 依赖供体池与处理前拟合。IV、DID、RDD 与实验随机化属于因果识别策略；DML 是在识别前提下的估计精度提升，不能写成识别策略。现代 DID 估计量修正异质效应下的 TWFE 负权重，不改变平行趋势等识别前提。
+- 文本测量误差工具不构成识别策略：`attenuation_correct` 与 `measurement_error_iv` 等只在本节各接口的测量误差假设下修正衰减偏误；`validation_debias_mean` 与 `validation_debias_ols` 属于预测驱动推断的纠偏方法，不能替代因果设计。大语言模型打分与 embedding 由外部生成，行顺序须与语料和主题结果一致；由结局监督训练的打分器需样本外生成或放入 DML 交叉拟合学习器，避免数据泄漏。沿用通用分工：不带验证样本的分析可直接用外部分数或 embedding 作为变量传入 `tbci.empirical`；有重复打分或人工验证样本时先做信度、校准或 PPI 纠偏；把 embedding 聚成主题时经 `ExternalTopicModel.from_matrices` 进入 `tbci.causal`。
 
 完整函数、关键参数与返回字段见 `references/causal-empirical.md`。
 
