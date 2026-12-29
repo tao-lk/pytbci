@@ -57,3 +57,44 @@
 5. 使用 `tbci.viz.topic_health` 或 `tbci.viz.coherence_frontier` 检查空主题、重复主题与一致性。
 6. 需要区间估计时，先调用 `causal.extract` 检查 `uncertainty`，不得根据 `model_family` 之外的假设生成置信带。
 7. 结果导出使用 `tbci.export.export_model`，保留主题-词项分布、文档-主题分布与全精度矩阵。
+## 扩展主题模型 `tbci.topics`
+
+`tbci.topics` 与顶层 `tbci` 导出 33 个扩展模型。Rust 模型接受 `Corpus` 或原始 token 列表，接受 `Corpus` 的模型可复用 `from_dataframe` 的分片流式语料构建。常用构造函数签名与输入如下：
+
+| 模型 | 构造函数关键参数 | 拟合输入 | 备注 |
+|---|---|---|---|
+| `OnlineLDA` | `num_topics, batch_size=256, inner_iters=100` | `fit(data, iters=100, progress=None)` | 支持 `partial_fit` 增量拟合 |
+| `ProdLDA` | `num_topics, hidden_size=100, batch_size=200` | `fit(data, iters=None, progress=None)` | 变分自编码主题模型 |
+| `HDP` | `alpha=0.1, gamma=0.1, beta=0.01` | `fit(data, iters=150)` | 自动推断主题数 |
+| `NMF` | `num_topics, beta_loss='frobenius', init='nndsvd'` | `fit(data, iters=None)` | 确定性矩阵分解 |
+| `AnchorLDA` | `num_topics, recover='kl', min_count=5` | `fit(data, iters=None, progress=None)` | 锚词谱方法，纯 Python 与 NumPy |
+| `PolylingualLDA` | `num_topics, iters=1000` | `fit([lang_a_docs, lang_b_docs], progress=None)` | 多语言对齐文档元组 |
+| `MGLDA` | `num_global_topics, num_local_topics` | `fit(doc_sentences, progress=None)` | 输入为文档到句子的嵌套列表 |
+| `TopicalNGrams` | `num_topics, min_count=1` | `fit(data, progress=None)` | 短语与词项联合建模 |
+| `TensorLDA` | `num_topics, n_iter_train=100, batch_size=10` | `fit(data, iters=None, progress=None)` | 在线张量分解主题模型 |
+| `RTM` | `num_topics, inference='variational'` | `fit(data, links, progress=None)` | 文档对关系链接 |
+| `FactorialLDA` | `factor_sizes, seed=13` | `fit(data, iters=2000, progress=None)` | 多因子稀疏主题 |
+| `AuthorTopic` | `num_topics, beta=0.01` | `fit(data, authors, progress=None)` | `authors` 为每文档作者列表的列表 |
+| `AuthorRecipientTopic` | `num_topics, beta=0.1, seed=13` | `fit(data, authors=..., recipients=..., progress=None)` | 寄件人与收件人对联合条件 |
+| `SITS` | `num_topics, min_shift_tokens=5` | `fit(data, speakers=..., conversations=..., progress=None)` | 会话级主题分割 |
+| `SeededLDA` | `seed_words, residual=0, sampler='sparse'` | `fit(data, progress=None)` | 种子词引导 |
+| `GuidedNMF` | `num_topics, seed_words, guidance=3.0` | `fit(data, iters=None)` | 种子词引导非负矩阵分解 |
+| `LabeledLDA` | `alpha=0.1, beta=0.01` | `fit(data, labels, iters=1000, progress=None)` | `labels` 为每文档标签列表 |
+| `DiscLDA` | `k_class, k_shared` | `fit(data, y, iters=None, progress=None)` | 文档级类别标签 |
+| `GSDMM` | `num_topics, alpha=0.1, beta=0.1` | `fit(data, iters=30, progress=None)` | 短文本聚类，硬分配读取 `doc_cluster` |
+| `PT` | `num_topics, num_pseudo=100` | `fit(data, iters=1000, progress=None)` | 伪文档短文本主题模型 |
+| `BTM` | `num_topics, window=15` | `fit(data, iters=None, progress=None)` | 词对共现主题模型 |
+| `PA` | `num_super, num_sub` | `fit(data, iters=1000, progress=None)` | Pachinko Allocation 层级主题 |
+| `ETM` | `num_topics, hidden_size=800` | `fit(data, word_embeddings, vocabulary, progress=None)` | 需要词嵌入与词表 |
+| `GaussianLDA` | `num_topics, kappa=0.1` | `fit(data, word_embeddings, vocabulary, progress=None)` | 高斯词嵌入主题模型 |
+| `KeyNMF` | `num_topics, top_n=25` | `fit(data, doc_embeddings, word_embeddings=..., vocabulary=...)` | 需要文档与词嵌入 |
+| `FASTopic` | `num_topics, lr=0.002` | `fit(data, doc_embeddings, progress=None)` | 最优传输主题模型 |
+| `CombinedTM` | `num_topics, hidden_size=100` | `fit(data, doc_embeddings, iters=None)` | 词袋与文档嵌入联合编码 |
+| `ZeroShotTM` | `num_topics, hidden_size=100` | `fit(data, doc_embeddings, iters=None)` | 仅文档嵌入编码 |
+| `InfoCTM` | `num_topics, languages=None` | `fit(data_a, data_b, dictionary=..., embeddings_a=..., embeddings_b=..., progress=None)` | 双语言跨语言主题模型 |
+| `BERTopic` | `n_components=5, min_cluster_size=15, reducer='umap'` | `fit(data, doc_embeddings)` | 经典无监督聚类主题流程，`topic_word` 为 c-TF-IDF |
+| `Top2Vec` | `n_components=5, min_cluster_size=15` | `fit(data, doc_embeddings, word_embeddings=None, vocabulary=None)` | `doc_topic` 为距离软成员，`topic_word` 为 c-TF-IDF |
+| `SemanticSignalSeparation` | `num_topics, iters=200` | `fit(data, doc_embeddings, vocab_embeddings, vocabulary=None)` | `doc_topic` 为 ICA 正极方向的非负行归一化，`source_scores` 保留符号 |
+| `TopicGPT` | `backend=callable, model=None, assignment='hard'` | `fit(data)` | 仅 `assignment='soft'` 时 `doc_topic` 为行归一化软分布，`topic_word` 为 c-TF-IDF |
+
+可视化与结果检查沿用 `tbci.viz` 与 `tbci.export`。`tbci.viz.capabilities(model)` 对 `BERTopic`、`Top2Vec` 与 `TopicGPT` 将 `prob_simplex_words` 设为 `False` 并将词权重标签显示为 c-TF-IDF，对 `GSDMM` 与 `TopicGPT` 标记 `hard_cluster`。需要嵌入但核心包仅依赖 NumPy，调用方需自备嵌入矩阵或通过外部适配器生成。

@@ -5,7 +5,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 _CONTENT_COVARIATE = {"STM", "STS", "SAGE"}
-_NO_THETA_POSTERIOR = {"DTM", "DETM", "TopicsOverTime", "Scholar"}
+_NO_THETA_POSTERIOR = {
+    "DTM", "DETM", "TopicsOverTime", "Scholar",
+    "AnchorLDA", "NMF", "GSDMM", "BERTopic", "Top2Vec", "TopicGPT",
+    "SemanticSignalSeparation", "KeyNMF",
+}
+_CTFIDF_WORDS = {"BERTopic", "Top2Vec", "TopicGPT"}
 _WORD_MODES = ["prob", "frex", "lift", "score", "relevance"]
 
 
@@ -16,10 +21,12 @@ class Capabilities:
     name: str
     content_covariate: bool
     theta_posterior: str
+    word_simplex: bool = True
+    hard_cluster: bool = False
 
     @property
     def prob_simplex_words(self) -> bool:
-        return True
+        return self.word_simplex
 
     @property
     def soft_theta(self) -> bool:
@@ -27,7 +34,7 @@ class Capabilities:
 
     @property
     def word_weight_label(self) -> str:
-        return "P(w | topic)"
+        return "P(w | topic)" if self.word_simplex else "c-TF-IDF weight"
 
     @property
     def word_modes(self) -> list:
@@ -41,4 +48,6 @@ def capabilities(model) -> Capabilities:
         name=name,
         content_covariate=name in _CONTENT_COVARIATE,
         theta_posterior="none" if name in _NO_THETA_POSTERIOR else "posterior",
+        word_simplex=name not in _CTFIDF_WORDS,
+        hard_cluster=name in {"GSDMM", "TopicGPT"},
     )

@@ -4,11 +4,11 @@
 
 **面向文本因果推断的主题测量、因果角色分类与计量识别工具包**
 
-`Python 3.8–3.12` · `13 个主题模型` · `五类因果角色` · `NumPy 因果估计器` · `Apache-2.0`
+`Python 3.8–3.12` · `46 个主题模型` · `五类因果角色` · `NumPy 因果估计器` · `Apache-2.0`
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.2`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.3`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -19,7 +19,7 @@
 1. [项目定位](#1-项目定位)
 2. [安装](#2-安装)
 3. [快速开始](#3-快速开始)
-4. [13 个主题模型总览](#4-13-个主题模型总览)
+4. [46 个主题模型总览](#4-13-个主题模型总览)
 5. [文本预处理与停用词](#5-文本预处理与停用词)
 6. [五类因果角色模块](#6-五类因果角色模块)
 7. [计量与因果识别子包](#7-计量与因果识别子包)
@@ -35,7 +35,7 @@
 
 pytbci 面向三类研究任务：
 
-- **主题建模**：13 个原生主题模型涵盖无监督探索、协变量解释、动态演化、关键词锚定、情感话语与监督主题模型。
+- **主题建模**：46 个原生主题模型涵盖无监督探索、协变量解释、动态演化、关键词锚定、情感话语与监督主题模型。
 - **因果角色分类**：`tbci.causal` 将主题测量结果整理为五类因果角色，即暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism，并明确标识主题比例不确定性的来源。
 - **因果识别**：`tbci.empirical` 提供纯 NumPy 实现的线性模型、工具变量、面板数据与双重差分、断点回归、倾向得分、匹配、双重机器学习、元学习器、合成控制、因果发现与因果森林。
 
@@ -120,7 +120,7 @@ print(m.model_family)
 
 图 2　中文模板数据上的 LDA 主题气泡图。气泡面积表示主题比例，应结合主题词项表与相似度矩阵检查主题质量，再确定主题命名、主题合并或主题数调整。
 
-## 4. 13 个主题模型总览
+## 4. 46 个主题模型总览
 
 | 类别 | 模型 | 定位 | `model_family` | 主题比例不确定性来源 |
 | --- | --- | --- | --- | --- |
@@ -147,6 +147,32 @@ print(m.model_family)
 - 应固定随机种子并在方法部分报告；同时检查收敛状态与迭代历史，未收敛的拟合结果不得作为研究结论。
 
 完整函数签名与模型输出见随包 skill 的 `models.md`。
+
+### 4.1 扩展主题模型 `tbci.topics`
+
+上述 13 个模型保留在 `core`、`design` 与 `measure` 子包中。`tbci.topics` 另提供 33 个模型，包含从 `topica 0.62.0` 适配的 32 个概率与近似概率主题模型及补充的 `TensorLDA`，同时通过顶层 `tbci` 导出：
+
+```python
+import tbci
+from tbci import topics
+
+model = topics.TensorLDA(num_topics=10, seed=13)
+model.fit(corpus, progress=True)
+phi = model.topic_word
+theta = model.doc_topic
+```
+
+- 通用概率分布：`OnlineLDA`、`ProdLDA`、`HDP`、`NMF`、`AnchorLDA`、`PolylingualLDA`、`MGLDA`、`TopicalNGrams`、`TensorLDA`
+- 协变量与结构：`RTM`、`FactorialLDA`、`AuthorTopic`、`AuthorRecipientTopic`、`SITS`
+- 引导与监督：`SeededLDA`、`GuidedNMF`、`LabeledLDA`、`DiscLDA`
+- 短文本：`GSDMM`、`PT`、`BTM`
+- 层级与动态：`PA`
+- 嵌入模型：`ETM`、`GaussianLDA`、`KeyNMF`、`FASTopic`、`CombinedTM`、`ZeroShotTM`、`InfoCTM`
+- 近似与软概率：`BERTopic`、`Top2Vec`、`SemanticSignalSeparation`、`TopicGPT`
+
+嵌入模型接受调用方提供的文档嵌入或词嵌入矩阵，核心包不强制引入嵌入模型依赖；外部嵌入、LLM 打分或主题模型输出可通过 `embedding` 接口进入 `tbci.empirical` 后续分析。对 `BERTopic`、`Top2Vec` 与 `TopicGPT`，`topic_word` 是 c-TF-IDF 描述权重而非概率；`GSDMM` 的 `doc_topic` 是在样本内软分数，硬分配读取 `doc_cluster`；`TopicGPT` 仅在 `assignment="soft"` 时 `doc_topic` 行归一化为软分布，默认 hard 为 one-hot。可视化能力描述符 `tbci.viz.capabilities` 已区分概率词项矩阵与 c-TF-IDF 权重，并标记 `GSDMM` 与 `TopicGPT` 的硬聚类属性。
+
+所有接受 `Corpus` 的模型均与 `from_dataframe` 的流式语料构造路径兼容；超过内存预算或显式传入 `shard_size` 时，`from_dataframe` 通过 `CorpusBuilder` 分片构建 `Corpus` 后传入 `fit`。`OnlineLDA`、`TensorLDA` 等支持流式或增量更新的模型可直接接收该 `Corpus`。需要全量文档嵌入的嵌入模型至少要求嵌入矩阵驻留内存，文本语料本身仍可由 `Corpus` 分片构建。`AnchorLDA`、`TopicGPT`、`AuthorRecipientTopic` 与 Rust 模型共享 `progress` 或后端回调约定；不提供 `progress` 参数的聚类或矩阵分解步骤可通过 `tbci.progress` 与外部循环分段监控。
 
 ![STM 协变量效应热图](docs/images/stm_effect_heatmap.png)
 
@@ -209,7 +235,7 @@ corpus = builder.finish(min_doc_freq=1)
 
 ## 6. 五类因果角色模块
 
-`tbci.causal` 将 13 个主题模型的输出整理为五类因果角色的测量结果与设计矩阵：暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism。该分类用于组织主题测量在因果分析中的常见用途，不替代识别假设与估计方法。该模块仅提供矩阵、抽样、设计表、折编号与分层结果，不拟合外部因果估计器，也不为无后验抽样的模型生成区间。
+`tbci.causal` 将 46 个主题模型的输出整理为五类因果角色的测量结果与设计矩阵：暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism。该分类用于组织主题测量在因果分析中的常见用途，不替代识别假设与估计方法。该模块仅提供矩阵、抽样、设计表、折编号与分层结果，不拟合外部因果估计器，也不为无后验抽样的模型生成区间。
 
 ```python
 import tbci
@@ -856,7 +882,7 @@ pytbci 不捆绑 embedding 编码器或大语言模型评分器，外部生成�
 
 ## 8. 示例与模板数据集
 
-`examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 13 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
+`examples/data/zh_template.csv` 与 `examples/data/en_template.csv` 各含 480 行，每行对应一篇文本，80 个单元乘 6 个时期构成平衡面板。字段覆盖 46 个主题模型与全部因果学习模型的调试输入。字段含义、来源与真实性限制见 `examples/README.md`。
 
 | 文件 | 来源与预处理 | 结构 |
 | --- | --- | --- |
@@ -937,7 +963,7 @@ frame = viz.topic_health(m).to_frame()
 print(frame[["topic", "flag"]])
 ```
 
-可选依赖未安装时，`tbci.viz` 的数值表接口仍可使用，绘图接口会提示安装 `viz` 依赖组。当前面板包括主题词项条形图、主题词云、词项概率直方图、主题气泡图、主题文档数量直方图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、动态模型词项演化、TopicsOverTime 时间密度、模型专属效应热图、主题系数条形图、情绪措辞差异、GDMR 连续响应、KeyATM 动态流行率、一致性前沿、K 寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。四个通用分布图仅读取 `topic_word` 与 `doc_topic`，适用于内置 13 个模型与外部主题模型。
+可选依赖未安装时，`tbci.viz` 的数值表接口仍可使用，绘图接口会提示安装 `viz` 依赖组。当前面板包括主题词项条形图、主题词云、词项概率直方图、主题气泡图、主题文档数量直方图、主题相似度、主题健康度、主题相关、分组流行率热力图、时间演化、文档地图、文档检查器、内容协变量视图、动态模型词项演化、TopicsOverTime 时间密度、模型专属效应热图、主题系数条形图、情绪措辞差异、GDMR 连续响应、KeyATM 动态流行率、一致性前沿、K 寻优曲线、交叉验证图、效应森林图、置换检验图、七类计量因果图与 `Dashboard` 组合图版。四个通用分布图仅读取 `topic_word` 与 `doc_topic`，适用于内置 46 个模型与外部主题模型。
 
 ![主题词云](docs/images/word_cloud.png)
 

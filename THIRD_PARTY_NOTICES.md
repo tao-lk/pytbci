@@ -177,3 +177,16 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 - causal-learn，MIT：作为 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则的概念与结果参考；`discovery.py` 为独立 NumPy 实现，完整适配副本位于 `tbci.causallearn`。
 - Tigramite，GPL-3：许可证不兼容，不复制。
 - CausalPFN，自定义许可证：许可边界不清且依赖 PyTorch，不复制。
+## topica
+
+- 版本与来源：topica 0.62.0，Apache-2.0 License。
+- 纳入范围：`src/` 中的主题模型 Rust 算法模块，包括 `nmf.rs`、`online_lda.rs`、`hdp.rs`、`mg_lda.rs`、`topical_ngrams.rs`、`rtm.rs`、`factorial_lda.rs`、`author_topic.rs`、`sits.rs`、`seeded.rs`、`guided_nmf.rs`、`labeled.rs`、`disclda.rs`、`gsdmm.rs`、`pt.rs`、`btm.rs`、`pa.rs`、`etm.rs`、`gaussian_lda.rs`、`keynmf.rs`、`fastopic.rs`、`infoctm.rs`、`etm_vae.rs`、`semantic_signal_separation.rs`、`top2vec.rs`、`bertopic.rs`、`cluster.rs`、`reduce.rs`、`represent.rs`、`knn.rs`、`hdbscan.rs`、`umap.rs`、`tlda.rs`，以及对应的 Python 绑定与纯 Python 模型 `AnchorLDA`、`AuthorRecipientTopic`、`TopicGPT` 的适配版本。
+- 修改内容：将模块统一接入 `tbci` 命名空间，移除冗余的 `LSA`、`HLDA` 与重复 `DETM` 绑定，保留单个 `DETM` 实现；为 `HDP`、`GSDMM`、`PT`、`SeededLDA`、`LabeledLDA`、`FASTopic`、`TensorLDA` 等拆分绑定文件；接入 `tbci` 的 `Corpus`、`CorpusBuilder` 流式语料、`tbci.shared.progress` 与 `tbci.viz` 能力描述符；`TopicGPT` 的 LLM 后端改为可选适配器，核心包不增加外部依赖。
+- 上游许可证：Apache License 2.0，详见上游仓库与顶层 `LICENSE`。
+
+## fast-bertopic
+
+- 版本与来源：fast-bertopic 0.0.1。
+- 纳入范围：经典无监督 `BERTopic` 流水线概念与接口约束，包括文档嵌入、降维、密度聚类与 c-TF-IDF 主题表示；仅保留经典无监督路径，不纳入多模态、动态、分层、引导式、零样本与外部嵌入后端扩展。
+- 修改内容：接入 `tbci` 的 NumPy 与 Rust 自包含实现，使用 `tbci.topics.BERTopic` 暴露，`topic_word` 明确标记为 c-TF-IDF 描述权重，并接入 `tbci.viz.capabilities` 的近似词项矩阵标记。
+- 上游许可证：Apache License 2.0。

@@ -345,11 +345,12 @@ dependencies = [
 
 [[package]]
 name = "pytbci"
-version = "0.4.2"
+version = "0.4.3"
 dependencies = [
  "bincode",
  "flate2",
  "matrixmultiply",
+ "ndarray",
  "numpy",
  "pyo3",
  "rand",

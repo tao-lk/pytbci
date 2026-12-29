@@ -1,6 +1,6 @@
 [package]
 name = "pytbci"
-version = "0.4.2"
+version = "0.4.3"
 edition = "2021"
 description = "Text-Based Causal Inference: text topic measurement and causal-learning adapters with a Rust core"
 license = "Apache-2.0"
@@ -31,10 +31,13 @@ matrixmultiply = { version = "0.3", features = ["threading"] }
 
 pyo3 = { version = "0.22", features = ["abi3-py38"], optional = true }
 numpy = { version = "0.22", optional = true }
+ndarray = { version = "0.16", optional = true }
 flate2 = { version = "1", optional = true }
 
 [features]
-python = ["dep:pyo3", "dep:numpy", "dep:flate2", "pyo3/extension-module"]
+python = ["dep:pyo3", "dep:numpy", "dep:flate2", "pyo3/extension-module", "umap"]
+umap = ["dep:ndarray"]
+tsne = []
 
 [profile.release]
 lto = true

@@ -14,10 +14,17 @@ from .shared.runtime import (
     available_memory_bytes,
 )
 from .shared.design import one_hot, spline, interaction
-from . import shared, core, design, measure, causal
+from . import shared, core, design, measure, causal, topics
 from .core import STM, KeyATM, STS
 from .design import DMR, GDMR, SAGE, DTM, DETM, TopicsOverTime
 from .measure import LDA, CTM, Scholar, SupervisedLDA
+from .topics import (
+    OnlineLDA, ProdLDA, HDP, NMF, AnchorLDA, PolylingualLDA, MGLDA,
+    TopicalNGrams, TensorLDA, RTM, FactorialLDA, AuthorTopic, AuthorRecipientTopic,
+    SITS, SeededLDA, GuidedNMF, LabeledLDA, DiscLDA, GSDMM, PT, BTM, PA,
+    ETM, GaussianLDA, KeyNMF, FASTopic, CombinedTM, ZeroShotTM, InfoCTM,
+    BERTopic, Top2Vec, SemanticSignalSeparation, TopicGPT,
+)
 
 # 随包分发的 skill 在导入时按版本同步到用户目录，写盘失败不能影响建模
 try:
@@ -63,9 +70,15 @@ __all__ = [
     "Corpus", "CorpusBuilder", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
     "LDA", "STM", "CTM", "DMR", "GDMR", "SAGE", "DTM", "DETM",
     "TopicsOverTime", "KeyATM", "STS", "Scholar", "SupervisedLDA",
+    "OnlineLDA", "ProdLDA", "HDP", "NMF", "AnchorLDA", "PolylingualLDA",
+    "MGLDA", "TopicalNGrams", "TensorLDA", "RTM", "FactorialLDA", "AuthorTopic",
+    "AuthorRecipientTopic", "SITS", "SeededLDA", "GuidedNMF", "LabeledLDA",
+    "DiscLDA", "GSDMM", "PT", "BTM", "PA", "ETM", "GaussianLDA", "KeyNMF",
+    "FASTopic", "CombinedTM", "ZeroShotTM", "InfoCTM", "BERTopic", "Top2Vec",
+    "SemanticSignalSeparation", "TopicGPT",
     "from_dataframe", "align", "one_hot", "progress", "blas_threads",
     "blas_thread_count", "available_memory_bytes",
-    "core", "design", "measure", "causal", "shared",
+    "core", "design", "measure", "causal", "shared", "topics",
 ]
 
 
