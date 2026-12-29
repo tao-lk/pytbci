@@ -83,6 +83,22 @@ from .heterogeneity import (
     subgroup_effects,
 )
 from .iv import FirstStageResults, IV2SLS, IVResult
+from .design_diagnostics import (
+    DIDPretrendSensitivity,
+    RDDesignDiagnostics,
+    RDDesignRow,
+    RDDensityResult,
+    did_placebo_time,
+    did_placebo_unit,
+    did_pretrend_sensitivity,
+    matched_sample_data,
+    rd_balance_test,
+    rd_density_test,
+    rd_placebo_test,
+    rd_sensitivity,
+    to_lavaan_csv,
+    to_semopy_data,
+)
 from .iv_diagnostics import (
     ARConfidenceSet,
     ARTestResult,
@@ -183,6 +199,11 @@ __all__ = [
     "FirstStageFResult", "EffectiveFResult", "ARTestResult",
     "ARConfidenceSet", "SarganResult", "DirectEffectSensitivity",
     "IVDiagnosticsResult", "DMLIVDiagnostics", "DMLIVSensitivityResult",
+    "did_pretrend_sensitivity", "did_placebo_time", "did_placebo_unit",
+    "rd_density_test", "rd_balance_test", "rd_placebo_test", "rd_sensitivity",
+    "matched_sample_data", "to_semopy_data", "to_lavaan_csv",
+    "DIDPretrendSensitivity", "RDDensityResult", "RDDesignRow",
+    "RDDesignDiagnostics",
     "vif", "condition_number", "design_diagnostics", "DesignDiagnostics",
     "balance_table", "overlap_diagnostics", "OverlapResult",
     "as_arrays", "to_dataframe", "to_result_dict", "ExternalResult",

@@ -878,7 +878,8 @@ class MatchResult(object):
 
     def __init__(self, *, estimate, se, matched_treated, matched_control,
                  match_weights, controls_per_treated, n_treated_input,
-                 n_dropped, caliper, k, replace, balance):
+                 n_dropped, caliper, k, replace, balance, n_obs=None,
+                 treat=None, treated_indices=None):
         self.estimate = float(estimate)
         self.att = self.estimate
         self.se = float(se)
@@ -900,6 +901,67 @@ class MatchResult(object):
         self.k = int(k)
         self.replace = bool(replace)
         self.balance = None if balance is None else np.asarray(balance, dtype=np.float64)
+        indices = [self.matched_treated, self.matched_control]
+        inferred = int(max((int(np.max(idx)) for idx in indices if idx.size), default=-1)) + 1
+        self.n_obs = inferred if n_obs is None else int(n_obs)
+        self.treat_input = None if treat is None else np.asarray(treat, dtype=np.float64).reshape(-1)
+        if treated_indices is None:
+            self.treated_indices = np.arange(self.n_obs, dtype=np.int64)[
+                self.treat_input == 1.0
+            ] if self.treat_input is not None else np.arange(self.n_obs, dtype=np.int64)
+        else:
+            self.treated_indices = np.asarray(treated_indices, dtype=np.int64)
+        if self.treat_input is not None and self.treat_input.shape[0] != self.n_obs:
+            raise ValueError("treat must have one entry per observation")
+        if self.controls_per_treated.shape[0] != self.n_matched:
+            raise ValueError("controls_per_treated must match matched_treated")
+        if int(np.sum(self.controls_per_treated)) != int(self.matched_control.shape[0]):
+            raise ValueError("matched_control must contain controls_per_treated entries per pair")
+        self.pair_id = np.arange(1, self.n_matched + 1, dtype=np.int64)
+        control_pair = np.repeat(self.pair_id, self.controls_per_treated)
+        self.control_pair_id = control_pair
+        self.matched_mask = np.zeros(self.n_obs, dtype=bool)
+        self.matched_mask[self.matched_treated] = True
+        self.matched_mask[self.matched_control] = True
+        unit_weights = np.zeros(self.n_obs, dtype=np.float64)
+        if self.n_matched > 0:
+            unit_weights[self.matched_treated] = 1.0 / float(self.n_matched)
+        control_counts = np.bincount(self.matched_control, minlength=self.n_obs).astype(np.float64)
+        total_controls = float(np.sum(control_counts))
+        if total_controls > 0.0:
+            unit_weights += control_counts / total_controls
+        self.weights = unit_weights
+
+    @property
+    def match_pairs(self):
+        pair_id = np.repeat(self.pair_id, self.controls_per_treated)
+        treated_index = np.repeat(self.matched_treated, self.controls_per_treated)
+        control_slot = np.concatenate([
+            np.arange(1, int(count) + 1, dtype=np.int64)
+            for count in self.controls_per_treated.tolist()
+        ]) if self.n_matched > 0 else np.empty(0, dtype=np.int64)
+        return {
+            "pair_id": pair_id,
+            "treated_index": treated_index,
+            "control_index": self.matched_control.copy(),
+            "control_slot": control_slot,
+        }
+
+    def balance_table(self, covariates, *, columns=None, threshold=0.1):
+        """Weighted balance table on the original sample using ATT weights."""
+        if self.treat_input is None:
+            raise ValueError("treat input is required for balance_table")
+        from .diagnostics import balance_table as _balance_table
+        return _balance_table(
+            covariates, self.treat_input, weights=self.weights,
+            columns=columns, threshold=threshold,
+        )
+
+    def matched_indices(self):
+        indices = np.unique(np.concatenate([
+            self.matched_treated, self.matched_control,
+        ])) if self.matched_control.size else np.unique(self.matched_treated)
+        return indices
 
     def conf_int(self, level=0.95):
         crit = normal_ppf(0.5 + float(level) / 2.0)
@@ -1018,7 +1080,8 @@ def nearest_neighbor_match(y, treat, score, *, k=1, caliper=None, replace=True,
             controls_per_treated=controls_per,
             n_treated_input=int(treated_idx.size),
             n_dropped=int(treated_idx.size - n_matched), caliper=caliper, k=k,
-            replace=bool(replace), balance=balance,
+            replace=bool(replace), balance=balance, n_obs=n, treat=t_arr,
+            treated_indices=treated_idx,
         )
 
     used = np.zeros(n, dtype=bool)
@@ -1082,5 +1145,6 @@ def nearest_neighbor_match(y, treat, score, *, k=1, caliper=None, replace=True,
         match_weights=np.ones(matched_c.shape[0], dtype=np.float64) / float(k),
         controls_per_treated=controls_per, n_treated_input=int(treated_idx.size),
         n_dropped=int(treated_idx.size - n_matched), caliper=caliper, k=k,
-        replace=bool(replace), balance=balance,
+        replace=bool(replace), balance=balance, n_obs=n, treat=t_arr,
+        treated_indices=treated_idx,
     )

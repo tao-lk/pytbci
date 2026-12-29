@@ -133,6 +133,28 @@ CAPABILITY_REGISTRY = {
             "DML sensitivity for PLIV and IIVM",
         ],
     },
+    "design_diagnostics": {
+        "module": "tbci.empirical.design_diagnostics",
+        "entry_points": [
+            "did_pretrend_sensitivity", "did_placebo_time", "did_placebo_unit",
+            "rd_density_test", "rd_balance_test", "rd_placebo_test",
+            "rd_sensitivity", "matched_sample_data", "to_semopy_data",
+            "to_lavaan_csv",
+        ],
+        "supported": [
+            "TWFE event-study pre-trend tests, linear extrapolation and drop-one-period sensitivity",
+            "DID pseudo-time and pseudo-unit placebo tests with clustered TWFE",
+            "local binomial running-variable symmetry diagnostic",
+            "RD covariate balance, placebo cutoffs, bandwidth and donut grids",
+            "matching pair ids, control pair ids, matched mask and normalized ATT weights",
+            "matched-sample export to semopy DataFrame and lavaan CSV",
+        ],
+        "refused": [
+            "RD balance or placebo cutoffs equal to the true cutoff",
+            "density diagnostic inside an empty bandwidth window",
+            "matching export from a non-MatchResult object",
+        ],
+    },
     "iv_diagnostics": {
         "module": "tbci.empirical.iv_diagnostics",
         "entry_points": [

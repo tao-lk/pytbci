@@ -38,7 +38,7 @@ if str(ROOT / "python") not in sys.path:
 
 GROUPS = ("learners", "iv", "panel", "aipw", "dml", "meta",
           "staggered", "synth", "discovery", "sensitivity", "heterogeneity",
-          "placebo", "iv_diagnostics")
+          "placebo", "iv_diagnostics", "design_diagnostics")
 
 
 def _add_path(path, prepend=False):
@@ -2327,6 +2327,466 @@ def run_iv_diagnostics(rec, paths=None):
                 reason="%s: %s" % (type(exc).__name__, exc))
 
 
+def _design_did_data(seed=20241231, n_entities=40, n_periods=6):
+    rng = np.random.default_rng(seed)
+    entity = np.repeat(np.arange(n_entities), n_periods)
+    time = np.tile(np.arange(n_periods, dtype=float), n_entities)
+    treated_entity = np.arange(n_entities) % 2 == 0
+    event_time = np.repeat(np.where(treated_entity, 4.0, np.nan), n_periods)
+    treat_post = ((time >= 4.0) & treated_entity.repeat(n_periods)).astype(float)
+    entity_effect = np.repeat(rng.normal(scale=0.8, size=n_entities), n_periods)
+    y = (entity_effect + 0.3 * time + 0.2 * (time < 4.0) * treated_entity.repeat(n_periods)
+         + 1.5 * treat_post + rng.normal(scale=0.3, size=entity.size))
+    return y, entity, time, event_time, treat_post
+
+
+def _design_rd_data(seed=17, n=260):
+    rng = np.random.default_rng(seed)
+    x = rng.uniform(-1.0, 1.0, n)
+    cov = np.column_stack([
+        0.5 * x + rng.normal(scale=0.6, size=n),
+        x ** 2 + rng.normal(scale=0.3, size=n),
+    ])
+    y = 1.0 + 2.0 * x + 1.5 * (x >= 0.0) + rng.normal(scale=0.4, size=n)
+    return y, x, cov
+
+
+def _design_did_r_reference(y, entity, time, event_time):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    with tempfile.TemporaryDirectory() as tmpdir:
+        data_path = Path(tmpdir) / "did.csv"
+        rows = ["y,entity,time,event_time"]
+        for i in range(len(y)):
+            ev = "NA" if not np.isfinite(event_time[i]) else "%.17g" % event_time[i]
+            rows.append("%.17g,%d,%.17g,%s" % (y[i], int(entity[i]), time[i], ev))
+        data_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+d <- read.csv('__DATA__')
+d$rel <- ifelse(is.na(d$event_time), NA, d$time - d$event_time)
+d$rel <- ifelse(is.na(d$rel), NA, pmin(pmax(d$rel, -3), 2))
+event_fit <- function(dsub) {
+    vals <- sort(unique(dsub$rel[!is.na(dsub$rel)]))
+    vals <- vals[abs(vals + 1) > 1e-8]
+    dm <- data.frame(y = dsub$y, entity = factor(dsub$entity),
+        time = factor(dsub$time))
+    nms <- character(0)
+    for (v in vals) {
+        nm <- paste0('rel_', gsub('-', 'm', format(v)))
+        dm[[nm]] <- ifelse(!is.na(dsub$rel) & abs(dsub$rel - v) < 1e-8, 1, 0)
+        nms <- c(nms, nm)
+    }
+    fml <- as.formula(paste('y ~', paste(c('factor(entity)', 'factor(time)', nms), collapse = ' + ')))
+    full <- lm(fml, data = dm)
+    pre <- nms[vals < -1]
+    if (length(pre) > 0) {
+        fml_r <- as.formula(paste('y ~', paste(c('factor(entity)', 'factor(time)', setdiff(nms, pre)), collapse = ' + ')))
+        restricted <- lm(fml_r, data = dm)
+        a <- anova(restricted, full)
+        stat <- a[['F']][2]
+        pv <- a[['Pr(>F)']][2]
+    } else {
+        stat <- NA
+        pv <- NA
+    }
+    list(full = full, stat = stat, pv = pv, vals = vals, nms = nms)
+}
+base <- event_fit(d)
+b <- coef(base$full)
+cat(sprintf('did\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    base$stat, base$pv, b[['rel_m3']], b[['rel_m2']],
+    b[['rel_0']], b[['rel_1']], base$vals[1], length(base$vals)))
+pre_d <- c(-3 - (-1), -2 - (-1))
+pre_c <- c(b[['rel_m3']], b[['rel_m2']])
+slope <- sum(pre_d * pre_c) / sum(pre_d^2)
+raw_post <- mean(c(b[['rel_0']], b[['rel_1']]))
+adj_post <- mean(c(b[['rel_0']] - slope * (0 - (-1)),
+    b[['rel_1']] - slope * (1 - (-1))))
+cat(sprintf('trend\\t%.17g\\t%.17g\\t%.17g\\n', slope, raw_post, adj_post))
+for (dt in c(-3, -2)) {
+    keep <- is.na(d$rel) | abs(d$rel - dt) > 1e-8
+    sub <- event_fit(d[keep, ])
+    cat(sprintf('drop\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', dt, sub$stat, sub$pv, sum(keep)))
+}
+"""
+        code = code.replace("__DATA__", data_path.as_posix())
+        script_path = Path(tmpdir) / "did.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)], capture_output=True, text=True, timeout=120
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {"drop": []}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] == "did":
+            vals = [float(v) for v in parts[1:]]
+            parsed.update({
+                "pretrend_stat": vals[0], "pretrend_pvalue": vals[1],
+                "coefficients": vals[2:6], "first_rel": vals[6],
+                "n_terms": vals[7],
+            })
+        elif parts[0] == "trend":
+            vals = [float(v) for v in parts[1:]]
+            parsed.update({
+                "pre_slope": vals[0], "raw_post_average": vals[1],
+                "adjusted_post_average": vals[2],
+            })
+        elif parts[0] == "drop":
+            vals = [float(v) for v in parts[1:]]
+            parsed["drop"].append({
+                "dropped_relative_time": vals[0], "pretrend_stat": vals[1],
+                "pretrend_pvalue": vals[2], "nobs": vals[3],
+            })
+    return parsed
+
+
+def _design_rd_r_reference(y, x, cov):
+    rscript = _find_rscript()
+    if rscript is None:
+        return None
+    with tempfile.TemporaryDirectory() as tmpdir:
+        data_path = Path(tmpdir) / "rd.csv"
+        rows = ["y,x,c1,c2"]
+        for i in range(len(y)):
+            rows.append("%.17g,%.17g,%.17g,%.17g" % (
+                y[i], x[i], cov[i, 0], cov[i, 1]
+            ))
+        data_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+        code = """
+.libPaths(c('__RLIB__', .libPaths()))
+suppressPackageStartupMessages(library(rdrobust))
+d <- read.csv('__DATA__')
+fit_one <- function(yv, xv, cval, hleft, hright) {
+    fit <- rdrobust::rdrobust(yv, xv, c = cval, p = 1, q = 2,
+        h = c(hleft, hright), b = c(hleft, hright),
+        kernel = 'triangular', vce = 'hc1', masspoints = 'adjust')
+    e <- fit$Estimate
+    c(e[1, "tau.bc"], e[1, "se.rb"], fit$pv[3], fit$ci[3, 1], fit$ci[3, 2])
+}
+v <- fit_one(d$y, d$x, 0, 0.6, 0.6)
+cat(sprintf('main\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', v[1], v[2], v[3], v[4], v[5]))
+v <- fit_one(d$y, d$x, 0.4, 0.4, 0.4)
+cat(sprintf('placebo\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', v[1], v[2], v[3], v[4], v[5]))
+v <- fit_one(d$c1, d$x, 0, 0.6, 0.6)
+cat(sprintf('balance\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', v[1], v[2], v[3], v[4], v[5]))
+v <- fit_one(d$y, d$x, 0, 0.45, 0.6)
+cat(sprintf('scaled\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n', v[1], v[2], v[3], v[4], v[5]))
+"""
+        code = code.replace("__RLIB__", (ROOT / ".upstream_deps" / "r_lib").as_posix()).replace(
+            "__DATA__", data_path.as_posix()
+        )
+        script_path = Path(tmpdir) / "rd.R"
+        script_path.write_text(code + "\n", encoding="utf-8")
+        completed = subprocess.run(
+            [rscript, str(script_path)], capture_output=True, text=True, timeout=180
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+    parsed = {}
+    for line in completed.stdout.splitlines():
+        parts = line.strip().split("\t")
+        if not parts or not parts[0]:
+            continue
+        if parts[0] in ("main", "placebo", "balance", "scaled"):
+            vals = [float(v) for v in parts[1:]]
+            parsed[parts[0]] = {
+                "estimate": vals[0], "std_error": vals[1],
+                "pvalue": vals[2], "ci_lower": vals[3], "ci_upper": vals[4],
+            }
+    return parsed
+
+
+def run_design_diagnostics(rec, paths=None):
+    from tbci.empirical import (
+        did_placebo_time, did_placebo_unit, did_pretrend_sensitivity,
+        matched_sample_data, nearest_neighbor_match, rd_balance_test,
+        rd_density_test, rd_placebo_test, rd_sensitivity, to_lavaan_csv,
+    )
+
+    y, entity, time, event_time, treatment = _design_did_data()
+    did_res = did_pretrend_sensitivity(
+        y, entity, time, event_time, window=(-3, 2), reference=-1,
+        cov_type="nonrobust", clusters=None, cluster_entity=False,
+        cluster_time=False, group_debias=False, debiased=True,
+    )
+    try:
+        did_ref = _design_did_r_reference(y, entity, time, event_time)
+    except Exception as exc:
+        did_ref = None
+        rec.add("design_diagnostics", "did_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    if did_ref is None:
+        if not rec.cases or rec.cases[-1]["case"] != "did_r":
+            rec.add("design_diagnostics", "did_r", "skip",
+                    reason="Rscript is unavailable")
+    else:
+        rec.compare(
+            "design_diagnostics", "did_pretrend_r",
+            {
+                "pretrend_stat": did_res.pretrend_stat,
+                "pretrend_pvalue": did_res.pretrend_pvalue,
+                "coefficients": did_res.coefficients,
+            },
+            {
+                "pretrend_stat": did_ref["pretrend_stat"],
+                "pretrend_pvalue": did_ref["pretrend_pvalue"],
+                "coefficients": did_ref["coefficients"],
+            },
+            ["pretrend_stat", "pretrend_pvalue", "coefficients"],
+            atol=1e-9, rtol=1e-8,
+            details={"reference": "R lm with entity and time factors, anova F test"},
+        )
+        rec.compare(
+            "design_diagnostics", "did_linear_trend_r",
+            {
+                "pre_slope": did_res.pre_slope,
+                "raw_post_average": did_res.raw_post_average,
+                "adjusted_post_average": did_res.adjusted_post_average,
+            },
+            {
+                "pre_slope": did_ref["pre_slope"],
+                "raw_post_average": did_ref["raw_post_average"],
+                "adjusted_post_average": did_ref["adjusted_post_average"],
+            },
+            ["pre_slope", "raw_post_average", "adjusted_post_average"],
+            atol=1e-10, rtol=1e-9,
+            details={"formula": "slope anchored at reference period; linear post adjustment"},
+        )
+        ours_drop = {
+            row["dropped_relative_time"]: row for row in did_res.drop_one
+        }
+        for ref_row in did_ref["drop"]:
+            key = ref_row["dropped_relative_time"]
+            row = ours_drop.get(key)
+            if row is None:
+                continue
+            rec.compare(
+                "design_diagnostics", "did_drop_%g_r" % key,
+                {
+                    "pretrend_stat": row["pretrend_stat"],
+                    "pretrend_pvalue": row["pretrend_pvalue"],
+                    "nobs": float(row["nobs"]),
+                },
+                {
+                    "pretrend_stat": ref_row["pretrend_stat"],
+                    "pretrend_pvalue": ref_row["pretrend_pvalue"],
+                    "nobs": ref_row["nobs"],
+                },
+                ["pretrend_stat", "pretrend_pvalue", "nobs"],
+                atol=1e-9, rtol=1e-8,
+                details={"reference": "R lm on dropped-period subsample"},
+            )
+    did_time = did_placebo_time(y, entity, time, treatment, n_rep=19, seed=7)
+    did_unit = did_placebo_unit(y, entity, time, treatment, n_rep=19, seed=7)
+    rec.compare(
+        "design_diagnostics", "did_placebo_schemes",
+        {
+            "time_success": float(did_time.n_success),
+            "time_fail": float(did_time.n_fail),
+            "unit_success": float(did_unit.n_success),
+            "unit_fail": float(did_unit.n_fail),
+            "time_observed": did_time.observed,
+            "unit_observed": did_unit.observed,
+        },
+        {
+            "time_success": 19.0, "time_fail": 0.0,
+            "unit_success": 19.0, "unit_fail": 0.0,
+            "time_observed": did_time.observed,
+            "unit_observed": did_time.observed,
+        },
+        ["time_success", "time_fail", "unit_success", "unit_fail",
+         "time_observed", "unit_observed"],
+        atol=1e-12, rtol=0.0,
+        details={"check": "both DID schemes share the TWFE observed estimate"},
+    )
+
+    rng = np.random.default_rng(17)
+    x_rd = rng.uniform(-1.0, 1.0, 400)
+    density = rd_density_test(x_rd, cutoff=0.0, bandwidth=0.25)
+    try:
+        rscript = _find_rscript()
+        if rscript is None:
+            raise RuntimeError("Rscript unavailable")
+        with tempfile.TemporaryDirectory() as tmpdir:
+            data_path = Path(tmpdir) / "density.csv"
+            data_path.write_text(
+                "x\n" + "\n".join("%.17g" % v for v in x_rd) + "\n",
+                encoding="utf-8",
+            )
+            code = """
+d <- read.csv('__DATA__')
+h <- 0.25
+left <- sum(d$x >= -h & d$x < 0)
+right <- sum(d$x >= 0 & d$x <= h)
+p <- binom.test(right, left + right, 0.5)$p.value
+z <- (right - 0.5 * (left + right)) / sqrt(0.25 * (left + right))
+cat(sprintf('density\\t%.17g\\t%.17g\\t%.17g\\n', left, right, p))
+"""
+            code = code.replace("__DATA__", data_path.as_posix())
+            script_path = Path(tmpdir) / "density.R"
+            script_path.write_text(code + "\n", encoding="utf-8")
+            completed = subprocess.run(
+                [rscript, str(script_path)], capture_output=True, text=True, timeout=120
+            )
+            if completed.returncode != 0:
+                raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+        parts = completed.stdout.strip().split("\t")
+        density_ref = {
+            "n_left": float(parts[1]), "n_right": float(parts[2]),
+            "pvalue": float(parts[3]),
+        }
+        rec.compare(
+            "design_diagnostics", "rd_density_r",
+            {
+                "n_left": float(density.n_left),
+                "n_right": float(density.n_right),
+                "pvalue": density.pvalue,
+            },
+            density_ref,
+            ["n_left", "n_right", "pvalue"],
+            atol=1e-12, rtol=1e-12,
+            details={"reference": "R binom.test(k, n, 0.5) exact two-sided"},
+        )
+    except Exception as exc:
+        rec.add("design_diagnostics", "rd_density_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+
+    y_rd, x_rd, cov_rd = _design_rd_data()
+    main_rd = rd_sensitivity(
+        y_rd, x_rd, base_bandwidth=(0.6, 0.6),
+        bandwidth_multipliers=(1.0,), donuts=(0.0,),
+    ).rows[0]
+    scaled_rd = rd_sensitivity(
+        y_rd, x_rd, base_bandwidth=(0.6, 0.8),
+        bandwidth_multipliers=(0.75,), donuts=(0.0,),
+    ).rows[0]
+    placebo_rd = rd_placebo_test(y_rd, x_rd, [0.4], cutoff=0.0, bandwidth=0.4).rows[0]
+    balance_rd = rd_balance_test(
+        cov_rd, x_rd, cutoff=0.0, bandwidth=0.6, covariate_names=["c1", "c2"]
+    ).rows[0]
+    try:
+        rd_ref = _design_rd_r_reference(y_rd, x_rd, cov_rd)
+    except Exception as exc:
+        rd_ref = None
+        rec.add("design_diagnostics", "rd_r", "skip",
+                reason="%s: %s" % (type(exc).__name__, exc))
+    if rd_ref is None:
+        if not rec.cases or rec.cases[-1]["case"] != "rd_r":
+            rec.add("design_diagnostics", "rd_r", "skip",
+                    reason="Rscript or rdrobust unavailable")
+    else:
+        for case, ours, key in (
+            ("rd_main_r", main_rd, "main"),
+            ("rd_scaled_bandwidth_r", scaled_rd, "scaled"),
+            ("rd_placebo_r", placebo_rd, "placebo"),
+            ("rd_balance_r", balance_rd, "balance"),
+        ):
+            rec.compare(
+                "design_diagnostics", case,
+                {
+                    "estimate": ours.estimate,
+                    "std_error": ours.std_error,
+                    "pvalue": ours.pvalue,
+                    "ci_lower": ours.ci_lower,
+                    "ci_upper": ours.ci_upper,
+                },
+                rd_ref[key],
+                ["estimate", "std_error", "pvalue", "ci_lower", "ci_upper"],
+                atol=1e-8, rtol=1e-7,
+                details={"reference": "R rdrobust fixed bandwidth, HC1"},
+            )
+
+    rng = np.random.default_rng(303)
+    n = 80
+    treat = (rng.uniform(size=n) < 0.45).astype(float)
+    treat[:4] = [0.0, 1.0, 0.0, 1.0]
+    score = np.clip(0.3 + 0.4 * treat + rng.normal(scale=0.1, size=n), 0.01, 0.99)
+    y_psm = 1.2 + 2.1 * treat + rng.normal(scale=0.8, size=n)
+    cov_psm = rng.normal(size=(n, 2))
+    match = nearest_neighbor_match(
+        y_psm, treat, score, k=2, replace=True, covariates=cov_psm,
+        columns=["c1", "c2"],
+    )
+    sample = matched_sample_data(
+        match, y_psm, treat, cov_psm, covariates_names=["c1", "c2"],
+        outcome_name="outcome", treat_name="treatment",
+    )
+    with tempfile.TemporaryDirectory() as tmpdir:
+        csv_path = Path(tmpdir) / "matched.csv"
+        to_lavaan_csv(
+            match, y_psm, treat, cov_psm, str(csv_path),
+            covariates_names=["c1", "c2"], outcome_name="outcome",
+            treat_name="treatment",
+        )
+        try:
+            rscript = _find_rscript()
+            if rscript is None:
+                raise RuntimeError("Rscript unavailable")
+            code = """
+d <- read.csv('__CSV__')
+wt <- sum(d$psm_weight[d$treatment == 1])
+wc <- sum(d$psm_weight[d$treatment == 0])
+mt <- weighted.mean(d$outcome, d$psm_weight * (d$treatment == 1))
+mc <- weighted.mean(d$outcome, d$psm_weight * (d$treatment == 0))
+w1 <- weighted.mean(d$c1, d$psm_weight * (d$treatment == 1))
+w0 <- weighted.mean(d$c1, d$psm_weight * (d$treatment == 0))
+cat(sprintf('psm\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\t%.17g\\n',
+    nrow(d), wt, wc, mt, mc, mt - mc, w1 - w0))
+"""
+            code = code.replace("__CSV__", csv_path.as_posix())
+            script_path = Path(tmpdir) / "psm.R"
+            script_path.write_text(code + "\n", encoding="utf-8")
+            completed = subprocess.run(
+                [rscript, str(script_path)], capture_output=True, text=True, timeout=120
+            )
+            if completed.returncode != 0:
+                raise RuntimeError(completed.stderr.strip() or completed.stdout.strip())
+            parts = completed.stdout.strip().split("\t")
+            ref_psm = {
+                "nobs": float(parts[1]),
+                "treated_weight_sum": float(parts[2]),
+                "control_weight_sum": float(parts[3]),
+                "treated_mean": float(parts[4]),
+                "control_mean": float(parts[5]),
+                "att": float(parts[6]),
+                "c1_weighted_diff": float(parts[7]),
+            }
+            mask_t = sample["treatment"] == 1.0
+            mask_c = sample["treatment"] == 0.0
+            w = sample["psm_weight"]
+            ours_psm = {
+                "nobs": float(len(sample["row_index"])),
+                "treated_weight_sum": float(w[mask_t].sum()),
+                "control_weight_sum": float(w[mask_c].sum()),
+                "treated_mean": float(np.average(sample["outcome"][mask_t], weights=w[mask_t])),
+                "control_mean": float(np.average(sample["outcome"][mask_c], weights=w[mask_c])),
+                "att": float(
+                    np.average(sample["outcome"][mask_t], weights=w[mask_t])
+                    - np.average(sample["outcome"][mask_c], weights=w[mask_c])
+                ),
+                "c1_weighted_diff": float(
+                    np.average(sample["c1"][mask_t], weights=w[mask_t])
+                    - np.average(sample["c1"][mask_c], weights=w[mask_c])
+                ),
+            }
+            rec.compare(
+                "design_diagnostics", "psm_export_weights_r",
+                ours_psm, ref_psm,
+                ["nobs", "treated_weight_sum", "control_weight_sum",
+                 "treated_mean", "control_mean", "att", "c1_weighted_diff"],
+                atol=1e-11, rtol=1e-10,
+                details={"reference": "R weighted.mean on exported matched CSV"},
+            )
+        except Exception as exc:
+            rec.add("design_diagnostics", "psm_export_weights_r", "skip",
+                    reason="%s: %s" % (type(exc).__name__, exc))
+
+
 def build_parser():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -2378,6 +2838,8 @@ def main(argv=None):
         run_placebo(rec, paths)
     if "iv_diagnostics" in selected:
         run_iv_diagnostics(rec, paths)
+    if "design_diagnostics" in selected:
+        run_design_diagnostics(rec, paths)
     report = rec.report()
     if args.json:
         text = json.dumps(report, indent=2, sort_keys=True) + "\n"

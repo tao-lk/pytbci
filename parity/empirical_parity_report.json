@@ -2372,15 +2372,398 @@
       },
       "rtol": 0.0,
       "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "did_pretrend_r",
+      "details": {
+        "reference": "R lm with entity and time factors, anova F test"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 6.5503158452884236e-15,
+      "metrics": {
+        "coefficients": {
+          "max_abs_diff": 2.123301534595612e-15,
+          "passed": true,
+          "threshold": 1.3976342241357744e-08
+        },
+        "pretrend_pvalue": {
+          "max_abs_diff": 6.5503158452884236e-15,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "pretrend_stat": {
+          "max_abs_diff": 1.6930901125533637e-15,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-10,
+      "case": "did_linear_trend_r",
+      "details": {
+        "formula": "slope anchored at reference period; linear post adjustment"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 1.5543122344752192e-15,
+      "metrics": {
+        "adjusted_post_average": {
+          "max_abs_diff": 1.5543122344752192e-15,
+          "passed": true,
+          "threshold": 1.4258335035606512e-09
+        },
+        "pre_slope": {
+          "max_abs_diff": 9.367506770274758e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-09
+        },
+        "raw_post_average": {
+          "max_abs_diff": 2.220446049250313e-16,
+          "passed": true,
+          "threshold": 1.390249555321716e-09
+        }
+      },
+      "rtol": 1e-09,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "did_drop_-3_r",
+      "details": {
+        "reference": "R lm on dropped-period subsample"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 5.140332604014475e-14,
+      "metrics": {
+        "nobs": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2.001e-06
+        },
+        "pretrend_pvalue": {
+          "max_abs_diff": 5.140332604014475e-14,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "pretrend_stat": {
+          "max_abs_diff": 2.5993096564036478e-14,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-09,
+      "case": "did_drop_-2_r",
+      "details": {
+        "reference": "R lm on dropped-period subsample"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 1.0028089469926726e-13,
+      "metrics": {
+        "nobs": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 2.201e-06
+        },
+        "pretrend_pvalue": {
+          "max_abs_diff": 9.825473767932635e-14,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        },
+        "pretrend_stat": {
+          "max_abs_diff": 1.0028089469926726e-13,
+          "passed": true,
+          "threshold": 1.1000000000000001e-08
+        }
+      },
+      "rtol": 1e-08,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "did_placebo_schemes",
+      "details": {
+        "check": "both DID schemes share the TWFE observed estimate"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 0.0,
+      "metrics": {
+        "time_fail": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "time_observed": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "time_success": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "unit_fail": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "unit_observed": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        },
+        "unit_success": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1e-12
+        }
+      },
+      "rtol": 0.0,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-12,
+      "case": "rd_density_r",
+      "details": {
+        "reference": "R binom.test(k, n, 0.5) exact two-sided"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 8.659739592076221e-15,
+      "metrics": {
+        "n_left": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 5.3000000000000004e-11
+        },
+        "n_right": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 6.199999999999999e-11
+        },
+        "pvalue": {
+          "max_abs_diff": 8.659739592076221e-15,
+          "passed": true,
+          "threshold": 2e-12
+        }
+      },
+      "rtol": 1e-12,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-08,
+      "case": "rd_main_r",
+      "details": {
+        "reference": "R rdrobust fixed bandwidth, HC1"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 9.992007221626409e-16,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 9.992007221626409e-16,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "ci_upper": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 1.6026197459223288e-07
+        },
+        "estimate": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.2746236681959468e-07
+        },
+        "pvalue": {
+          "max_abs_diff": 2.455692443516801e-25,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "std_error": {
+          "max_abs_diff": 3.608224830031759e-16,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        }
+      },
+      "rtol": 1e-07,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-08,
+      "case": "rd_scaled_bandwidth_r",
+      "details": {
+        "reference": "R rdrobust fixed bandwidth, HC1"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 9.547918011776346e-15,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 9.547918011776346e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "ci_upper": {
+          "max_abs_diff": 5.10702591327572e-15,
+          "passed": true,
+          "threshold": 1.5711119649519188e-07
+        },
+        "estimate": {
+          "max_abs_diff": 7.327471962526033e-15,
+          "passed": true,
+          "threshold": 1.2261353619390003e-07
+        },
+        "pvalue": {
+          "max_abs_diff": 9.135175889882499e-23,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "std_error": {
+          "max_abs_diff": 1.3322676295501878e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        }
+      },
+      "rtol": 1e-07,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-08,
+      "case": "rd_placebo_r",
+      "details": {
+        "reference": "R rdrobust fixed bandwidth, HC1"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 1.27675647831893e-14,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 1.27675647831893e-14,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "ci_upper": {
+          "max_abs_diff": 4.9404924595819466e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "estimate": {
+          "max_abs_diff": 8.881784197001252e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "pvalue": {
+          "max_abs_diff": 7.743805596760467e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "std_error": {
+          "max_abs_diff": 1.7486012637846216e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        }
+      },
+      "rtol": 1e-07,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-08,
+      "case": "rd_balance_r",
+      "details": {
+        "reference": "R rdrobust fixed bandwidth, HC1"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 4.385380947269368e-15,
+      "metrics": {
+        "ci_lower": {
+          "max_abs_diff": 4.385380947269368e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "ci_upper": {
+          "max_abs_diff": 3.774758283725532e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "estimate": {
+          "max_abs_diff": 2.7755575615628914e-16,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "pvalue": {
+          "max_abs_diff": 3.497202527569243e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        },
+        "std_error": {
+          "max_abs_diff": 1.7763568394002505e-15,
+          "passed": true,
+          "threshold": 1.0999999999999999e-07
+        }
+      },
+      "rtol": 1e-07,
+      "status": "pass"
+    },
+    {
+      "atol": 1e-11,
+      "case": "psm_export_weights_r",
+      "details": {
+        "reference": "R weighted.mean on exported matched CSV"
+      },
+      "group": "design_diagnostics",
+      "max_abs_diff": 8.881784197001252e-16,
+      "metrics": {
+        "att": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 1.7488439523488127e-10
+        },
+        "c1_weighted_diff": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "control_mean": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.6162965452765614e-10
+        },
+        "control_weight_sum": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        },
+        "nobs": {
+          "max_abs_diff": 0.0,
+          "passed": true,
+          "threshold": 4.21e-09
+        },
+        "treated_mean": {
+          "max_abs_diff": 8.881784197001252e-16,
+          "passed": true,
+          "threshold": 3.265140497625375e-10
+        },
+        "treated_weight_sum": {
+          "max_abs_diff": 2.220446049250313e-16,
+          "passed": true,
+          "threshold": 1.1000000000000001e-10
+        }
+      },
+      "rtol": 1e-10,
+      "status": "pass"
     }
   ],
   "counts": {
     "fail": 0,
-    "pass": 74,
+    "pass": 85,
     "skip": 0
   },
-  "elapsed_seconds": 19.48712396621704,
-  "generated_at": "2026-12-29T02:15:14.750525+00:00",
+  "elapsed_seconds": 21.651256322860718,
+  "generated_at": "2026-12-29T02:22:45.578278+00:00",
   "numpy": "2.4.6",
   "python": "3.12.3",
   "tbci_root": "E:\\pytorch\u6df1\u5ea6\u5b66\u4e60\\B\u81ea\u7136\u8bed\u8a00\u5904\u7406\\pytbci"

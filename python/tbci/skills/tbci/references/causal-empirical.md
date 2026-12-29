@@ -222,6 +222,17 @@ if is_unsupported(result):
 - `dml_iv_sensitivity` 比较学习器与折数配置，记录失败原因，不更改原始估计结果。
 - 诊断与弱工具稳健置信集是推断工具，不是新的识别策略；外部对照包括 R `ivmodel`、`ivreg` 与 StatsPAI。
 
+### 12. 设计诊断与 PSM 衔接
+
+`tbci.empirical.design_diagnostics` 提供 DiD 预趋势与伪时点/伪单位检验、RD 密度与协变量平衡和敏感性诊断，以及匹配样本到外部路径分析工具的导出接口。
+
+- `did_pretrend_sensitivity` 报告联合预趋势检验、参考期锚定的线性预趋势斜率、处理后相对期的线性外推调整均值与偏差调整量，并逐一删除处理前相对期后重新估计；端点归并开启时删除端点期会同时移除归并到该端点的观测。外推调整用于敏感性展示，不是正式的部分识别边界。
+- `did_placebo_time` 与 `did_placebo_unit` 以 `twfe_did` 作为单次估计器，分别按实体内伪时间轮换和平衡面板伪单位重分配调用 `placebo_test`。
+- `rd_density_test` 在截断点两侧对称窗口内统计左右样本数并给出精确双侧二项检验，采用与 R `binom.test` 一致的包含容差；该检验是局部对称诊断，不等同于完整 Cattaneo-Jansson-Ma 操纵检验。
+- `rd_balance_test`、`rd_placebo_test`、`rd_sensitivity` 复用 `rdrobust`，分别报告协变量断点跳跃、伪断点跳跃与带宽乘数及 donut 网格上的敏感性结果。
+- `matched_sample_data` 导出匹配样本唯一行与 ATT 权重；`to_semopy_data` 在 pandas 可用时返回 DataFrame；`to_lavaan_csv` 以标准库写出 CSV 供 R `lavaan` 等工具读取。`MatchResult.weights` 为处理组与对照组各总和为 1 的归一化 ATT 权重，`match_weights` 保留控制槽位 `1/k` 的旧口径。
+- 外部对照包括 R `lm`、`binom.test`、`rdrobust` 与读取导出 CSV 的加权统计，复现脚本为 `parity/run_empirical.py --group design_diagnostics`。
+
 ## 三、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。

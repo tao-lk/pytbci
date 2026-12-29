@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.1.0
+version: 0.1.1
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制或面板 DiD 时使用。
@@ -263,6 +263,7 @@ from tbci.empirical import OLS, WLS, IV2SLS, PanelOLS, twfe_did, rdrobust
 - 敏感性与异质性分析：`robustness_value`、`sensitivity_analysis`、`ovb_bounds`、`dml_sensitivity`、`interaction_test`、`subgroup_effects`、`cate_summary`、`gates`、`blp`。
 - 安慰剂与随机化推断：`placebo_test`、`negative_control_test`、`permutation_pvalue`。
 - 工具变量与 DML-IV 诊断：`first_stage_f`、`effective_f_test`、`ar_test`、`ar_confidence_set`、`sargan_test`、`direct_effect_sensitivity`、`iv_diagnostics`、`dml_iv_diagnostics`、`dml_iv_sensitivity`。
+- 设计诊断与 PSM 衔接：`did_pretrend_sensitivity`、`did_placebo_time`、`did_placebo_unit`、`rd_density_test`、`rd_balance_test`、`rd_placebo_test`、`rd_sensitivity`、`matched_sample_data`、`to_semopy_data`、`to_lavaan_csv`。
 - 交错 DiD、合成控制与因果发现：`callaway_santanna`、`sun_abraham`、`goodman_bacon`、`synthetic_control`、`pc_algorithm`。
 - 因果森林：`CausalForest`、`LinearMomentForest`。
 - 外部库结果转换：`as_arrays`、`to_dataframe`、`to_result_dict`、`from_statsmodels_result`、`from_linearmodels_result`、`from_statspai_result`、`to_external_result`、`to_statspai_result`。
