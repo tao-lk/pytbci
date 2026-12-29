@@ -186,12 +186,17 @@ class HeterogeneityPlot(Panel):
                 )
             else:
                 ax.plot(row["estimate"], i, "o", color=color, ms=5.5, zorder=3)
+            if row["estimate"] >= 0:
+                text_x = max(row["estimate"], row["high"]) + 0.035 * span
+                horizontal = "left"
+            else:
+                text_x = min(row["estimate"], row["low"]) - 0.035 * span
+                horizontal = "right"
             ax.text(
-                row["estimate"], i, f" {row['estimate']:+.3f}", va="center",
-                ha="left" if row["estimate"] >= 0 else "right",
-                fontsize=9.0, color=t["muted"], zorder=4,
+                text_x, i, f"{row['estimate']:+.3f}", va="center",
+                ha=horizontal, fontsize=9.0, color=t["muted"], zorder=4,
             )
-        ax.set_xlim(-span * 1.32, span * 1.32)
+        ax.set_xlim(-span * 1.48, span * 1.48)
         ax.set_ylim(-0.65, len(rows) - 0.35)
         ax.set_yticks(y)
         ax.set_yticklabels([row["term"] for row in rows], fontsize=9.6, color=t["ink_soft"])

@@ -251,8 +251,8 @@ class CausalGraphPlot(Panel):
 
         t = theme.tokens()
         ax = fig.subplots()
-        ax.set_xlim(0.0, 1.0)
-        ax.set_ylim(-0.02, 1.04)
+        ax.set_xlim(-0.08, 1.08)
+        ax.set_ylim(-0.06, 1.08)
         ax.set_axis_off()
         positions = self._positions
         for edge in self._edges:
@@ -264,24 +264,24 @@ class CausalGraphPlot(Panel):
             if kind == "directed":
                 patch = FancyArrowPatch(
                     source, target, arrowstyle="-|>", mutation_scale=11.5,
-                    color=t["primary"], lw=1.7, shrinkA=22, shrinkB=22,
+                    color=t["primary"], lw=1.7, shrinkA=9, shrinkB=9,
                     alpha=0.92, zorder=2,
                 )
             elif kind == "bidirected":
                 patch = FancyArrowPatch(
                     source, target, arrowstyle="<|-|>", mutation_scale=10.5,
-                    color=t["accent"], lw=1.5, shrinkA=22, shrinkB=22,
+                    color=t["accent"], lw=1.5, shrinkA=9, shrinkB=9,
                     alpha=0.92, zorder=2,
                 )
             elif kind == "circle":
                 patch = FancyArrowPatch(
                     source, target, arrowstyle="-", linestyle=(0, (4, 3)),
-                    color=t["muted"], lw=1.4, shrinkA=22, shrinkB=22, zorder=2,
+                    color=t["muted"], lw=1.4, shrinkA=9, shrinkB=9, zorder=2,
                 )
             else:
                 patch = FancyArrowPatch(
                     source, target, arrowstyle="-", linestyle=(0, (3, 2)),
-                    color=t["muted"], lw=1.4, shrinkA=22, shrinkB=22, zorder=1,
+                    color=t["muted"], lw=1.4, shrinkA=9, shrinkB=9, zorder=1,
                 )
             ax.add_patch(patch)
         for name, (x, y) in positions.items():

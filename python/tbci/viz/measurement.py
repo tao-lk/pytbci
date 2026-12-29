@@ -210,7 +210,7 @@ def _draw_paired(fig, rows, *, label_a, label_b, title, subtitle, xlabel):
     ax.plot([], [], "o", color=t["primary"], ms=5.6, lw=1.8, label=label_b)
     theme.auto_legend(ax, frameon=False, ncol=2)
     ax.set_xlim(-span * 1.25, span * 1.25)
-    ax.set_ylim(-0.65, len(rows) - 0.35)
+    ax.set_ylim(-0.65, len(rows) + 0.35)
     ax.set_yticks(y)
     ax.set_yticklabels([row["term"] for row in rows], fontsize=9.7, color=t["ink_soft"])
     ax.tick_params(axis="y", length=0, pad=6)

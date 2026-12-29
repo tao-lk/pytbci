@@ -167,14 +167,27 @@ class SEMPathPlot(Panel):
         cursor = 0.0
         node_positions = {}
         for node, width in units:
-            start = cursor
             centers = [0.5 + cursor + i for i in range(width)]
             cursor += width + 0.65
             construct_x = float(np.mean(centers)) / max(total_units, 1e-9)
-            node_positions[node] = (construct_x, 0.98)
+            node_positions[node] = (construct_x, 0.96)
             for indicator, center in zip(indicator_block[node], centers):
                 node_positions[indicator] = (0.5 + float(center) / max(total_units, 1e-9) - 0.5,
                                              0.0)
+        layer_groups = {}
+        for node in ordered:
+            layer_groups.setdefault(int(layer.get(node, 0)), []).append(node)
+        for layer_index, members in layer_groups.items():
+            if len(members) == 1:
+                y = 0.82 if layer_index % 2 == 1 else 0.96
+                node_positions[members[0]] = (node_positions[members[0]][0], y)
+            else:
+                top = 1.03
+                bottom = 0.46
+                step = (top - bottom) / max(len(members) - 1, 1)
+                for row, node in enumerate(members):
+                    y = top - step * row
+                    node_positions[node] = (node_positions[node][0], y)
         for index, node in enumerate(ordered):
             if node not in node_positions:
                 node_positions[node] = (
@@ -236,6 +249,24 @@ class SEMPathPlot(Panel):
         ax.set_ylim(-0.28, 1.28)
         ax.set_axis_off()
         positions = self._positions
+        loading_fractions = {}
+        loadings_by_source = {}
+        for edge in self._edges:
+            if edge["kind"] == "loading":
+                loadings_by_source.setdefault(edge["source"], []).append(edge)
+        for items in loadings_by_source.values():
+            ordered_items = sorted(
+                items, key=lambda item: positions.get(item["target"], (0.0, 0.0))[0],
+            )
+            count = len(ordered_items)
+            for index, edge in enumerate(ordered_items):
+                if count >= 3 and index == count // 2:
+                    fraction = 0.50
+                elif index % 2 == 0:
+                    fraction = 0.78
+                else:
+                    fraction = 0.66
+                loading_fractions[(edge["source"], edge["target"])] = fraction
         for edge in self._edges:
             source = positions.get(edge["source"])
             target = positions.get(edge["target"])
@@ -262,7 +293,16 @@ class SEMPathPlot(Panel):
                     zorder=2,
                 )
                 ax.add_patch(patch)
-                mid = ((source[0] + target[0]) / 2.0, (source[1] + target[1]) / 2.0)
+                if edge["kind"] == "loading":
+                    fraction = loading_fractions.get(
+                        (edge["source"], edge["target"]), 0.62,
+                    )
+                    mid = (
+                        source[0] + fraction * (target[0] - source[0]),
+                        source[1] + fraction * (target[1] - source[1]),
+                    )
+                else:
+                    mid = ((source[0] + target[0]) / 2.0, (source[1] + target[1]) / 2.0)
             text = self._edge_label(edge)
             if text:
                 ax.text(
@@ -393,7 +433,7 @@ class SEMSummaryPlot(Panel):
 
     def _draw(self, fig):
         t = theme.tokens()
-        axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.55, 1.0], "wspace": 0.36})
+        axes = fig.subplots(1, 2, gridspec_kw={"width_ratios": [1.65, 1.0], "wspace": 0.14})
         left_rows = [row for row in self._rows if row["panel"] != "r2"]
         right_rows = [row for row in self._rows if row["panel"] == "r2"]
         ax = axes[0]
