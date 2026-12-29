@@ -141,6 +141,74 @@ DEFAULT_CAPTIONS = {
         "Observed topic-covariate association against the permutation null.",
         "观测主题协变量关联与置换零分布对照。",
     ),
+    "ReliabilityPlot": (
+        "Reliability of observed, repeated or text-derived scores against a reference level.",
+        "观测评分、重复测量或文本派生评分的信度与参考水平对照。",
+    ),
+    "AttenuationPlot": (
+        "Uncorrected and attenuation-corrected coefficients with intervals.",
+        "未校正与衰减校正后的系数及置信区间。",
+    ),
+    "ValidationDebiasingPlot": (
+        "Labeled-only and validation-debiased estimates from external scores.",
+        "外部评分在仅用标注样本与验证集纠偏下的估计对照。",
+    ),
+    "MeasurementErrorSensitivityPlot": (
+        "Corrected effects and intervals over a grid of assumed reliability values.",
+        "校正后效应与区间随假设信度变化的曲线。",
+    ),
+    "RubinDiagnosticsPlot": (
+        "Within and between variance components plus missing-information shares under Rubin pooling.",
+        "Rubin合并下的组内组间方差构成与缺失信息比例。",
+    ),
+    "ModernDIDPlot": (
+        "Event-study paths, cohort estimates or bootstrap draws from modern DID estimators.",
+        "现代倍差法估计量的事件研究路径、队列估计或自助抽样分布。",
+    ),
+    "SEMPathPlot": (
+        "Structural paths, measurement loadings and residual covariances in one path diagram.",
+        "同一路径图中的结构路径、测量载荷与残差协方差。",
+    ),
+    "SEMSummaryPlot": (
+        "Fit indices, reliability diagnostics and explained variance for structural equation models.",
+        "结构方程模型的拟合指标、信效度诊断与解释方差。",
+    ),
+    "CausalGraphPlot": (
+        "Learned directed, undirected and bidirected edges among observed variables.",
+        "观测变量之间学习得到的定向、无向与双向边。",
+    ),
+    "HeterogeneityPlot": (
+        "Subgroup, GATES, interaction and BLP summaries of treatment-effect heterogeneity.",
+        "处理效应异质性的分组、GATES、交互与BLP摘要。",
+    ),
+    "EstimatePlot": (
+        "Single effect estimate with interval and sample counts.",
+        "单个效应估计、置信区间与样本数量。",
+    ),
+    "RandomizationInferencePlot": (
+        "Observed statistic against the permutation or placebo null distribution.",
+        "观测统计量与置换或安慰剂零分布的对照。",
+    ),
+    "RandomizationBalancePlot": (
+        "Normalized covariate differences across randomized arms with reference thresholds.",
+        "随机化各组协变量的标准化差异与参考阈值。",
+    ),
+    "IVDiagnosticsPlot": (
+        "Instrument strength statistics and weak-instrument-robust confidence sets.",
+        "工具变量强度统计量与弱工具稳健置信集。",
+    ),
+    "SensitivityPlot": (
+        "Baseline and bias-adjusted estimates under omitted-variable benchmarking.",
+        "遗漏变量基准下的基准估计与偏误调整后估计。",
+    ),
+    "SensitivityContourPlot": (
+        "Adjusted estimates over partial-R2 planes with the sign-reversal contour.",
+        "偏R²平面上的调整后估计与方向反转等值线。",
+    ),
+    "DesignDiagnosticsPlot": (
+        "Pre-trend sensitivity, RD density and RD covariate or placebo diagnostics.",
+        "事前趋势敏感性、断点密度与断点协变量或安慰剂诊断。",
+    ),
 }
 
 

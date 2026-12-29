@@ -91,6 +91,38 @@ from .causal import (
     rd_plot,
     synthetic_control_plot,
 )
+from .measurement import (
+    AttenuationPlot,
+    MeasurementErrorSensitivityPlot,
+    ReliabilityPlot,
+    RubinDiagnosticsPlot,
+    ValidationDebiasingPlot,
+    attenuation_plot,
+    measurement_error_sensitivity_plot,
+    reliability_plot,
+    rubin_diagnostics_plot,
+    validation_debiasing_plot,
+)
+from .modern_did import ModernDIDPlot, modern_did_plot
+from .sem import SEMPathPlot, SEMSummaryPlot, sem_path_plot, sem_summary_plot
+from .graph import CausalGraphPlot, causal_graph_plot
+from .heterogeneity import HeterogeneityPlot, heterogeneity_plot
+from .diagnostics import (
+    DesignDiagnosticsPlot,
+    EstimatePlot,
+    IVDiagnosticsPlot,
+    RandomizationBalancePlot,
+    RandomizationInferencePlot,
+    SensitivityContourPlot,
+    SensitivityPlot,
+    design_diagnostics_plot,
+    estimate_plot,
+    iv_diagnostics_plot,
+    randomization_balance_plot,
+    randomization_inference_plot,
+    sensitivity_contour_plot,
+    sensitivity_plot,
+)
 
 
 def coherence_frontier(model, texts=None, *, n=10, coherence_type=None, **kwargs) -> CoherenceFrontier:
@@ -277,4 +309,38 @@ __all__ = [
     "balance_plot",
     "cate_plot",
     "synthetic_control_plot",
+    "ReliabilityPlot",
+    "AttenuationPlot",
+    "ValidationDebiasingPlot",
+    "MeasurementErrorSensitivityPlot",
+    "RubinDiagnosticsPlot",
+    "reliability_plot",
+    "attenuation_plot",
+    "validation_debiasing_plot",
+    "measurement_error_sensitivity_plot",
+    "rubin_diagnostics_plot",
+    "ModernDIDPlot",
+    "modern_did_plot",
+    "SEMPathPlot",
+    "SEMSummaryPlot",
+    "sem_path_plot",
+    "sem_summary_plot",
+    "CausalGraphPlot",
+    "causal_graph_plot",
+    "HeterogeneityPlot",
+    "heterogeneity_plot",
+    "EstimatePlot",
+    "RandomizationInferencePlot",
+    "RandomizationBalancePlot",
+    "IVDiagnosticsPlot",
+    "SensitivityPlot",
+    "SensitivityContourPlot",
+    "DesignDiagnosticsPlot",
+    "estimate_plot",
+    "randomization_inference_plot",
+    "randomization_balance_plot",
+    "iv_diagnostics_plot",
+    "sensitivity_plot",
+    "sensitivity_contour_plot",
+    "design_diagnostics_plot",
 ]
