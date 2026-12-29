@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.3.0`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.0`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -1029,7 +1029,7 @@ viz.term_barchart(model, topic=0).to_png("topic0_en.png")
 
 ### 11.4 计量因果可视化
 
-`tbci.viz` 为 `tbci.empirical` 的结果提供七类论文常用图，均继承统一 `Panel` 接口并支持 `to_frame`、`to_png` 与 `to_pdf`：
+`tbci.viz` 为 `tbci.empirical` 的全部结果提供论文常用图，均继承统一 `Panel` 接口，支持 `to_frame`、`to_png`、`to_pdf`、`to_svg`、`to_eps`、`audit` 与双语图注，绘图依赖保持懒加载：
 
 | 面板 | 便捷函数 | 输入 | 读图要点 |
 | --- | --- | --- | --- |
@@ -1040,8 +1040,25 @@ viz.term_barchart(model, topic=0).to_png("topic0_en.png")
 | `BalancePlot` | `balance_plot` | 匹配前后平衡性表 | 各协变量标准化均值差点图与 ±0.1 阈值线 |
 | `CATEPlot` | `cate_plot` | CATE 模型与协变量或 CATE 数组 | 左图 CATE 分布，右图按协变量分箱的组间均值与标准误 |
 | `SyntheticControlPlot` | `synthetic_control_plot` | 合成控制结果 | 处理单位与合成单位轨迹、差距序列、处理后阴影与 ATT 标注 |
+| `ModernDIDPlot` | `modern_did_plot` | 现代 DiD 估计结果 | 事件研究路径或队列森林图，DID_M 输出自助抽样分布与 ATT 标注 |
+| `SEMPathPlot` | `sem_path_plot` | CB-SEM 或 PLS-SEM 结果 | 结构路径、测量载荷与残差协方差路径图，支持标准化系数 |
+| `SEMSummaryPlot` | `sem_summary_plot` | CB-SEM 或 PLS-SEM 结果 | 拟合指标、信效度指标与 R² 双栏摘要 |
+| `CausalGraphPlot` | `causal_graph_plot` | PC 结果、causallearn 图对象、邻接矩阵或字典 | 定向边、无向边、双向边与圆端点边的变量图 |
+| `ReliabilityPlot` | `reliability_plot` | 信度结果或测量误差结果 | 单次与重复均值信度条形图，标注阈值与方差构成 |
+| `AttenuationPlot` | `attenuation_plot` | 衰减校正结果 | 未校正与校正后系数及区间的成对森林图 |
+| `ValidationDebiasingPlot` | `validation_debiasing_plot` | 验证集纠偏结果 | 仅标注样本与验证集纠偏估计对照，标注 lambda 与样本量 |
+| `MeasurementErrorSensitivityPlot` | `measurement_error_sensitivity_plot` | 信度敏感性结果 | 校正估计与区间随假设信度的变化曲线 |
+| `RubinDiagnosticsPlot` | `rubin_diagnostics_plot` | Rubin 合并结果 | 组内组间方差构成与缺失信息比例 |
+| `HeterogeneityPlot` | `heterogeneity_plot` | 分组、GATES、交互、BLP 或 CATE 摘要结果 | 森林图或分布摘要，按类型标注同质性、联合交互或总体效应 |
+| `EstimatePlot` | `estimate_plot` | 实验效应或负向对照结果 | 单效应估计、区间与处理组对照组样本量 |
+| `RandomizationInferencePlot` | `randomization_inference_plot` | 随机化检验或安慰剂结果 | 置换或安慰剂零分布与观测统计量位置 |
+| `RandomizationBalancePlot` | `randomization_balance_plot` | 随机化平衡结果 | 各协变量标准化差异条形图与 ±0.1 阈值线 |
+| `IVDiagnosticsPlot` | `iv_diagnostics_plot` | IV 诊断结果 | 点估计、AR 与稳健 AR 置信集以及一阶段 F 与有效 F 对照阈值 |
+| `SensitivityPlot` | `sensitivity_plot` | 遗漏变量敏感性或 DML 敏感性结果 | 基准与偏误调整后估计区间，标注稳健性值 |
+| `SensitivityContourPlot` | `sensitivity_contour_plot` | 敏感性等高线网格 | 偏 R² 平面上的调整后估计热力图与方向反转等值线 |
+| `DesignDiagnosticsPlot` | `design_diagnostics_plot` | DID 事前趋势、RD 密度或 RD 诊断结果 | 事前趋势敏感性、断点两侧样本量或协变量与安慰剂断点森林图 |
 
-示例程序在真实模板数据上拟合 OLS、事件研究、断点回归、倾向得分匹配、最近邻匹配、DRLearner 与合成控制，对应输出 `zh_coef_plot.png`、`zh_event_study.png`、`zh_rd_plot.png`、`zh_propensity_overlap.png`、`zh_balance_plot.png`、`zh_cate_plot.png`、`zh_synthetic_control.png` 及对应英文版本。
+示例程序在真实模板数据上拟合 OLS、事件研究、断点回归、倾向得分匹配、最近邻匹配、DRLearner 与合成控制，对应输出 `zh_coef_plot.png`、`zh_event_study.png`、`zh_rd_plot.png`、`zh_propensity_overlap.png`、`zh_balance_plot.png`、`zh_cate_plot.png`、`zh_synthetic_control.png` 及对应英文版本。新增面板的输入对象、数据表字段与示例见 `python/tbci/skills/tbci/references/viz-export.md`。外部 embedding 或大语言模型打分的验证诊断通过 `ReliabilityPlot`、`ValidationDebiasingPlot` 与 `MeasurementErrorSensitivityPlot` 统一呈现，不新增平行评分接口。
 
 ### 11.5 K 寻优与交叉验证
 

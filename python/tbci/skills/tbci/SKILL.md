@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.3.0
+version: 0.4.0
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、13 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计、文本测量误差校正、验证集纠偏以及 embedding 或大语言模型打分接入时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制、面板 DiD、衰减偏误、回归校准、测量误差 IV、Rubin 合并、PPI 或 embedding 与 LLM 打分时使用。
@@ -318,7 +318,7 @@ print(panel.to_frame().head())
 - 五套配色为 `dawn`、`autumn`、`ggstyle`、`ocean` 与 `colorblind`，默认使用 `dawn`。
 - `Panel` 新增 `audit`、`export`、`to_svg` 与 `to_eps`；`viz.export_figure` 按期刊预设与单双栏宽度导出 `pdf`、`svg`、`eps`、`png`、`tif`，默认 300 dpi，可选灰度预览，审计 `FAIL` 时严格模式抛错。
 - 出版预设由 `viz.available_journals()` 与 `viz.journal_spec(name)` 查询，包含 `general`、`nature`、`science`、`ieee`、`elsevier`、`pnas` 与 `chinese`。
-- `tbci.viz.Dashboard` 输出单文件学术图版 HTML 或 PNG；`tbci.viz` 还提供计量因果图、K 寻优图、交叉验证图与文档地图。
+- `tbci.viz.Dashboard` 输出单文件学术图版 HTML 或 PNG；`tbci.viz` 还提供计量因果图、现代 DID 事件研究与自助抽样图、CB-SEM 与 PLS-SEM 路径图和摘要图、因果发现图、测量误差与验证集纠偏面板、异质性森林图、实验随机化与平衡面板、IV 诊断图、敏感性图与等高线、DID 与 RD 设计诊断图、K 寻优图、交叉验证图与文档地图。
 - 文档-主题概率热力图不作为必需视图，优先导出 `doc_topic.csv` 与主题文档数量直方图。
 
 完整面板清单、面板输入与样式参数见 `references/viz-export.md`。

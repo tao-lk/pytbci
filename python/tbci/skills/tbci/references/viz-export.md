@@ -109,6 +109,32 @@ panel.to_png("output/topic_bubble.png")
 | `BalancePlot` | `balance_plot` | 匹配前后平衡性表 |
 | `CATEPlot` | `cate_plot` | CATE 模型或效应数组 |
 | `SyntheticControlPlot` | `synthetic_control_plot` | 合成控制结果 |
+| `ModernDIDPlot` | `modern_did_plot` | DID 插补、Wooldridge、Sun-Abraham、DID_M 等现代估计结果 |
+| `SEMPathPlot` | `sem_path_plot` | CB-SEM `SEMResult` 或 PLS-SEM `PLSSEMResult` |
+| `SEMSummaryPlot` | `sem_summary_plot` | CB-SEM 拟合与 R² 或 PLS-SEM 信效度、GoF 与 R² |
+| `CausalGraphPlot` | `causal_graph_plot` | PC 结果、causallearn 图、邻接矩阵、边列表字典或矩阵与变量名二元组 |
+| `ReliabilityPlot` | `reliability_plot` | `ReliabilityResult` 或带信度字段的测量误差结果 |
+| `AttenuationPlot` | `attenuation_plot` | 衰减校正结果 |
+| `ValidationDebiasingPlot` | `validation_debiasing_plot` | 验证集均值或回归纠偏结果 |
+| `MeasurementErrorSensitivityPlot` | `measurement_error_sensitivity_plot` | 信度敏感性结果 |
+| `RubinDiagnosticsPlot` | `rubin_diagnostics_plot` | Rubin 合并结果 |
+| `HeterogeneityPlot` | `heterogeneity_plot` | 分组、GATES、交互检验、BLP 或 CATE 摘要结果 |
+| `EstimatePlot` | `estimate_plot` | 实验效应、负向对照或单系数结果 |
+| `RandomizationInferencePlot` | `randomization_inference_plot` | 随机化检验或安慰剂检验结果 |
+| `RandomizationBalancePlot` | `randomization_balance_plot` | 随机化平衡结果 |
+| `IVDiagnosticsPlot` | `iv_diagnostics_plot` | IV 诊断结果 |
+| `SensitivityPlot` | `sensitivity_plot` | 遗漏变量敏感性结果或 DML 敏感性结果 |
+| `SensitivityContourPlot` | `sensitivity_contour_plot` | 敏感性等高线网格 |
+| `DesignDiagnosticsPlot` | `design_diagnostics_plot` | DID 事前趋势敏感性、RD 密度或 RD 诊断结果 |
+
+新增面板共用统一接口约定：
+
+- 所有面板在 `to_frame()` 中返回与图中统计量一致的长表，字段与输入类型对应，可从表复算图中点估计、区间、阈值与分箱值。
+- `CausalGraphPlot` 对 causallearn 矩阵按端点编码解析，`-1` 为尾端点，`1` 为箭头端点，`2` 为圆端点，`4` 为尾与箭头组合；对称邻接矩阵视为无向图，非对称矩阵按行指向列解析。
+- `SEMPathPlot` 默认展示非标准化系数，`standardized=True` 切换为标准化系数，`show_indicators=False` 仅保留结构路径，`show_covariances=False` 隐藏残差协方差。
+- `MeasurementErrorSensitivityPlot` 与 `SensitivityContourPlot` 的数据表可直接导出为 CSV 复现曲线或网格。
+- 外部 embedding 与大语言模型打分的诊断使用 `ReliabilityPlot`、`ValidationDebiasingPlot` 与 `MeasurementErrorSensitivityPlot`，输入为 `tbci.empirical` 对应结果对象。
+- 所有新增面板支持 `font`、`title`、`subtitle`、`caption`，默认图注已登记在 `tbci.viz.captions.DEFAULT_CAPTIONS`，支持中英文切换与出版审计。
 
 ## 四、统一样式与语言设置
 
