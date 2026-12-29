@@ -1,9 +1,12 @@
 [package]
 name = "pytbci"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "Text-Based Causal Inference: text topic measurement and causal-learning adapters with a Rust core"
 license = "Apache-2.0"
+homepage = "https://github.com/tao-lk/pytbci"
+repository = "https://github.com/tao-lk/pytbci"
+authors = ["luoka <15682528829@163.com>"]
 readme = "README.md"
 
 [lib]

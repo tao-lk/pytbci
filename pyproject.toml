@@ -4,10 +4,27 @@ build-backend = "maturin"
 
 [project]
 name = "pytbci"
-version = "0.2.0"
+version = "0.2.1"
 description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
 readme = "README.md"
-license = { file = "LICENSE" }
+license = { text = "Apache-2.0" }
+authors = [
+    { name = "luoka" },
+    { email = "15682528829@163.com" },
+]
+dynamic = ["urls"]
+keywords = ["causal inference", "topic modeling", "text as data", "econometrics"]
+classifiers = [
+    "License :: OSI Approved :: Apache Software License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Rust",
+]
 requires-python = ">=3.8"
 dependencies = ["numpy>=1.23"]
 
