@@ -1,0 +1,125 @@
+from __future__ import annotations
+
+from itertools import combinations
+from typing import List, Dict, Tuple, Set
+
+from numpy import ndarray
+
+from tbci.shared.progress import report, resolve_progress
+
+from tbci.causallearn.graph.GeneralGraph import GeneralGraph
+from tbci.causallearn.graph.GraphClass import CausalGraph
+from tbci.causallearn.graph.Node import Node
+from tbci.causallearn.utils.cit import *
+from tbci.causallearn.utils.PCUtils.BackgroundKnowledge import BackgroundKnowledge
+
+
+def fas(data: ndarray, nodes: List[Node], independence_test_method: CIT_Base, alpha: float = 0.05,
+        knowledge: BackgroundKnowledge | None = None, depth: int = -1,
+        verbose: bool = False, stable: bool = True, show_progress: bool = True,
+        progress=None) -> Tuple[
+    GeneralGraph, Dict[Tuple[int, int], Set[int]], Dict[Tuple[int, int, Set[int]], float]]:
+    """
+    Implements the "fast adjacency search" used in several causal algorithm in this file. In the fast adjacency
+    search, at a given stage of the search, an edge X*-*Y is removed from the graph if X _||_ Y | S, where S is a subset
+    of size d either of adj(X) or of adj(Y), where d is the depth of the search. The fast adjacency search performs this
+    procedure for each pair of adjacent edges in the graph and for each depth d = 0, 1, 2, ..., d1, where d1 is either
+    the maximum depth or else the first such depth at which no edges can be removed. The interpretation of this adjacency
+    search is different for different algorithm, depending on the assumptions of the algorithm. A mapping from {x, y} to
+    S({x, y}) is returned for edges x *-* y that have been removed.
+
+    Parameters
+    ----------
+    data: data set (numpy ndarray), shape (n_samples, n_features). The input data, where n_samples is the number of
+            samples and n_features is the number of features.
+    nodes: The search nodes.
+    independence_test_method: the function of the independence test being used
+            [fisherz, chisq, gsq, kci]
+           - fisherz: Fisher's Z conditional independence test
+           - chisq: Chi-squared conditional independence test
+           - gsq: G-squared conditional independence test
+           - kci: Kernel-based conditional independence test
+    alpha: float, desired significance level of independence tests (p_value) in (0,1)
+    knowledge: background background_knowledge
+    depth: the depth for the fast adjacency search, or -1 if unlimited
+    verbose: True is verbose output should be printed or logged
+    stable: run stabilized skeleton discovery if True (default = True)
+    show_progress: whether to use tqdm to show progress bar
+    Returns
+    -------
+    graph: Causal graph skeleton, where graph.graph[i,j] = graph.graph[j,i] = -1 indicates i --- j.
+    sep_sets: Separating sets found by independence tests. Pairs removed solely by knowledge are absent.
+    test_results: Results of conditional independence tests
+    """
+    ## ------- check parameters ------------
+    if type(data) != np.ndarray:
+        raise TypeError("'data' must be 'np.ndarray' type!")
+    if not all(isinstance(node, Node) for node in nodes):
+        raise TypeError("'nodes' must be 'List[Node]' type!")
+    if not isinstance(independence_test_method, CIT_Base):
+        raise TypeError("'independence_test_method' must be 'CIT_Base' type!")
+    if type(alpha) != float or alpha <= 0 or alpha >= 1:
+        raise TypeError("'alpha' must be 'float' type and between 0 and 1!")
+    if knowledge is not None and type(knowledge) != BackgroundKnowledge:
+        raise TypeError("'knowledge' must be 'BackgroundKnowledge' type!")
+    if type(depth) != int or depth < -1:
+        raise TypeError("'depth' must be 'int' type >= -1!")
+    ## ------- end check parameters ------------
+
+    if depth == -1:
+        depth = float('inf')
+
+    no_of_var = data.shape[1]
+    node_names = [node.get_name() for node in nodes]
+    cg = CausalGraph(no_of_var, node_names)
+    cg.set_ind_test(independence_test_method)
+    sep_sets: Dict[Tuple[int, int], Set[int]] = {}
+    test_results: Dict[Tuple[int, int, Set[int]], float] = {}
+
+    def remove_if_exists(x: int, y: int) -> None:
+        edge = cg.G.get_edge(cg.G.nodes[x], cg.G.nodes[y])
+        if edge is not None:
+            cg.G.remove_edge(edge)
+
+    reporter = resolve_progress(
+        progress if progress is not None else show_progress, "fas_skeleton"
+    )
+    ci_test = cg.ci_test
+    current_depth: int = -1
+    while cg.max_degree() - 1 > current_depth and current_depth < depth:
+        current_depth += 1
+        edge_removal = set()
+        for x in range(no_of_var):
+            report(reporter, x + 1, no_of_var, {"stage": "fas", "depth": current_depth})
+            Neigh_x = cg.neighbors(x)
+            if len(Neigh_x) < current_depth - 1:
+                continue
+            for y in Neigh_x:
+                forbidden = (knowledge is not None and
+                             knowledge.is_forbidden(cg.G.nodes[x], cg.G.nodes[y]) and
+                             knowledge.is_forbidden(cg.G.nodes[y], cg.G.nodes[x]))
+                Neigh_x_noy = [node for node in Neigh_x if node != y]
+                for S in combinations(Neigh_x_noy, current_depth):
+                    p = ci_test(x, y, S)
+                    test_results[(x, y, S)] = p
+                    if p > alpha:
+                        if verbose:
+                            print('%d ind %d | %s with p-value %f\n' % (x, y, S, p))
+                        # A genuine marginal independence contributes an empty
+                        # set. A removal by knowledge alone contributes nothing.
+                        sep_sets.setdefault((x, y), set()).update(S)
+                        sep_sets.setdefault((y, x), set()).update(S)
+                        if not stable:
+                            break
+                    elif verbose:
+                        print('%d dep %d | %s with p-value %f\n' % (x, y, S, p))
+                if forbidden or (x, y) in sep_sets:
+                    if stable:
+                        edge_removal.add((x, y))
+                    else:
+                        remove_if_exists(x, y)
+
+        for (x, y) in edge_removal:
+            remove_if_exists(x, y)
+
+    return cg.G, sep_sets, test_results

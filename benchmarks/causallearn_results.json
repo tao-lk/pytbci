@@ -1,0 +1,98 @@
+[
+  {
+    "method": "pc",
+    "seconds": 0.0149,
+    "ticks": 20,
+    "last_tick": [
+      10,
+      10
+    ],
+    "edges": 18
+  },
+  {
+    "method": "fci",
+    "seconds": 0.0131,
+    "ticks": 20,
+    "last_tick": [
+      10,
+      10
+    ],
+    "edges": 18
+  },
+  {
+    "method": "ges",
+    "seconds": 0.0326,
+    "ticks": 1200,
+    "last_tick": [
+      100,
+      100
+    ],
+    "score": -5027.953100513935,
+    "edges": 20
+  },
+  {
+    "method": "boss",
+    "seconds": 0.0138,
+    "ticks": 10,
+    "last_tick": [
+      10,
+      10
+    ],
+    "edges": 18
+  },
+  {
+    "method": "grasp",
+    "seconds": 0.0111,
+    "ticks": 16,
+    "last_tick": [
+      6,
+      6
+    ],
+    "edges": 18
+  },
+  {
+    "method": "exact_astar",
+    "seconds": 0.2881,
+    "ticks": 228,
+    "last_tick": [
+      217,
+      217
+    ]
+  },
+  {
+    "method": "exact_dp",
+    "seconds": 0.3545,
+    "ticks": 1036,
+    "last_tick": [
+      1024,
+      1024
+    ]
+  },
+  {
+    "method": "direct_lingam",
+    "seconds": 0.1226,
+    "ticks": 11,
+    "last_tick": [
+      10,
+      10
+    ]
+  },
+  {
+    "method": "ica_lingam",
+    "seconds": 0.0705,
+    "ticks": 4,
+    "last_tick": [
+      3,
+      3
+    ]
+  },
+  {
+    "method": "ges_dense16",
+    "seconds": 0.1557,
+    "ticks": 5376,
+    "last_tick": [
+      256,
+      256
+    ]
+  }
+]

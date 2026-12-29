@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.3`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.1.4`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -60,6 +60,8 @@ maturin develop --release
 | `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 绘图 |
 | `formula` | `formulaic`，用于公式接口 |
 | `data` | `pandas`，用于 DataFrame 输入输出 |
+| `discovery` | `scipy`、`pandas`、`networkx`、`scikit-learn`、`statsmodels`、`joblib` 等，用于 `tbci.causallearn` 因果发现 |
+| `discovery-torch` | `torch` 与 `pygam`，用于 CALM、PNL、CAMUV 等神经与核方法 |
 | `test` | `pytest` 与 `scipy`，用于测试与 Hungarian 对齐 |
 
 ```powershell
@@ -448,6 +450,20 @@ print(pc.n_edges, pc.skeleton)
 `synthetic_control` 实现 Abadie-Diamond-Hainmueller 权重、`equal`、`regression`、`nested` 与 `auto` 的 V 选择、纯 NumPy 单纯形最小二乘与 Nelder-Mead 外层搜索、安慰剂与留一推断。默认开启安慰剂或留一推断且有效供体少于 2 个时返回 `UnsupportedOperation`；处理组或有效供体的预处理期协变量存在缺失值时同样返回 `UnsupportedOperation`。
 
 `pc_algorithm` 实现 PC-stable 骨架、Fisher-z 条件独立检验与 Meek R1 至 R4 定向规则，支持 `forbidden` 与 `required` 背景边；结果对象提供 `skeleton`、`cpdag`、`edges`、`undirected_edges`、`separating_sets` 与 `to_dict()`。非 Fisher-z 检验、奇异相关矩阵、重复列与非数值输入返回 `UnsupportedOperation`。
+
+### 7.8.1 完整因果发现工具箱 tbci.causallearn
+
+`tbci.causallearn` 完整纳入 causal-learn 与 LiNGAM 的约束基、评分基、置换基、函数因果模型与隐变量因果发现实现，所有内部导入已改写为 `tbci.causallearn` 命名空间，随包分发上游 MIT 许可证；`import tbci.causallearn` 按需延迟导入，核心包仍只依赖 NumPy。重型方法通过 `pip install "pytbci[discovery]"` 启用，神经与核方法通过 `discovery-torch` 启用。
+
+```python
+from tbci.causallearn import pc, ges, DirectLiNGAM
+
+cg = pc(data, alpha=0.05, progress=True)
+record = ges(data, score_func="local_score_BIC_from_cov", progress=True)
+order = DirectLiNGAM(random_state=0).fit(data, progress=True).causal_order
+```
+
+主要入口 PC、FCI、CDNOD、GES、BOSS、GRaSP、ExactSearch、DirectLiNGAM、ICALiNGAM、CALM、PNL、ANM 均支持统一 `progress` 参数，可传 `True` 或 `(done, total, info)` 回调。DAG2CPDAG、PDAG2DAG、环检测与因果序提取重写了 Python 热点并保持结果等价，GES 在 16 变量稠密数据上由约 0.79 秒降至约 0.20 秒。跨平台构建由 `.github/workflows/cross-platform.yml` 在 Windows、Linux 与 macOS 上对 Python 3.8、3.10、3.12 执行 Rust 测试、maturin 构建、安装与冒烟测试。
 
 ### 7.9 因果森林
 

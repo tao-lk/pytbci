@@ -158,6 +158,14 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
     SOFTWARE
 ```
 
+## causal-learn 与 LiNGAM
+
+- 版本与来源：causal-learn，Git 提交取自本仓库引入的上游源码，GitHub 项目 `py-why/causal-learn`；LiNGAM 模块版本 1.5.4，来源 `cdt15/lingam`。
+- 许可证：两者均为 MIT License；causal-learn 为 Copyright (c) 2022 cmu-phil，LiNGAM 为 Copyright (c) 2019 T.Ikeuchi, G.Haraoka, M.Ide, W.Kurebayashi, S.Shimizu。
+- 直接复制并修改的文件：`python/tbci/causallearn/` 下的全部算法源码。
+- 修改内容：将内部绝对导入从 `causallearn` 改写为 `tbci.causallearn`；将 `pydot`、`momentchi2`、`pygam`、`graphviz`、`matplotlib`、`pandas` 与 `networkx` 等可选依赖改为延迟导入并给出安装提示；Fisher-z 检验使用标准库 `math.erfc` 计算双侧正态尾概率；新增统一进度参数与进度回调；补充运行期依赖声明、许可证文件与包级延迟导出。核心数值公式与算法流程未改变。
+- 许可证全文随包保存在 `python/tbci/causallearn/LICENSES/causal-learn-LICENSE.txt` 与 `python/tbci/causallearn/LICENSES/lingam-LICENSE.txt`。
+
 ## 停用词与示例数据
 
 - stopwords-iso，MIT License，Copyright (c) 2020 Gene Diaz，许可证全文随包保存在 `python/tbci/shared/_data/STOPWORDS_ISO_LICENSE.txt`。
@@ -166,6 +174,6 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 测试期使用但未复制的项目
 
-- causal-learn，MIT：作为 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则的概念与结果参考，未复制源码；`discovery.py` 为独立 NumPy 实现。
+- causal-learn，MIT：作为 PC-stable 骨架、Fisher-z 条件独立检验与 Meek 定向规则的概念与结果参考；`discovery.py` 为独立 NumPy 实现，完整适配副本位于 `tbci.causallearn`。
 - Tigramite，GPL-3：许可证不兼容，不复制。
 - CausalPFN，自定义许可证：许可边界不清且依赖 PyTorch，不复制。

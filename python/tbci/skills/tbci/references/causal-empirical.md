@@ -246,7 +246,22 @@ if is_unsupported(result):
 
 `tbci.empirical` 独立导入，仅依赖标准库与 NumPy，不调用 SciPy、statsmodels、linearmodels、pandas 或 scikit-learn。四类 DoubleML 估计器接收 `progress` 参数，默认显示逐阶段进度；安慰剂检验、随机化检验、精确枚举、合成控制与设计诊断同样支持 `progress`，回调签名为 `callable(done, total, info=None)`，传入 `False` 关闭。外层传入 `progress=False` 时内层不重复输出。
 
-## 三、解释顺序
+## 三、`tbci.causallearn` 因果发现
+
+`tbci.causallearn` 完整适配 causal-learn 与 LiNGAM 的约束基、评分基、置换基、函数因果模型与隐变量因果发现方法，内部命名空间已改写为 `tbci.causallearn`，并随包分发上游 MIT 许可证。核心包导入保持轻量，运行算法前安装 `pytbci[discovery]`，涉及 CALM、PNL 与 CAMUV 时安装 `pytbci[discovery-torch]`。
+
+```python
+from tbci.causallearn import pc, ges, boss, DirectLiNGAM
+
+cg = pc(data, alpha=0.05, progress=True)
+record = ges(data, score_func="local_score_BIC_from_cov", progress=True)
+graph = boss(data, verbose=False, progress=True)
+order = DirectLiNGAM(random_state=0).fit(data, progress=True).causal_order
+```
+
+所有主入口支持 `progress=True`、`progress=False` 或 `callable(done, total, info=None)`。因果发现结果刻画条件独立结构与函数因果方向，不等同于潜在结果框架下的处理效应估计；需要估计政策或处理效应时继续使用 `tbci.empirical` 的识别策略与估计器，并将因果发现图作为结构假设或混杂诊断的证据。
+
+## 四、解释顺序
 
 1. 先确认测量不确定性：`causal.extract` 的 `uncertainty` 决定后续是否可以报告区间估计。
 2. 再确认估计目标与识别假设：OLS 系数、ATE、ATT、CATE、LATE、RD 跳跃与 SCM ATT 不能相互替代。
