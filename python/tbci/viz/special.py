@@ -57,7 +57,7 @@ class CrossLingualTermComparison(Panel):
     def _draw(self, fig):
         t = theme.tokens()
         num_langs = len(self._langs)
-        axes = fig.subplots(num_langs, 1, squeeze=False)[0]
+        axes = fig.subplots(num_langs, 1, squeeze=False).ravel()
         color = theme.topic_color(self.topic, n=self._topic_count())
         for ax, lang in zip(axes, self._langs):
             theme.style_axes(ax, grid="x")
@@ -168,7 +168,9 @@ class HierarchicalTopicMatrix(Panel):
         for i in range(arr.shape[0]):
             for j in range(arr.shape[1]):
                 ax.text(j, i, f"{arr[i, j]:.2f}", ha="center", va="center",
-                        fontsize=9.4, color=theme.readable_ink(cmap(float(arr[i, j]) / max(float(arr.max()), 1e-12))))
+                        fontsize=9.4,
+                        color=theme.readable_ink(mcolors.to_hex(
+                            cmap(float(arr[i, j]) / max(float(arr.max()), 1e-12)))))
         cbar = fig.colorbar(im, ax=ax, fraction=0.046, pad=0.04)
         cbar.outline.set_visible(False)
         theme.left_title(

@@ -159,6 +159,24 @@ def test_special_model_visualizations(fixture_and_models):
         assert int(hist["documents"].sum()) == len(fx["docs"])
 
 
+def test_special_model_visualizations_render_png(fixture_and_models, tmp_path):
+    import matplotlib.pyplot as plt
+
+    fx, models = fixture_and_models
+    panels = [
+        ("cross_lingual", viz.CrossLingualTermComparison(models["PolylingualLDA"])),
+        ("hierarchical", viz.HierarchicalTopicMatrix(models["PA"])),
+        ("dynamic", viz.DynamicTermEvolution(models["CFDTM"])),
+    ]
+    for label, panel in panels:
+        out = tmp_path / f"{label}.png"
+        figure = panel.to_png(out)
+        try:
+            assert out.exists() and out.stat().st_size > 1000
+        finally:
+            plt.close(figure)
+
+
 def test_capability_flags_for_special_models(fixture_and_models):
     _, models = fixture_and_models
     for name in ("BERTopic", "Top2Vec", "TopicGPT"):
