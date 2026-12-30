@@ -23,6 +23,7 @@ from .topics import (
     TopicalNGrams, TensorLDA, RTM, FactorialLDA, AuthorTopic, AuthorRecipientTopic,
     SITS, SeededLDA, GuidedNMF, LabeledLDA, DiscLDA, GSDMM, PT, BTM, PA,
     ETM, GaussianLDA, KeyNMF, FASTopic, CombinedTM, ZeroShotTM, InfoCTM,
+    MTM, RollingLDA, ECRTM, TSCTM, DecTM, CFDTM,
     BERTopic, Top2Vec, SemanticSignalSeparation, TopicGPT,
 )
 
@@ -74,6 +75,7 @@ __all__ = [
     "MGLDA", "TopicalNGrams", "TensorLDA", "RTM", "FactorialLDA", "AuthorTopic",
     "AuthorRecipientTopic", "SITS", "SeededLDA", "GuidedNMF", "LabeledLDA",
     "DiscLDA", "GSDMM", "PT", "BTM", "PA", "ETM", "GaussianLDA", "KeyNMF",
+    "MTM", "RollingLDA", "ECRTM", "TSCTM", "DecTM", "CFDTM",
     "FASTopic", "CombinedTM", "ZeroShotTM", "InfoCTM", "BERTopic", "Top2Vec",
     "SemanticSignalSeparation", "TopicGPT",
     "from_dataframe", "align", "one_hot", "progress", "blas_threads",

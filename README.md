@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.3`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.4`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -150,7 +150,7 @@ print(m.model_family)
 
 ### 4.1 扩展主题模型 `tbci.topics`
 
-上述 13 个模型保留在 `core`、`design` 与 `measure` 子包中。`tbci.topics` 另提供 33 个模型，包含从 `topica 0.62.0` 适配的 32 个概率与近似概率主题模型及补充的 `TensorLDA`，同时通过顶层 `tbci` 导出：
+上述 13 个模型保留在 `core`、`design` 与 `measure` 子包中。`tbci.topics` 另提供 39 个模型，包含从 `topica 0.62.0` 适配的 32 个概率与近似概率主题模型及补充的 `TensorLDA`，同时通过顶层 `tbci` 导出：
 
 ```python
 import tbci
@@ -167,12 +167,13 @@ theta = model.doc_topic
 - 引导与监督：`SeededLDA`、`GuidedNMF`、`LabeledLDA`、`DiscLDA`
 - 短文本：`GSDMM`、`PT`、`BTM`
 - 层级与动态：`PA`
-- 嵌入模型：`ETM`、`GaussianLDA`、`KeyNMF`、`FASTopic`、`CombinedTM`、`ZeroShotTM`、`InfoCTM`
+- 嵌入模型：`ETM`、`GaussianLDA`、`KeyNMF`、`FASTopic`、`CombinedTM`、`ZeroShotTM`、`InfoCTM`、`ECRTM`、`TSCTM`、`DecTM`、`CFDTM`
+- 多词项与滚动更新：`MTM`、`RollingLDA`
 - 近似与软概率：`BERTopic`、`Top2Vec`、`SemanticSignalSeparation`、`TopicGPT`
 
 嵌入模型接受调用方提供的文档嵌入或词嵌入矩阵，核心包不强制引入嵌入模型依赖；外部嵌入、LLM 打分或主题模型输出可通过 `embedding` 接口进入 `tbci.empirical` 后续分析。对 `BERTopic`、`Top2Vec` 与 `TopicGPT`，`topic_word` 是 c-TF-IDF 描述权重而非概率；`GSDMM` 的 `doc_topic` 是在样本内软分数，硬分配读取 `doc_cluster`；`TopicGPT` 仅在 `assignment="soft"` 时 `doc_topic` 行归一化为软分布，默认 hard 为 one-hot。可视化能力描述符 `tbci.viz.capabilities` 已区分概率词项矩阵与 c-TF-IDF 权重，并标记 `GSDMM` 与 `TopicGPT` 的硬聚类属性。
 
-所有接受 `Corpus` 的模型均与 `from_dataframe` 的流式语料构造路径兼容；超过内存预算或显式传入 `shard_size` 时，`from_dataframe` 通过 `CorpusBuilder` 分片构建 `Corpus` 后传入 `fit`。`OnlineLDA`、`TensorLDA` 等支持流式或增量更新的模型可直接接收该 `Corpus`。需要全量文档嵌入的嵌入模型至少要求嵌入矩阵驻留内存，文本语料本身仍可由 `Corpus` 分片构建。`AnchorLDA`、`TopicGPT`、`AuthorRecipientTopic` 与 Rust 模型共享 `progress` 或后端回调约定；不提供 `progress` 参数的聚类或矩阵分解步骤可通过 `tbci.progress` 与外部循环分段监控。
+神经主题模型默认使用 Rust 多核训练，可通过 `backend="torch"` 切换为可选的 PyTorch 后端，`device="auto"` 自动选择 CUDA、MPS 或 CPU；torch 按需延迟导入，不影响 `import tbci`。所有接受 `Corpus` 的模型均与 `from_dataframe` 的流式语料构造路径兼容；超过内存预算或显式传入 `shard_size` 时，`from_dataframe` 通过 `CorpusBuilder` 分片构建 `Corpus` 后传入 `fit`。`OnlineLDA`、`TensorLDA` 等支持流式或增量更新的模型可直接接收该 `Corpus`。需要全量文档嵌入的嵌入模型至少要求嵌入矩阵驻留内存，文本语料本身仍可由 `Corpus` 分片构建。`AnchorLDA`、`TopicGPT`、`AuthorRecipientTopic` 与 Rust 模型共享 `progress` 或后端回调约定；不提供 `progress` 参数的聚类或矩阵分解步骤可通过 `tbci.progress` 与外部循环分段监控。
 
 ![STM 协变量效应热图](docs/images/stm_effect_heatmap.png)
 
@@ -1146,3 +1147,4 @@ PCA 由 NumPy 实现且不需要额外依赖；UMAP 与 t-SNE 仅在显式选择
 - `LICENSE`：Apache License 2.0 全文。
 
 本项目采用 Apache License 2.0。再分发或修改后发布时，请保留 `LICENSE` 与 `THIRD_PARTY_NOTICES.md`，并遵循其中列出的第三方许可证条款。
+

@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pytbci"
-version = "0.4.3"
+version = "0.4.4"
 description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -46,6 +46,7 @@ discovery = [
     "momentchi2>=1.2",
 ]
 discovery-torch = ["torch>=1.13", "pygam>=0.8"]
+neural-torch = ["torch>=1.13"]
 test = ["pytest>=7", "scipy>=1.9"]
 
 [tool.maturin]
@@ -66,3 +67,4 @@ include = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+

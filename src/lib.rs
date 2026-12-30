@@ -15,6 +15,9 @@ pub const __version__: &str = env!("CARGO_PKG_VERSION");
 
 pub mod author_topic;
 pub mod btm;
+pub mod mtm;
+pub mod rolling_lda;
+pub mod neural_ext;
 pub mod bertopic;
 pub mod cluster;
 pub mod conformance;
@@ -72,3 +75,4 @@ pub mod warplda;
 
 #[cfg(feature = "python")]
 mod python;
+

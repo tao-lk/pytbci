@@ -41,6 +41,7 @@ mod detm;
 mod disclda;
 mod embedding_cluster;
 mod error;
+mod extensions;
 mod factorial_lda;
 mod fastopic;
 mod gaussian_lda;
@@ -68,6 +69,7 @@ mod topics_over_time;
 use arrays::*;
 use author_topic::AuthorTopic;
 use btm::BTM;
+use extensions::{MTM, RollingLDA, ECRTM, TSCTM, DecTM, CFDTM};
 use detm::DETM;
 use disclda::DiscLDA;
 use embedding_cluster::{BERTopic, Top2Vec};
@@ -12915,6 +12917,12 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<DETM>()?;
     m.add_class::<OnlineLDA>()?;
     m.add_class::<BTM>()?;
+    m.add_class::<MTM>()?;
+    m.add_class::<RollingLDA>()?;
+    m.add_class::<ECRTM>()?;
+    m.add_class::<TSCTM>()?;
+    m.add_class::<DecTM>()?;
+    m.add_class::<CFDTM>()?;
     m.add_class::<HDP>()?;
     m.add_class::<LabeledLDA>()?;
     m.add_class::<PT>()?;
@@ -12961,3 +12969,4 @@ fn _tbci(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add("__version__", crate::__version__)?;
     Ok(())
 }
+

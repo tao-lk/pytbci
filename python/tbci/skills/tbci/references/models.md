@@ -1,4 +1,4 @@
-# 13 个内置主题模型参考
+# 内置与扩展主题模型参考
 
 所有模型均以 `tbci.<Model>(num_topics=..., seed=...)` 构造，再调用 `.fit(...)`。应固定 `seed` 并在方法部分报告。拟合后先检查收敛状态与矩阵形状，再读取主题结果。`top_words(n)` 返回每个主题的前 `n` 个词项。
 
@@ -59,7 +59,7 @@
 7. 结果导出使用 `tbci.export.export_model`，保留主题-词项分布、文档-主题分布与全精度矩阵。
 ## 扩展主题模型 `tbci.topics`
 
-`tbci.topics` 与顶层 `tbci` 导出 33 个扩展模型。Rust 模型接受 `Corpus` 或原始 token 列表，接受 `Corpus` 的模型可复用 `from_dataframe` 的分片流式语料构建。常用构造函数签名与输入如下：
+`tbci.topics` 与顶层 `tbci` 导出 39 个扩展模型。Rust 模型接受 `Corpus` 或原始 token 列表，接受 `Corpus` 的模型可复用 `from_dataframe` 的分片流式语料构建。常用构造函数签名与输入如下：
 
 | 模型 | 构造函数关键参数 | 拟合输入 | 备注 |
 |---|---|---|---|
@@ -96,5 +96,12 @@
 | `Top2Vec` | `n_components=5, min_cluster_size=15` | `fit(data, doc_embeddings, word_embeddings=None, vocabulary=None)` | `doc_topic` 为距离软成员，`topic_word` 为 c-TF-IDF |
 | `SemanticSignalSeparation` | `num_topics, iters=200` | `fit(data, doc_embeddings, vocab_embeddings, vocabulary=None)` | `doc_topic` 为 ICA 正极方向的非负行归一化，`source_scores` 保留符号 |
 | `TopicGPT` | `backend=callable, model=None, assignment='hard'` | `fit(data)` | 仅 `assignment='soft'` 时 `doc_topic` 为行归一化软分布，`topic_word` 为 c-TF-IDF |
+| `MTM` | `num_topics, alpha=None, beta=0.01, iters=100, seed=13` | `fit(data, iters=None, progress=None)` | 多词项短文本主题模型，按相邻词对构成多词项后做坍缩吉布斯采样 |
+| `RollingLDA` | `num_topics, memory_chunks=1, vocab_abs=1, vocab_fallback=0` | `fit(data, times=None, timestamps=None, chunks=None, num_chunks=None, progress=None)` | 固定主题编号的滚动时间块更新，`chunk_info` 记录每块词表与 memory 文档数 |
+| `ECRTM` | `num_topics, hidden_size=200, iters=100, dropout=0.0, backend="rust", device="auto"` | `fit(data, epochs=None, progress=None)` | 嵌入聚类正则神经主题模型，默认 Rust 多核训练 |
+| `TSCTM` | `num_topics, hidden_size=200, temperature=0.5, weight_contrast=0.1` | `fit(data, epochs=None, progress=None)` | 短文本主题语义对比学习神经主题模型 |
+| `DecTM` | `num_topics, hidden_size=200, dropout=0.4` | `fit(data, epochs=None, progress=None)` | 长尾语料因果干预神经主题模型 |
+| `CFDTM` | `num_topics, hidden_size=200, eta_hidden_size=100, eta_nlayers=3, delta=0.0` | `fit(data, times=None, timestamps=None, epochs=None, progress=None)` | 链式无关动态神经主题模型，读取 `topic_word_over_time` 获得 `T × K × V` 分布 |
 
-可视化与结果检查沿用 `tbci.viz` 与 `tbci.export`。`tbci.viz.capabilities(model)` 对 `BERTopic`、`Top2Vec` 与 `TopicGPT` 将 `prob_simplex_words` 设为 `False` 并将词权重标签显示为 c-TF-IDF，对 `GSDMM` 与 `TopicGPT` 标记 `hard_cluster`。需要嵌入但核心包仅依赖 NumPy，调用方需自备嵌入矩阵或通过外部适配器生成。
+神经主题模型 `ProdLDA`、`ETM`、`DETM`、`CombinedTM`、`ZeroShotTM`、`InfoCTM`、`FASTopic`、`ECRTM`、`TSCTM`、`DecTM`、`CFDTM` 均支持 `backend="rust"` 默认后端与 `backend="torch"` 可选 PyTorch 后端，`device` 默认 `auto` 并解析为 CUDA、MPS 或 CPU；torch 在拟合时才导入。`MTM`、`RollingLDA` 与神经模型均输出行归一化的 `topic_word` 与 `doc_topic`，随机种子固定时结果可复现。可视化与结果检查沿用 `tbci.viz` 与 `tbci.export`。`tbci.viz.capabilities(model)` 对 `BERTopic`、`Top2Vec` 与 `TopicGPT` 将 `prob_simplex_words` 设为 `False` 并将词权重标签显示为 c-TF-IDF，对 `GSDMM` 与 `TopicGPT` 标记 `hard_cluster`。需要嵌入但核心包仅依赖 NumPy，调用方需自备嵌入矩阵或通过外部适配器生成。
+

@@ -73,6 +73,12 @@ pub(crate) const MODEL_TAG_KEYNMF: u8 = 55;
 pub(crate) const MODEL_TAG_CSATM: u8 = 56;
 pub(crate) const MODEL_TAG_THREADTM: u8 = 57;
 pub(crate) const MODEL_TAG_SITS: u8 = 58;
+pub(crate) const MODEL_TAG_MTM: u8 = 59;
+pub(crate) const MODEL_TAG_ROLLINGLDA: u8 = 60;
+pub(crate) const MODEL_TAG_ECRTM: u8 = 61;
+pub(crate) const MODEL_TAG_TSCTM: u8 = 62;
+pub(crate) const MODEL_TAG_DECTM: u8 = 63;
+pub(crate) const MODEL_TAG_CFDTM: u8 = 64;
 
 pub(crate) fn model_tag_name(tag: u8) -> &'static str {
     match tag {
@@ -131,6 +137,12 @@ pub(crate) fn model_tag_name(tag: u8) -> &'static str {
         MODEL_TAG_S3 => "SemanticSignalSeparation",
         MODEL_TAG_THREADTM => "TreeFieldTM",
         MODEL_TAG_SITS => "SITS",
+        MODEL_TAG_MTM => "MTM",
+        MODEL_TAG_ROLLINGLDA => "RollingLDA",
+        MODEL_TAG_ECRTM => "ECRTM",
+        MODEL_TAG_TSCTM => "TSCTM",
+        MODEL_TAG_DECTM => "DecTM",
+        MODEL_TAG_CFDTM => "CFDTM",
         _ => "unknown",
     }
 }
@@ -159,3 +171,4 @@ pub(crate) fn peek_model_tag(path: &str) -> PyResult<u8> {
     let bytes = std::fs::read(path).map_err(io_err)?;
     crate::saveformat::peek_tag(&bytes).map_err(PyValueError::new_err)
 }
+
