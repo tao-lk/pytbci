@@ -12,7 +12,7 @@
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
-图 1　pytbci 的分层结构与数据流。输入文本与结构化字段进入主题测量模块；主题结果可直接读取、导出和可视化，也可通过五类因果角色模块与 `tbci.empirical` 或外部因果估计器衔接。随包提供的 skill 在导入时按版本同步至用户目录。
+图 1　pytbci 的分层结构与数据流。输入文本、结构化字段与嵌入矩阵进入 53 个原生主题模型；主题测量由 Rust 核心 tbci-core 计算，神经主题模型可选 PyTorch 后端并支持流式语料构建。主题结果可统一读取、导出和可视化，也可通过五类因果角色模块与 tbci.empirical、tbci.causallearn 或外部因果估计器衔接。随包提供的 skill 在导入时按版本同步至用户目录。
 
 ## 目录
 
