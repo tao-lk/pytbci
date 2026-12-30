@@ -1,6 +1,6 @@
 # 模型参考文献
 
-本目录汇总 `tbci` 与 `tbci.topics` 中 53 个主题模型的对应文献。53 个模型均对应参考文献，其中 `ART` 与 `AuthorRecipientTopic` 共用 McCallum、Wang 与 Corrada-Emmanuel 的 2007 年 JAIR 论文；其余 51 个模型各有一篇独立文献，共 52 篇独立文献。已下载 49 篇 PDF，3 篇因出版社或仓储站点访问限制尚未下载。
+本目录汇总 `tbci` 与 `tbci.topics` 中 53 个主题模型的对应文献。53 个模型均对应参考文献，其中 `ART` 与 `AuthorRecipientTopic` 共用 McCallum、Wang 与 Corrada-Emmanuel 的 2007 年 JAIR 论文；其余 51 个模型各有一篇独立文献，共 52 篇独立文献。已下载 50 篇 PDF，2 篇因出版社或仓储站点访问限制尚未下载。
 
 ## 参考文献清单
 
@@ -10,7 +10,7 @@
 | CTM | Blei & Lafferty, A Correlated Topic Model of Science, AOAS | 2007 | `02_CTM_BleiLafferty2007.pdf` |
 | STM | Roberts, Stewart & Airoldi, A Model of Text for Experimentation in the Social Sciences, JASA；Roberts, Stewart & Tingley, stm: An R Package for Structural Topic Models, JSS | 2016；2019 | `03_STM_Roberts2019_JSS.pdf` |
 | KeyATM | Eshima, Imai & Sasaki, Keyword-Assisted Topic Models, AJPS | 2024 | `04_KeyATM_Eshima2024.pdf` |
-| STS | Chen & Mankad, A Structural Topic and Sentiment-Discourse Model for Text Analysis, Management Science | 2025 | 未下载 |
+| STS | Chen & Mankad, A Structural Topic and Sentiment-Discourse Model for Text Analysis, Management Science | 2025 | `05_STS_ChenMankad2025.pdf` |
 | DMR | Mimno & McCallum, Topic Models Conditioned on Arbitrary Features with Dirichlet-multinomial Regression, UAI | 2008 | `06_DMR_MimnoMcCallum2008.pdf` |
 | GDMR | Lee & Song, Incorporating Citation Impact into Analysis of Research Trends, Scientometrics | 2020 | 未下载 |
 | SAGE | Eisenstein, Ahmed & Xing, Sparse Additive Generative Models of Text, ICML | 2011 | `08_SAGE_Eisenstein2011.pdf` |
@@ -64,6 +64,5 @@
 
 | 模型 | 原因 |
 |---|---|
-| STS | 原论文位于 Management Science 与 SSRN，出版社返回 403，SSRN 预印本页面连接超时，未获得可下载全文 |
 | GDMR | 原论文位于 Scientometrics，Springer 全文 PDF 需要订阅权限，当前网络请求超时，未获得可下载全文 |
 | MTM | 原论文位于 IEEE Xplore，页面仅提供付费访问，作者主页未提供开放 PDF，未获得可下载全文 |
