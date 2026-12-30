@@ -95,9 +95,23 @@ class DocumentMap(Panel):
                         "pip install \"pytbci[umap]\", pass projection= with an "
                         "external reducer, or use method='pca'"
                     ) from exc
-                reducer = umap.UMAP(
-                    n_components=2, n_neighbors=int(n_neighbors), random_state=self.seed,
+                # umap 0.6 adds a second nearest-neighbor backend RINND and
+                # recursive initialization. Force the legacy 0.5.x pipeline
+                # when supported so both series share embedding behaviour and
+                # no FutureWarning is raised.
+                kwargs = dict(
+                    n_components=2,
+                    n_neighbors=int(n_neighbors),
+                    random_state=self.seed,
                 )
+                try:
+                    import inspect
+
+                    if "compatibility_layout" in inspect.signature(umap.UMAP).parameters:
+                        kwargs["compatibility_layout"] = True
+                except (TypeError, ValueError):
+                    pass
+                reducer = umap.UMAP(**kwargs)
                 xy = np.asarray(reducer.fit_transform(coords), dtype=np.float64)
                 self._projection_label = "UMAP, non-metric"
             elif self.method == "tsne":

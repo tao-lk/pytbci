@@ -4,7 +4,7 @@ build-backend = "maturin"
 
 [project]
 name = "pytbci"
-version = "0.4.5"
+version = "0.4.6"
 description = "Bayesian topic measurement for text as outcome, mediator, exposure, confounder and mechanism"
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -30,7 +30,7 @@ dependencies = ["numpy>=1.23"]
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.5", "plotly>=5"]
-umap = ["umap-learn>=0.5"]
+umap = ["umap-learn>=0.5,<0.7"]
 formula = ["formulaic>=1.0"]
 data = ["pandas>=1.5"]
 discovery = [
@@ -44,7 +44,7 @@ discovery = [
     "joblib>=1.0",
     "pydot>=1.4",
     "graphviz>=0.20",
-    "momentchi2>=1.2",
+    "momentchi2>=0.1.7",
 ]
 discovery-torch = ["torch>=1.13", "pygam>=0.8"]
 neural-torch = ["torch>=1.13"]

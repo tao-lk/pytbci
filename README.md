@@ -8,7 +8,7 @@
 
 </div>
 
-`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.5`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
+`pytbci` 是面向基于文本的因果推断研究的 Python 工具包。发行名为 `pytbci`，导入名为 `tbci`，当前版本为 `0.4.6`。核心数值计算由 Rust crate `tbci-core` 实现，Python 绑定以单一 `cp38-abi3` wheel 分发，支持 CPython 3.8 至 3.12。工具包将主题模型、主题测量结果、因果角色分类与计量估计器组织在同一可复现分析框架内，同时保持核心导入轻量，运行时必需依赖仅为 NumPy。
 
 ![pytbci 分层架构](docs/images/architecture.png)
 
@@ -58,12 +58,14 @@ maturin develop --release
 | 依赖组 extra | 用途 |
 | --- | --- |
 | `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 绘图 |
-| `umap` | `umap-learn>=0.5`，用于 `tbci.viz` 的 `method="umap"` 投影 |
+| `umap` | `umap-learn>=0.5,<0.7`，用于 `tbci.viz` 的 `method="umap"` 投影 |
 | `formula` | `formulaic`，用于公式接口 |
 | `data` | `pandas`，用于 DataFrame 输入输出 |
 | `discovery` | `scipy`、`pandas`、`networkx`、`scikit-learn`、`statsmodels`、`joblib` 等，用于 `tbci.causallearn` 因果发现 |
 | `discovery-torch` | `torch` 与 `pygam`，用于 CALM、PNL、CAMUV 等神经与核方法 |
 | `test` | `pytest` 与 `scipy`，用于测试与 Hungarian 对齐 |
+
+上述版本区间已在Python3.8至3.12的旧版与最新版依赖组合下完成接口实测。`umap-learn` 0.5与0.6均使用0.5兼容布局管线，0.6的新近邻后端不启用，避免两个系列产生不同嵌入或兼容性警告。
 
 ```powershell
 pip install "pytbci[viz]"
@@ -1123,7 +1125,7 @@ fig_cv = viz.plot_cv(cv).to_png("crossval.png")
 - 传入 `(D, d)` 高维嵌入并使用 `method="pca"`、`method="umap"`、`method="tsne"` 投影，或通过 `projection=callable` 交由外部降维库处理；
 - 不传入嵌入时对 `doc_topic` 做 CLR 变换后取前两主成分。
 
-PCA 由 NumPy 实现且不需要额外依赖；UMAP 与 t-SNE 仅在显式选择时按需导入对应库，缺失时给出明确安装提示或改用 `projection=`。UMAP 与 t-SNE 图注标明距离非度量，聚类间距离与簇大小不应作定量解释。
+PCA 由 NumPy 实现且不需要额外依赖；UMAP 与 t-SNE 仅在显式选择时按需导入对应库，缺失时给出明确安装提示或改用 `projection=`。`umap-learn` 0.6存在两套内部近邻与距离计算接口，默认会触发布局兼容性警告；本包在检测到 `compatibility_layout` 参数时显式固定为0.5兼容管线，使0.5与0.6得到一致的嵌入行为。UMAP 与 t-SNE 图注标明距离非度量，聚类间距离与簇大小不应作定量解释。
 
 ## 12. 保存格式与兼容性
 

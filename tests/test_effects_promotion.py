@@ -9,9 +9,16 @@ EXPECTED_ALL = [
     "Corpus", "CorpusBuilder", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
     "LDA", "STM", "CTM", "DMR", "GDMR", "SAGE", "DTM", "DETM",
     "TopicsOverTime", "KeyATM", "STS", "Scholar", "SupervisedLDA",
+    "OnlineLDA", "ProdLDA", "HDP", "NMF", "AnchorLDA", "PolylingualLDA",
+    "MGLDA", "TopicalNGrams", "TensorLDA", "RTM", "FactorialLDA",
+    "AuthorTopic", "AuthorRecipientTopic", "SITS", "SeededLDA", "GuidedNMF",
+    "LabeledLDA", "DiscLDA", "GSDMM", "PT", "BTM", "PA", "ETM",
+    "GaussianLDA", "KeyNMF", "MTM", "RollingLDA", "ECRTM", "TSCTM", "DecTM",
+    "CFDTM", "FASTopic", "CombinedTM", "ZeroShotTM", "InfoCTM", "BERTopic",
+    "Top2Vec", "SemanticSignalSeparation", "TopicGPT",
     "from_dataframe", "align", "one_hot", "progress", "blas_threads",
     "blas_thread_count", "available_memory_bytes",
-    "core", "design", "measure", "causal", "shared",
+    "core", "design", "measure", "causal", "shared", "topics",
 ]
 
 
@@ -44,5 +51,5 @@ def test_shared_estimate_effect_matches_core():
 
 
 def test_removed_names_are_absent_from_root():
-    for name in ("HDP", "summary", "guide"):
+    for name in ("summary", "guide"):
         assert not hasattr(tbci, name)

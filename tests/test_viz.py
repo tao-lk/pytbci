@@ -231,6 +231,58 @@ def test_document_map_embedding_contract(lda, docs):
         viz.DocumentMap(lda, high, method="unknown-projection")
 
 
+def test_document_map_umap_backend_compatibility(lda, docs, monkeypatch):
+    import sys
+    import types
+
+    d = len(docs)
+    emb = np.arange(d * 4, dtype=np.float64).reshape(d, 4) * 0.1
+
+    for has_compat in (True, False):
+        calls = []
+
+        if has_compat:
+            class FakeUMAP:
+                def __init__(self, n_components=2, n_neighbors=15,
+                             random_state=None, compatibility_layout=None):
+                    calls.append({
+                        "n_components": n_components,
+                        "n_neighbors": n_neighbors,
+                        "random_state": random_state,
+                        "compatibility_layout": compatibility_layout,
+                    })
+
+                def fit_transform(self, coords):
+                    return coords[:, :2]
+        else:
+            class FakeUMAP:
+                def __init__(self, n_components=2, n_neighbors=15,
+                             random_state=None):
+                    calls.append({
+                        "n_components": n_components,
+                        "n_neighbors": n_neighbors,
+                        "random_state": random_state,
+                    })
+
+                def fit_transform(self, coords):
+                    return coords[:, :2]
+
+        monkeypatch.setitem(
+            sys.modules, "umap", types.SimpleNamespace(UMAP=FakeUMAP)
+        )
+        panel = viz.DocumentMap(
+            lda, doc_embeddings=emb, method="umap", n_neighbors=8, seed=3
+        )
+        assert panel.to_frame().shape[0] == d
+        assert calls[0]["n_components"] == 2
+        assert calls[0]["n_neighbors"] == 8
+        assert calls[0]["random_state"] == 3
+        if has_compat:
+            assert calls[0]["compatibility_layout"] is True
+        else:
+            assert "compatibility_layout" not in calls[0]
+
+
 def test_restored_crossval_viz_names_are_present():
     for name in ("SearchK", "search_k", "CrossValidationPlot", "plot_cv"):
         assert name in viz.__all__

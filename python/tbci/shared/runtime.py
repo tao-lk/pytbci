@@ -318,34 +318,43 @@ def describe_runtime():
 def blas_threads(n_threads):
     """Limit NumPy BLAS threads for a block.
 
-    Uses threadpoolctl when it detects a loaded pool, otherwise calls the loaded
-    OpenBLAS or MKL setter directly. Yields True when a controller was active
-    and False when no runtime knob could be found. NumPy does not expose a
-    per-operation thread argument, so apply this around large matrix blocks.
+    Applies the loaded NumPy OpenBLAS or MKL setter directly before entering
+    threadpoolctl. NumPy 2.6 renamed its bundled OpenBLAS library to a name
+    older threadpoolctl releases do not recognize, so relying on threadpoolctl
+    alone can leave NumPy at its original thread count while only limiting
+    SciPy or scikit-learn pools. Applying both keeps NumPy controlled across
+    versions and still covers other loaded pools. Yields True when a controller
+    was active and False when no runtime knob could be found. NumPy does not
+    expose a per-operation thread argument, so apply this around large matrix
+    blocks.
     """
     count = max(1, int(n_threads))
+    backend = _probe_blas_backend()
+    previous = None
+    if backend is not None:
+        try:
+            previous = int(backend[0]())
+            backend[1](count)
+        except Exception:
+            previous = None
     try:
-        import threadpoolctl
+        try:
+            import threadpoolctl
 
-        info = threadpoolctl.threadpool_info()
+            info = threadpoolctl.threadpool_info()
+        except Exception:
+            info = []
         if info:
-            controller = threadpoolctl.threadpool_limits(limits=count)
-            with controller:
+            with threadpoolctl.threadpool_limits(limits=count):
                 yield True
             return
-    except Exception:
-        pass
-    backend = _probe_blas_backend()
-    if backend is None:
-        yield False
-        return
-    getter, setter, _name = backend
-    previous = int(getter())
-    setter(count)
-    try:
-        yield True
+        yield previous is not None
     finally:
-        setter(previous)
+        if backend is not None and previous is not None:
+            try:
+                backend[1](previous)
+            except Exception:
+                pass
 
 
 __all__ = [

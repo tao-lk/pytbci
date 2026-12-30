@@ -264,4 +264,4 @@ fig_cv.to_png("output/crossval.png")
 - 传入 `D × d` 嵌入并使用 `method="pca"`、`"umap"`、`"tsne"` 投影，或传入 `projection=callable`；
 - 不传入嵌入时，对 `doc_topic` 做 CLR 变换后取前两主成分。
 
-PCA 由 NumPy 实现；UMAP 与 t-SNE 仅在显式选择时按需导入，缺失时给出安装提示。UMAP 与 t-SNE 图注标明距离非度量，不应据此对簇间距离作定量解释。
+PCA 由 NumPy 实现；UMAP 与 t-SNE 仅在显式选择时按需导入，缺失时给出安装提示。UMAP 0.6存在两套内部近邻与距离计算接口，本包检测到 `compatibility_layout` 参数时固定为0.5兼容管线，使0.5与0.6保持一致嵌入行为且不产生兼容性警告。UMAP 与 t-SNE 图注标明距离非度量，不应据此对簇间距离作定量解释。

@@ -1,6 +1,6 @@
 ---
 name: tbci
-version: 0.4.5
+version: 0.4.6
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
 description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、53 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计、文本测量误差校正、验证集纠偏以及 embedding 或大语言模型打分接入时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制、面板 DiD、衰减偏误、回归校准、测量误差 IV、Rubin 合并、PPI 或 embedding 与 LLM 打分时使用。
@@ -61,6 +61,7 @@ pip install "pytbci[formula,data]"
 | 依赖组 extra | 用途 |
 |---|---|
 | `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 绘图 |
+| `umap` | `umap-learn>=0.5,<0.7`，用于 `tbci.viz` 的 UMAP 投影 |
 | `formula` | `formulaic`，用于公式接口 |
 | `data` | `pandas`，用于 DataFrame 输入输出与示例数据加载 |
 | `discovery` | `scipy`、`networkx`、`scikit-learn`、`statsmodels` 等，用于 `tbci.causallearn` 因果发现 |
