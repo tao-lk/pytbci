@@ -30,6 +30,7 @@ dependencies = ["numpy>=1.23"]
 
 [project.optional-dependencies]
 viz = ["matplotlib>=3.5", "plotly>=5"]
+umap = ["umap-learn>=0.5"]
 formula = ["formulaic>=1.0"]
 data = ["pandas>=1.5"]
 discovery = [

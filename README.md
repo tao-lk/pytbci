@@ -58,6 +58,7 @@ maturin develop --release
 | 依赖组 extra | 用途 |
 | --- | --- |
 | `viz` | `matplotlib` 与 `plotly`，用于 `tbci.viz` 绘图 |
+| `umap` | `umap-learn>=0.5`，用于 `tbci.viz` 的 `method="umap"` 投影 |
 | `formula` | `formulaic`，用于公式接口 |
 | `data` | `pandas`，用于 DataFrame 输入输出 |
 | `discovery` | `scipy`、`pandas`、`networkx`、`scikit-learn`、`statsmodels`、`joblib` 等，用于 `tbci.causallearn` 因果发现 |

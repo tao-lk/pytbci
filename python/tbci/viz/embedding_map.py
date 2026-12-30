@@ -91,8 +91,9 @@ class DocumentMap(Panel):
                     import umap
                 except ImportError as exc:
                     raise ImportError(
-                        "method='umap' needs umap-learn; install it, pass "
-                        "projection= with an external reducer, or use method='pca'"
+                        "method='umap' needs umap-learn; install it with "
+                        "pip install \"pytbci[umap]\", pass projection= with an "
+                        "external reducer, or use method='pca'"
                     ) from exc
                 reducer = umap.UMAP(
                     n_components=2, n_neighbors=int(n_neighbors), random_state=self.seed,
