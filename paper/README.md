@@ -1,6 +1,6 @@
 # 模型参考文献
 
-本目录汇总 `tbci` 与 `tbci.topics` 中 46 个主题模型的对应文献。46 个模型均有独立参考文献，其中 `GSDMM` 的硬聚类说明与 `TopicGPT` 的硬分配说明均以文献中的模型定义为准。已下载 43 篇 PDF，3 篇因出版社或仓储站点拒绝访问尚未下载。
+本目录汇总 `tbci` 与 `tbci.topics` 中 53 个主题模型的对应文献。53 个模型均对应参考文献，其中 `ART` 与 `AuthorRecipientTopic` 共用 McCallum、Wang 与 Corrada-Emmanuel 的 2007 年 JAIR 论文；其余 51 个模型各有一篇独立文献，共 52 篇独立文献。已下载 49 篇 PDF，3 篇因出版社或仓储站点访问限制尚未下载。
 
 ## 参考文献清单
 
@@ -13,7 +13,7 @@
 | STS | Chen & Mankad, A Structural Topic and Sentiment-Discourse Model for Text Analysis, Management Science | 2025 | 未下载 |
 | DMR | Mimno & McCallum, Topic Models Conditioned on Arbitrary Features with Dirichlet-multinomial Regression, UAI | 2008 | `06_DMR_MimnoMcCallum2008.pdf` |
 | GDMR | Lee & Song, Incorporating Citation Impact into Analysis of Research Trends, Scientometrics | 2020 | 未下载 |
-| SAGE | Eisenstein, Ahmed & Xing, Sparse Additive Generative Models of Text, ICML | 2011 | 未下载 |
+| SAGE | Eisenstein, Ahmed & Xing, Sparse Additive Generative Models of Text, ICML | 2011 | `08_SAGE_Eisenstein2011.pdf` |
 | DTM | Blei & Lafferty, Dynamic Topic Models, ICML | 2006 | `09_DTM_BleiLafferty2006.pdf` |
 | DETM | Dieng, Ruiz & Blei, The Dynamic Embedded Topic Model, arXiv:1907.05545 | 2019 | `10_DETM_Dieng2019.pdf` |
 | TopicsOverTime | Wang & McCallum, Topics over Time: A Non-Markov Continuous-Time Model of Topical Trends, KDD | 2006 | `11_TopicsOverTime_WangMcCallum2006.pdf` |
@@ -32,6 +32,7 @@
 | FactorialLDA | Paul & Dredze, Factorial LDA: Sparse Multi-Dimensional Text Models, NeurIPS | 2012 | `24_FactorialLDA_PaulDredze2012.pdf` |
 | AuthorTopic | Rosen-Zvi 等, The Author-Topic Model for Authors and Documents, UAI | 2004 | `25_AuthorTopic_RosenZvi2004.pdf` |
 | AuthorRecipientTopic | McCallum, Wang & Corrada-Emmanuel, Topic and Role Discovery in Social Networks with Experiments on Enron and Academic Email, JAIR | 2007 | `26_AuthorRecipientTopic_McCallum2007.pdf` |
+| ART | McCallum, Wang & Corrada-Emmanuel, Topic and Role Discovery in Social Networks with Experiments on Enron and Academic Email, JAIR；与 AuthorRecipientTopic 共用文献 | 2007 | `26_AuthorRecipientTopic_McCallum2007.pdf` |
 | SITS | Nguyen, Boyd-Graber & Resnik, SITS: A Hierarchical Nonparametric Model Using Speaker Identity for Topic Segmentation in Multiparty Conversations, ACL | 2012 | `27_SITS_Nguyen2012.pdf` |
 | SeededLDA | Jagarlamudi, Daumé III & Udupa, Incorporating Lexical Priors into Topic Models, EACL | 2012 | `28_SeededLDA_Jagarlamudi2012.pdf` |
 | GuidedNMF | Vendrow 等, On a Guided Nonnegative Matrix Factorization, ICASSP | 2021 | `29_GuidedNMF_Vendrow2021.pdf` |
@@ -52,11 +53,17 @@
 | Top2Vec | Angelov, Top2Vec: Distributed Representations of Topics, arXiv:2008.09470 | 2020 | `44_Top2Vec_Angelov2020.pdf` |
 | SemanticSignalSeparation | Kardos 等, S³ -- Semantic Signal Separation, arXiv:2406.09556 | 2024 | `45_SemanticSignalSeparation_Kardos2025.pdf` |
 | TopicGPT | Pham 等, TopicGPT: A Prompt-Based Topic Modeling Framework, NAACL | 2024 | `46_TopicGPT_Pham2024.pdf` |
+| MTM | Wu & Li, Short Text Topic Modeling with Flexible Word Patterns, IJCNN | 2019 | 未下载 |
+| RollingLDA | Rieger 等, RollingLDA: An Update Algorithm of Latent Dirichlet Allocation to Construct Consistent Time Series from Textual Data, Findings of EMNLP | 2021 | `48_RollingLDA_Rieger2021.pdf` |
+| ECRTM | Wu 等, Effective Neural Topic Modeling with Embedding Clustering Regularization, ICML | 2023 | `49_ECRTM_Wu2023.pdf` |
+| TSCTM | Wu, Luu & Dong, Mitigating Data Sparsity for Short Text Topic Modeling by Topic-Semantic Contrastive Learning, EMNLP | 2022 | `50_TSCTM_Wu2022.pdf` |
+| DecTM | Wu, Li & Miao, Discovering Topics in Long-tailed Corpora with Causal Intervention, Findings of ACL-IJCNLP | 2021 | `51_DecTM_Wu2021.pdf` |
+| CFDTM | Wu 等, Modeling Dynamic Topics in Chain-Free Fashion by Evolution-Tracking Contrastive Learning and Unassociated Word Exclusion, Findings of ACL | 2024 | `52_CFDTM_Wu2024.pdf` |
 
 ## 未下载说明
 
 | 模型 | 原因 |
 |---|---|
-| STS | 原论文位于 Management Science 与 SSRN，出版社和预印本页面在当前网络下拒绝访问 |
-| GDMR | 原论文位于 Scientometrics，Springer 全文 PDF 需要订阅权限 |
-| SAGE | 原论文收录于 figshare，下载接口返回 403 |
+| STS | 原论文位于 Management Science 与 SSRN，出版社返回 403，SSRN 预印本页面连接超时，未获得可下载全文 |
+| GDMR | 原论文位于 Scientometrics，Springer 全文 PDF 需要订阅权限，当前网络请求超时，未获得可下载全文 |
+| MTM | 原论文位于 IEEE Xplore，页面仅提供付费访问，作者主页未提供开放 PDF，未获得可下载全文 |
