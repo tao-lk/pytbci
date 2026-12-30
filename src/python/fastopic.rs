@@ -54,6 +54,87 @@ impl FASTopic {
     }
 }
 
+/// Convert optional Python initial arrays into a validated shared initial state.
+fn build_fastopic_init(
+    te: Option<&Bound<'_, PyAny>>,
+    we: Option<&Bound<'_, PyAny>>,
+    tl: Option<&Bound<'_, PyAny>>,
+    wl: Option<&Bound<'_, PyAny>>,
+    k: usize,
+    v: usize,
+    h: usize,
+) -> PyResult<Option<crate::fastopic::FastopicInit>> {
+    if te.is_none() && we.is_none() && tl.is_none() && wl.is_none() {
+        return Ok(None);
+    }
+    let topic_embeddings = match te {
+        Some(obj) => {
+            let arr = parse_features(obj)?;
+            if arr.len() != k || arr.iter().any(|row| row.len() != h) {
+                return Err(PyValueError::new_err(format!(
+                    "init_topic_embeddings must have shape ({k}, {h})"
+                )));
+            }
+            check_all_finite_2d("init_topic_embeddings", &arr)?;
+            Some(arr)
+        }
+        None => None,
+    };
+    let word_embeddings = match we {
+        Some(obj) => {
+            let arr = parse_features(obj)?;
+            if arr.len() != v || arr.iter().any(|row| row.len() != h) {
+                return Err(PyValueError::new_err(format!(
+                    "init_word_embeddings must have shape ({v}, {h})"
+                )));
+            }
+            check_all_finite_2d("init_word_embeddings", &arr)?;
+            Some(arr)
+        }
+        None => None,
+    };
+    let topic_logits = match tl {
+        Some(obj) => {
+            let arr: Vec<f64> = obj.extract()?;
+            if arr.len() != k {
+                return Err(PyValueError::new_err(format!(
+                    "init_topic_logits must have length {k}"
+                )));
+            }
+            if arr.iter().any(|x| !x.is_finite()) {
+                return Err(PyValueError::new_err(
+                    "init_topic_logits must all be finite",
+                ));
+            }
+            Some(arr)
+        }
+        None => None,
+    };
+    let word_logits = match wl {
+        Some(obj) => {
+            let arr: Vec<f64> = obj.extract()?;
+            if arr.len() != v {
+                return Err(PyValueError::new_err(format!(
+                    "init_word_logits must have length {v}"
+                )));
+            }
+            if arr.iter().any(|x| !x.is_finite()) {
+                return Err(PyValueError::new_err(
+                    "init_word_logits must all be finite",
+                ));
+            }
+            Some(arr)
+        }
+        None => None,
+    };
+    Ok(Some(crate::fastopic::FastopicInit {
+        topic_embeddings,
+        word_embeddings,
+        topic_logits,
+        word_logits,
+    }))
+}
+
 #[pymethods]
 impl FASTopic {
     /// The constructor configuration as a JSON-serialisable dict, keyword-named
@@ -96,22 +177,35 @@ impl FASTopic {
     /// `num_topics` is the number of topics K; `seed` seeds the RNG. `em_tol` is a
     /// deprecated alias for `convergence_tol`.
     #[new]
-    #[pyo3(signature = (num_topics, *, lr=0.002, dt_alpha=3.0, tw_alpha=2.0,
-                        theta_temp=1.0, convergence_tol=1e-6, sinkhorn_iters=5000, sinkhorn_tol=5e-3, seed=13, em_tol=None))]
+    #[pyo3(signature = (num_topics, *, lr=0.002, learning_rate=None, dt_alpha=3.0, DT_alpha=None,
+                        tw_alpha=2.0, TW_alpha=None, theta_temp=1.0, convergence_tol=0.0,
+                        sinkhorn_iters=5000, OT_max_iter=None, sinkhorn_tol=5e-3, stop_thr=None,
+                        seed=13, em_tol=None))]
     #[allow(clippy::too_many_arguments)]
+    #[allow(non_snake_case)]
     fn new(
         py: Python<'_>,
         #[pyo3(from_py_with = "py_num_topics")] num_topics: usize,
         lr: f64,
+        learning_rate: Option<f64>,
         dt_alpha: f64,
+        DT_alpha: Option<f64>,
         tw_alpha: f64,
+        TW_alpha: Option<f64>,
         theta_temp: f64,
         convergence_tol: f64,
         sinkhorn_iters: usize,
+        OT_max_iter: Option<usize>,
         sinkhorn_tol: f64,
+        stop_thr: Option<f64>,
         seed: u64,
         em_tol: Option<f64>,
     ) -> PyResult<Self> {
+        let lr = learning_rate.unwrap_or(lr);
+        let dt_alpha = DT_alpha.unwrap_or(dt_alpha);
+        let tw_alpha = TW_alpha.unwrap_or(tw_alpha);
+        let sinkhorn_iters = OT_max_iter.unwrap_or(sinkhorn_iters);
+        let sinkhorn_tol = stop_thr.unwrap_or(sinkhorn_tol);
         let convergence_tol = if let Some(old_val) = em_tol {
             let warnings = py.import_bound("warnings")?;
             warnings.call_method1(
@@ -171,14 +265,25 @@ impl FASTopic {
     /// `convergence_tol` overrides the constructor value for this run (when given).
     /// `progress` is an optional `(iteration, total, info)` callback for a live
     /// progress bar (see `tbci.progress`); omitted, a bar shows in an interactive terminal.
-    #[pyo3(signature = (data, doc_embeddings, *, iters=None, convergence_tol=None, progress=None))]
+    #[pyo3(signature = (data, doc_embeddings=None, *, epochs=None, iters=None, learning_rate=None,
+                        preset_doc_embeddings=None, convergence_tol=None,
+                        init_topic_embeddings=None, init_word_embeddings=None,
+                        init_topic_logits=None, init_word_logits=None, progress=None))]
+    #[allow(clippy::too_many_arguments)]
     fn fit(
         mut slf: PyRefMut<'_, Self>,
         py: Python<'_>,
         data: &Bound<'_, PyAny>,
-        doc_embeddings: &Bound<'_, PyAny>,
+        doc_embeddings: Option<&Bound<'_, PyAny>>,
+        epochs: Option<usize>,
         iters: Option<usize>,
+        learning_rate: Option<f64>,
+        preset_doc_embeddings: Option<&Bound<'_, PyAny>>,
         convergence_tol: Option<f64>,
+        init_topic_embeddings: Option<&Bound<'_, PyAny>>,
+        init_word_embeddings: Option<&Bound<'_, PyAny>>,
+        init_topic_logits: Option<&Bound<'_, PyAny>>,
+        init_word_logits: Option<&Bound<'_, PyAny>>,
         progress: Option<PyObject>,
     ) -> PyResult<Py<Self>> {
         if let Some(t) = convergence_tol {
@@ -208,7 +313,16 @@ impl FASTopic {
         if corpus.num_docs() == 0 {
             return Err(PyValueError::new_err("corpus contains no documents"));
         }
-        let doc_emb = parse_features(doc_embeddings)?;
+        let doc_emb_arg = match (doc_embeddings, preset_doc_embeddings) {
+            (Some(a), _) => a,
+            (None, Some(b)) => b,
+            (None, None) => {
+                return Err(PyValueError::new_err(
+                    "fit() requires doc_embeddings or preset_doc_embeddings",
+                ))
+            }
+        };
+        let doc_emb = parse_features(doc_emb_arg)?;
         if doc_emb.len() != corpus.num_docs() {
             return Err(PyValueError::new_err(format!(
                 "doc_embeddings has {} rows but corpus has {} documents",
@@ -225,11 +339,12 @@ impl FASTopic {
         }
         slf.id_to_word = corpus.id_to_word.clone();
         let docs_ids = corpus.docs.clone();
-        let ep = iters.unwrap_or(200);
+        let ep = epochs.or(iters).unwrap_or(200);
+        let lr_fit = learning_rate.unwrap_or(slf.lr);
 
         let (k, lr, dta, twa, tt, et, si, st) = (
             slf.num_topics,
-            slf.lr,
+            lr_fit,
             slf.dt_alpha,
             slf.tw_alpha,
             slf.theta_temp,
@@ -237,6 +352,15 @@ impl FASTopic {
             slf.sinkhorn_iters,
             slf.sinkhorn_tol,
         );
+        let init = build_fastopic_init(
+            init_topic_embeddings,
+            init_word_embeddings,
+            init_topic_logits,
+            init_word_logits,
+            k,
+            num_types,
+            doc_emb[0].len(),
+        )?;
         let mut rng = ChaCha8Rng::seed_from_u64(slf.seed);
         let progress = resolve_progress(py, progress, "FASTopic")?;
         let model = py.allow_threads(move || {
@@ -254,6 +378,7 @@ impl FASTopic {
                 et,
                 si,
                 st,
+                init,
                 &mut on_progress,
                 &mut rng,
             )
@@ -435,7 +560,22 @@ impl FASTopic {
         data: &Bound<'py, PyAny>,
         doc_embeddings: &Bound<'py, PyAny>,
     ) -> PyResult<Bound<'py, PyArray2<f64>>> {
-        let fitted = Self::fit(slf, py, data, doc_embeddings, None, None, None)?;
+        let fitted = Self::fit(
+            slf,
+            py,
+            data,
+            Some(doc_embeddings),
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+        )?;
         Ok(vecs_to_arr2(&fitted.bind(py).borrow().fitted_model()?.doc_topic).to_pyarray_bound(py))
     }
 

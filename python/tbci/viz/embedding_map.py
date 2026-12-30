@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel, _require
 from .capability import capabilities
 from .correlation import _clr
@@ -44,7 +45,7 @@ class DocumentMap(Panel):
             )
         self._projection_label = "2-D coordinates"
 
-        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        theta = adapters.doc_topic(model)
         self._dominant = theta.argmax(axis=1)
         self._n_topics = int(theta.shape[1])
 

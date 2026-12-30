@@ -30,7 +30,7 @@ class Capabilities:
 
     @property
     def soft_theta(self) -> bool:
-        return True
+        return not self.hard_cluster
 
     @property
     def word_weight_label(self) -> str:
@@ -44,10 +44,14 @@ class Capabilities:
 def capabilities(model) -> Capabilities:
     """Infer the capability descriptor for a fitted model."""
     name = type(model).__name__
+    hard = name == "GSDMM"
+    if name == "TopicGPT":
+        assignment = getattr(model, "assignment", None)
+        hard = str(assignment or "soft").lower() == "hard"
     return Capabilities(
         name=name,
         content_covariate=name in _CONTENT_COVARIATE,
         theta_posterior="none" if name in _NO_THETA_POSTERIOR else "posterior",
         word_simplex=name not in _CTFIDF_WORDS,
-        hard_cluster=name in {"GSDMM", "TopicGPT"},
+        hard_cluster=hard,
     )

@@ -16,6 +16,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel, _require
 from .capability import capabilities
 from .terms import _topic_word
@@ -54,7 +55,7 @@ class DocumentInspector(Panel):
                 "topic attribution is not meaningful. Use the document map instead."
             )
         self.doc = int(doc)
-        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        theta = adapters.doc_topic(model)
         if not 0 <= self.doc < theta.shape[0]:
             raise ValueError(
                 f"doc {self.doc} out of range; num_docs={theta.shape[0]}"
@@ -73,7 +74,7 @@ class DocumentInspector(Panel):
         self.dominant = int(order[0])
 
         phi = _topic_word(model).astype(np.float64)
-        vocab = {word: index for index, word in enumerate(model.vocabulary)}
+        vocab = {word: index for index, word in enumerate(adapters.vocabulary(model))}
         raw = texts[self.doc]
         tokens = raw.split() if isinstance(raw, str) else list(raw)
         self._truncated = len(tokens) > max_tokens

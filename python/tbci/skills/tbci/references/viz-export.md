@@ -91,7 +91,9 @@ panel.to_png("output/topic_bubble.png")
 | `sentiment_wording` | 情感措辞差异 | `STS` |
 | `gdmr_response` | GDMR 连续元数据响应 | `GDMR` |
 | `dynamic_prevalence` | KeyATM 动态流行率 | `KeyATM` |
-| `dynamic_term_evolution` | DTM、DETM 时变词项分布 | `DTM`、`DETM` |
+| `dynamic_term_evolution` | 时变词项分布 | `DTM`、`DETM`、`CFDTM` |
+| `CrossLingualTermComparison` 与 `viz.cross_lingual_term_comparison` | 各语言并列主题词项对比 | `PolylingualLDA`、`InfoCTM` |
+| `HierarchicalTopicMatrix` 与 `viz.hierarchical_topic_matrix` | 父子主题矩阵热图 | `PA` |
 | `topic_time_density` | TopicsOverTime 时间密度 | `TopicsOverTime` |
 | `SearchK` 与 `viz.search_k` | K 寻优曲线 | `tbci.select.search_k` 结果 |
 | `CrossValidationPlot` 与 `viz.plot_cv` | 交叉验证指标与校准图 | `tbci.validation.cross_validate` 结果 |
@@ -126,6 +128,8 @@ panel.to_png("output/topic_bubble.png")
 | `SensitivityPlot` | `sensitivity_plot` | 遗漏变量敏感性结果或 DML 敏感性结果 |
 | `SensitivityContourPlot` | `sensitivity_contour_plot` | 敏感性等高线网格 |
 | `DesignDiagnosticsPlot` | `design_diagnostics_plot` | DID 事前趋势敏感性、RD 密度或 RD 诊断结果 |
+
+通用主题面板通过 `tbci.viz.adapters` 读取 `topic_word`、`doc_topic`、`vocabulary`、硬聚类标签与语言视图，覆盖全部 53 个内置模型；对动态、多语言与层级模型的特殊输出自动取时间平均、第一语言或层级边际。能力描述符 `tbci.viz.capabilities` 区分概率词项矩阵与 c-TF-IDF 权重、软主题比例与硬聚类分配，词条图横轴与交互提示据此选择标签。
 
 新增面板共用统一接口约定：
 

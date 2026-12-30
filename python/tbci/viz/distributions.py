@@ -9,26 +9,23 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 
 
 def _phi(model):
-    phi = np.asarray(model.topic_word, dtype=np.float64)
-    if phi.ndim == 3:
-        marginal = getattr(model, "topic_word_marginal", None)
-        phi = np.asarray(marginal, dtype=np.float64) if marginal is not None else phi.mean(axis=1)
-    return phi
+    return adapters.topic_word(model)
 
 
 def _theta(model):
-    return np.asarray(model.doc_topic, dtype=np.float64)
+    return adapters.doc_topic(model)
 
 
 def _vocab(model, n):
-    vocab = getattr(model, "vocabulary", None)
-    if vocab is None:
+    try:
+        return adapters.vocabulary(model)
+    except AttributeError:
         return [f"term_{i}" for i in range(n)]
-    return [str(x) for x in vocab]
 
 
 def _topic_label(model, topic):
@@ -337,7 +334,12 @@ class TopicDocumentHistogram(Panel):
         self.model = model
         theta = _theta(model)
         k = _phi(model).shape[0]
-        dominant = np.argmax(theta, axis=1) if theta.size else np.array([], dtype=int)
+        labels = adapters.hard_labels(model)
+        if labels is not None and labels.size:
+            dominant = labels.astype(int)
+            k = max(k, int(dominant.max()) + 1)
+        else:
+            dominant = np.argmax(theta, axis=1) if theta.size else np.array([], dtype=int)
         self._counts = np.bincount(dominant, minlength=k).astype(int)
         names = getattr(model, "topic_names", None)
         self._labels = [str(names[t]) if names is not None and t < len(names) else f"topic_{t}"

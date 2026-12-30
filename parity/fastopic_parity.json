@@ -1,0 +1,53 @@
+{
+  "reference": "F:/后续纳入研究/FASTopic-master",
+  "tbci_version": "0.4.5",
+  "tolerance": 0.002,
+  "all_within_tolerance": true,
+  "rows": [
+    {
+      "epochs": 1,
+      "beta_max_abs_diff": 6.135701346998701e-08,
+      "theta_max_abs_diff": 9.398511846558932e-08,
+      "topic_embeddings_max_abs_diff": 5.334812747115336e-08,
+      "word_embeddings_max_abs_diff": 5.316529738674802e-08,
+      "row_sum_beta_error": 0.0,
+      "row_sum_theta_error": 1.1102230246251565e-16
+    },
+    {
+      "epochs": 3,
+      "beta_max_abs_diff": 4.1712482634626014e-08,
+      "theta_max_abs_diff": 7.567795001772737e-08,
+      "topic_embeddings_max_abs_diff": 7.16432843050896e-08,
+      "word_embeddings_max_abs_diff": 4.8407278407935905e-08,
+      "row_sum_beta_error": 4.440892098500626e-16,
+      "row_sum_theta_error": 1.1102230246251565e-16
+    },
+    {
+      "epochs": 8,
+      "beta_max_abs_diff": 7.973462864963032e-08,
+      "theta_max_abs_diff": 9.583851101613305e-08,
+      "topic_embeddings_max_abs_diff": 9.346609319837995e-08,
+      "word_embeddings_max_abs_diff": 1.2205458577163597e-07,
+      "row_sum_beta_error": 2.220446049250313e-16,
+      "row_sum_theta_error": 2.220446049250313e-16
+    },
+    {
+      "epochs": 25,
+      "beta_max_abs_diff": 7.653058742285168e-08,
+      "theta_max_abs_diff": 1.1752305917323014e-07,
+      "topic_embeddings_max_abs_diff": 7.971006360518729e-08,
+      "word_embeddings_max_abs_diff": 1.8632328646628338e-07,
+      "row_sum_beta_error": 3.3306690738754696e-16,
+      "row_sum_theta_error": 2.220446049250313e-16
+    },
+    {
+      "epochs": 60,
+      "beta_max_abs_diff": 7.642800839424702e-08,
+      "theta_max_abs_diff": 1.0406672656948501e-07,
+      "topic_embeddings_max_abs_diff": 1.204595347359394e-07,
+      "word_embeddings_max_abs_diff": 4.011973754325382e-07,
+      "row_sum_beta_error": 2.220446049250313e-16,
+      "row_sum_theta_error": 1.1102230246251565e-16
+    }
+  ]
+}

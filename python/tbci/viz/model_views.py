@@ -11,6 +11,7 @@ import math
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 
 
@@ -42,22 +43,33 @@ class DynamicTermEvolution(Panel):
         self.model = model
         self.topic = int(topic)
         self.n = int(n)
-        vocab = [str(x) for x in model.vocabulary]
-        self._times = np.arange(int(getattr(model, "num_times", 1)))
+        vocab = adapters.vocabulary(model)
         series = {}
-        if hasattr(model, "beta_over_time"):
+        beta = None
+        twot = getattr(model, "topic_word_over_time", None)
+        if twot is not None:
+            beta = np.asarray(twot, dtype=np.float64)
+        elif hasattr(model, "beta_over_time"):
             beta = np.asarray(model.beta_over_time, dtype=np.float64)
+        if beta is not None:
             if beta.ndim != 3:
-                raise RuntimeError("beta_over_time must be time by topics by vocabulary")
+                raise RuntimeError("time-varying topic_word must be time by topics by vocabulary")
+            num_topics = int(getattr(model, "num_topics", beta.shape[1]))
+            if beta.shape[0] == num_topics and beta.shape[1] != num_topics:
+                beta = beta.transpose(1, 0, 2)
+            if beta.shape[1] != num_topics:
+                raise RuntimeError("time-varying topic_word has no topic axis matching model.num_topics")
+            self._times = np.arange(beta.shape[0])
             first = np.argsort(-beta[0, self.topic])[: self.n]
             last = np.argsort(-beta[-1, self.topic])[: self.n]
             picked = list(dict.fromkeys(list(first) + list(last)))
             for j in picked:
                 series[vocab[j]] = beta[:, self.topic, j]
         else:
-            times = range(max(len(self._times), 1))
+            self._times = np.arange(int(getattr(model, "num_times", 1) or 1))
+            n_times = max(len(self._times), 1)
             first = model.top_words(self.topic, 0, self.n, weights=True)
-            last = model.top_words(self.topic, len(times) - 1, self.n, weights=True)
+            last = model.top_words(self.topic, n_times - 1, self.n, weights=True)
             words = list(dict.fromkeys([w for w, _ in first] + [w for w, _ in last]))
             for word in words:
                 series[word] = np.asarray(model.word_evolution(self.topic, word), dtype=np.float64)
@@ -296,7 +308,7 @@ class ContentVariation(Panel):
             if candidate.ndim == 3:
                 raw = candidate
         if raw is None:
-            raw = np.asarray(model.topic_word, dtype=np.float64)
+            raw = adapters.topic_word(model)
         if raw.ndim == 2:
             raise RuntimeError(
                 "model does not expose a topic by group by word array, so content "
@@ -318,7 +330,7 @@ class ContentVariation(Panel):
             self._groups = [str(x) for x in groups]
         else:
             self._groups = [f"group_{i}" for i in range(raw.shape[1])]
-        vocab = [str(x) for x in model.vocabulary]
+        vocab = adapters.vocabulary(model)
         sub = raw[self.topic]
         spread = sub.max(axis=0) - sub.min(axis=0)
         picked = np.argsort(-spread)[: min(self.n, len(vocab))]
@@ -387,7 +399,7 @@ class SentimentWording(Panel):
         self._lo, self._hi = lo, hi
         beta_lo = np.asarray(model.topic_word_at(lo), dtype=np.float64)
         beta_hi = np.asarray(model.topic_word_at(hi), dtype=np.float64)
-        vocab = [str(x) for x in model.vocabulary]
+        vocab = adapters.vocabulary(model)
         diff = np.abs(np.log(np.clip(beta_hi[self.topic], 1e-12, None))
                       - np.log(np.clip(beta_lo[self.topic], 1e-12, None)))
         picked = np.argsort(-diff)[: self.n]

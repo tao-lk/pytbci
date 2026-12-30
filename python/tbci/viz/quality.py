@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from . import theme
+from . import adapters
 from .base import Panel
 from .capability import capabilities
 
@@ -24,13 +25,21 @@ class CoherenceFrontier(Panel):
             ref = [t.split() for t in ref]
         self.metric = coherence_type or ("c_v" if ref is not None else "u_mass")
         if ref is None:
-            coh = model.coherence(coherence_type="u_mass", n=n)
+            method = getattr(model, "coherence", None)
+            if method is None:
+                raise ValueError(
+                    "this model does not cache coherence; pass reference texts"
+                )
+            try:
+                coh = method(coherence_type="u_mass", n=n)
+            except TypeError:
+                coh = method(n=n)
         else:
             coh = coherence(model, ref, coherence_type=self.metric, n=n)
         values = coh.get("coherence") if isinstance(coh, dict) else coh
         self._coh = np.asarray(values, dtype=float)
         self._excl = np.asarray(exclusivity(model, n=n), dtype=float)
-        self._prev = np.asarray(model.doc_topic, dtype=np.float64).mean(axis=0)
+        self._prev = adapters.doc_topic(model).mean(axis=0)
         self._labels = topic_labels(model)
 
     def to_frame(self):

@@ -13,6 +13,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 from .capability import capabilities
 from .terms import _seriate
@@ -69,7 +70,7 @@ class TopicCorrelation(Panel):
         if method not in _METHOD_LABEL:
             raise ValueError(f"method must be one of {sorted(_METHOD_LABEL)}")
         self.method = method
-        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        theta = adapters.doc_topic(model)
         k = theta.shape[1]
         self._topics = list(range(k))
 

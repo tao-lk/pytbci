@@ -9,6 +9,7 @@ clustering. The interactive build pairs both views behind a topic dropdown.
 from __future__ import annotations
 
 from . import theme
+from . import adapters
 from .base import Panel, _require
 
 
@@ -18,15 +19,7 @@ def _fig_text(value, limit):
 
 
 def _topic_word(model):
-    from ..shared.coherence import _as_topic_word
-
-    phi = _as_topic_word(model)
-    if phi.ndim == 3:
-        # SAGE exposes a K x G x V array; the group-agnostic panels use the
-        # group-averaged marginal and the wording panel reads the full array.
-        marg = getattr(model, "topic_word_marginal", None)
-        phi = phi.mean(axis=1) if marg is None else marg
-    return phi
+    return adapters.topic_word(model)
 
 
 def _scored_words(model, topic, mode, n, cap):
@@ -40,7 +33,7 @@ def _scored_words(model, topic, mode, n, cap):
             f"available modes: {cap.word_modes}"
         )
     phi = _topic_word(model)
-    vocab = list(model.vocabulary)
+    vocab = adapters.vocabulary(model)
     if mode == "prob":
         idx = np.argsort(phi[topic])[::-1][:n]
         return [(vocab[i], float(phi[topic, i])) for i in idx]
@@ -79,14 +72,14 @@ class TermBarchart(Panel):
             self._labels[self.topic]
             if self.topic < len(self._labels) else f"topic_{self.topic}"
         )
-        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        theta = adapters.doc_topic(model)
         self._n_topics = int(theta.shape[1])
         self._prevalence = float(theta.mean(axis=0)[self.topic])
 
         self._overlay = None
-        if mode == "prob":
+        if mode == "prob" and self.cap.word_simplex:
             phi = _topic_word(model)
-            vocab = {w: i for i, w in enumerate(model.vocabulary)}
+            vocab = {w: i for i, w in enumerate(adapters.vocabulary(model))}
             pw = theta.mean(axis=0) @ phi
             self._overlay = [
                 float(pw[vocab[w]]) if w in vocab else 0.0 for w, _ in self._words
@@ -162,7 +155,15 @@ class TermBarchart(Panel):
                 val + span * 0.025, i, _fmt_weight(val), va="center", ha="left",
                 fontsize=9.8, color=t["muted"], zorder=5,
             )
-        ax.set_xlabel(theme.tr("P(w | topic)", "P(词 | 主题)") if self.mode == "prob" else self.mode)
+        if self.mode == "prob":
+            xlabel = (
+                theme.tr("P(w | topic)", "P(词 | 主题)")
+                if self.cap.word_simplex
+                else "c-TF-IDF weight"
+            )
+        else:
+            xlabel = self.mode
+        ax.set_xlabel(xlabel)
         ax.xaxis.grid(True, color=t["grid"], lw=0.75, zorder=0)
         if self._overlay is not None or self._inclusion is not None:
             handles, labels = ax.get_legend_handles_labels()
@@ -374,7 +375,14 @@ def term_topic_browser(model, *, n=10, mode="prob", show_header=True, font=None,
     tick = [str(x) for x in order]
     phi = _topic_word(model)
     topics = list(range(phi.shape[0]))
-    weight_label = theme.tr("P(w | topic)", "P(词 | 主题)") if mode == "prob" else mode
+    if mode == "prob":
+        weight_label = (
+            theme.tr("P(w | topic)", "P(词 | 主题)")
+            if cap.word_simplex
+            else "c-TF-IDF weight"
+        )
+    else:
+        weight_label = mode
     mode_label = theme.tr(
         mode, {"prob": "概率", "frex": "FREX", "lift": "提升度",
                "score": "得分", "relevance": "相关度"}.get(mode, mode),

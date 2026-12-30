@@ -20,9 +20,16 @@ ROOT_ALL = [
     "Corpus", "CorpusBuilder", "tokenize", "DEFAULT_TOKEN_REGEX", "__version__",
     "LDA", "STM", "CTM", "DMR", "GDMR", "SAGE", "DTM", "DETM",
     "TopicsOverTime", "KeyATM", "STS", "Scholar", "SupervisedLDA",
-    "from_dataframe", "align", "one_hot", "progress", "blas_threads",
-    "blas_thread_count", "available_memory_bytes",
-    "core", "design", "measure", "causal", "shared",
+    "OnlineLDA", "ProdLDA", "HDP", "NMF", "AnchorLDA", "PolylingualLDA",
+    "MGLDA", "TopicalNGrams", "TensorLDA", "RTM", "FactorialLDA",
+    "AuthorTopic", "AuthorRecipientTopic", "SITS", "SeededLDA", "GuidedNMF",
+    "LabeledLDA", "DiscLDA", "GSDMM", "PT", "BTM", "PA", "ETM",
+    "GaussianLDA", "KeyNMF", "MTM", "RollingLDA", "ECRTM", "TSCTM", "DecTM",
+    "CFDTM", "FASTopic", "CombinedTM", "ZeroShotTM", "InfoCTM", "BERTopic",
+    "Top2Vec", "SemanticSignalSeparation", "TopicGPT", "from_dataframe",
+    "align", "one_hot", "progress", "blas_threads", "blas_thread_count",
+    "available_memory_bytes", "core", "design", "measure", "causal", "shared",
+    "topics",
 ]
 
 CORE_ALL = [
@@ -149,10 +156,9 @@ def test_shared_and_causal_reexports_are_identical():
 
 def test_removed_package_root_names_are_absent():
     for name in (
-        "HDP", "NMF", "LSA", "Wordfish", "TreeFieldTM", "TopicGPT",
-        "AnchorLDA", "ProdLDA", "summary", "guide", "report", "list_models",
-        "enable_experimental", "select_model", "bootstrap_stability",
-        "search_k", "quality_frontier", "plot_report",
+        "LSA", "Wordfish", "TreeFieldTM", "summary", "guide", "report",
+        "list_models", "enable_experimental", "select_model",
+        "bootstrap_stability", "search_k", "quality_frontier", "plot_report",
     ):
         assert not hasattr(tbci, name), name
 

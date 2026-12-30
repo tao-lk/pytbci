@@ -59,7 +59,7 @@
 7. 结果导出使用 `tbci.export.export_model`，保留主题-词项分布、文档-主题分布与全精度矩阵。
 ## 扩展主题模型 `tbci.topics`
 
-`tbci.topics` 与顶层 `tbci` 导出 39 个扩展模型。Rust 模型接受 `Corpus` 或原始 token 列表，接受 `Corpus` 的模型可复用 `from_dataframe` 的分片流式语料构建。常用构造函数签名与输入如下：
+`tbci.topics` 与顶层 `tbci` 导出 40 个扩展模型。Rust 模型接受 `Corpus` 或原始 token 列表，接受 `Corpus` 的模型可复用 `from_dataframe` 的分片流式语料构建。常用构造函数签名与输入如下：
 
 | 模型 | 构造函数关键参数 | 拟合输入 | 备注 |
 |---|---|---|---|
@@ -77,6 +77,7 @@
 | `AuthorTopic` | `num_topics, beta=0.01` | `fit(data, authors, progress=None)` | `authors` 为每文档作者列表的列表 |
 | `AuthorRecipientTopic` | `num_topics, beta=0.1, seed=13` | `fit(data, authors=..., recipients=..., progress=None)` | 寄件人与收件人对联合条件 |
 | `SITS` | `num_topics, min_shift_tokens=5` | `fit(data, speakers=..., conversations=..., progress=None)` | 会话级主题分割 |
+| `ART` | `num_topics, seed=13` | `fit(data, authors=..., recipients=..., progress=None)` | 作者与收件人主题模型 |
 | `SeededLDA` | `seed_words, residual=0, sampler='sparse'` | `fit(data, progress=None)` | 种子词引导 |
 | `GuidedNMF` | `num_topics, seed_words, guidance=3.0` | `fit(data, iters=None)` | 种子词引导非负矩阵分解 |
 | `LabeledLDA` | `alpha=0.1, beta=0.01` | `fit(data, labels, iters=1000, progress=None)` | `labels` 为每文档标签列表 |

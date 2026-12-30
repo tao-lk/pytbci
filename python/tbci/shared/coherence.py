@@ -77,8 +77,8 @@ def _extract_topics(topics, topn):
     # model works with coherence/topic_diversity.
     if (hasattr(topics, "topic_word") and hasattr(topics, "vocabulary")
             and not isinstance(topics, (list, tuple, np.ndarray))):
-        phi = _as_topic_word(topics)  # marginalizes SAGE's (K, G, V); rejects DTM
-        vocab = list(topics.vocabulary)
+        phi = _as_topic_word(topics)
+        vocab = _as_vocabulary(topics)
         n = topn or phi.shape[1]
         return [[vocab[i] for i in np.argsort(row)[::-1][:n]] for row in phi]
     if isinstance(topics, np.ndarray):
@@ -869,12 +869,22 @@ def _as_topic_word(obj):
     if hasattr(obj, "topic_word") and not isinstance(obj, np.ndarray):
         tw = obj.topic_word
         if callable(tw):
-            raise ValueError(
-                f"{type(obj).__name__}.topic_word is time-sliced — call "
-                "topic_word(time) for a slice. The static topic-word diagnostics "
-                "do not apply to it; pass a single (K, V) time slice instead."
-            )
-        phi = np.asarray(tw, dtype=np.float64)
+            if hasattr(obj, "word_evolution") and hasattr(obj, "num_times"):
+                mats = [
+                    np.asarray(tw(t), dtype=np.float64)
+                    for t in range(int(getattr(obj, "num_times", 1) or 1))
+                ]
+                phi = np.mean(mats, axis=0)
+            else:
+                try:
+                    phi = np.asarray(tw(), dtype=np.float64)
+                except TypeError:
+                    raise ValueError(
+                        f"{type(obj).__name__}.topic_word requires a time or "
+                        "language argument; pass a single (K, V) slice instead."
+                    ) from None
+        else:
+            phi = np.asarray(tw, dtype=np.float64)
         if phi.ndim == 3:
             # SAGE: (K, G, V). Use the model's group-averaged marginal when it
             # exposes one, else average over the group axis.
@@ -894,10 +904,21 @@ def _ref_corpus(texts):
     return [list(t) for t in texts]
 
 
+def _as_vocabulary(obj):
+    """Return a model vocabulary whether it is an array or a method."""
+    value = obj.vocabulary
+    if callable(value):
+        value = value()
+    return [str(x) for x in value]
+
+
 def _as_doc_topic(obj):
     """A fitted model (use its ``doc_topic``) or a ``(D, K)`` array."""
     if hasattr(obj, "doc_topic") and not isinstance(obj, np.ndarray):
-        return np.asarray(obj.doc_topic, dtype=np.float64)
+        value = obj.doc_topic
+        if callable(value):
+            value = value()
+        return np.asarray(value, dtype=np.float64)
     return np.asarray(obj, dtype=np.float64)
 
 
@@ -905,7 +926,7 @@ def _vocabulary_of(obj, vocabulary):
     if vocabulary is not None:
         return list(vocabulary)
     if hasattr(obj, "vocabulary"):
-        return list(obj.vocabulary)
+        return _as_vocabulary(obj)
     raise ValueError("vocabulary is required when the model/array carries none")
 
 

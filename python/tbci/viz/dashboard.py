@@ -13,6 +13,7 @@ import html
 import io
 import string
 
+from . import adapters
 from . import theme
 from .base import _require
 from .capability import capabilities
@@ -463,7 +464,7 @@ class Dashboard:
     def _counts(self):
         k = n_docs = vocab = None
         try:
-            theta = self.model.doc_topic
+            theta = adapters.doc_topic(self.model)
             n_docs = len(theta)
             k = len(theta[0]) if n_docs else 0
         except Exception:

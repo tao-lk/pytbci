@@ -1,10 +1,10 @@
 ---
 name: tbci
-version: 0.4.4
+version: 0.4.5
 display_name: 文本因果推断与主题测量
 display_name_en: Text-Based Causal Inference and Topic Measurement
-description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、52 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计、文本测量误差校正、验证集纠偏以及 embedding 或大语言模型打分接入时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制、面板 DiD、衰减偏误、回归校准、测量误差 IV、Rubin 合并、PPI 或 embedding 与 LLM 打分时使用。
-description_zh: pytbci 文本因果推断主题测量包的使用手册。覆盖 52 个内置主题模型、文本预处理与停用词、结果矩阵读取、导出、可视化、Dashboard、五类因果角色模块、外部主题模型转换与 tbci.empirical 因果估计器。用户提到 pytbci、tbci、主题测量、主题作为因果变量或因果估计时先阅读本文件。
+description: pytbci 文本因果推断主题测量包的使用手册。进行主题建模、53 个内置主题模型的选型与拟合、主题词项表与文档-主题分布读取、结果导出、主题可视化与 Dashboard、五类因果角色模块、外部主题模型转换、计量与因果识别估计、文本测量误差校正、验证集纠偏以及 embedding 或大语言模型打分接入时，应先阅读本文件。用户提到 pytbci、tbci、文本因果推断、主题测量、主题模型结果解读、STM、KeyATM、STS、Scholar、SAGE、DMR、GDMR、DTM、DETM、TopicsOverTime、CTM、SupervisedLDA、主题作为暴露/结局/中介/混杂/机制、因果角色分类、DML、断点回归、合成控制、面板 DiD、衰减偏误、回归校准、测量误差 IV、Rubin 合并、PPI 或 embedding 与 LLM 打分时使用。
+description_zh: pytbci 文本因果推断主题测量包的使用手册。覆盖 53 个内置主题模型、文本预处理与停用词、结果矩阵读取、导出、可视化、Dashboard、五类因果角色模块、外部主题模型转换与 tbci.empirical 因果估计器。用户提到 pytbci、tbci、主题测量、主题作为因果变量或因果估计时先阅读本文件。
 description_en: Manual for pytbci, a text-based causal inference and topic measurement package with 13 topic models, five causal roles for exposure, outcome, mediator, confounder and mechanism, NumPy empirical estimators, export and visualization. Read first for pytbci, tbci, topic measurement, topics as exposure/outcome/mediator/confounder/mechanism, DML, RD, synthetic control or panel DiD.
 ---
 
@@ -24,7 +24,7 @@ description_en: Manual for pytbci, a text-based causal inference and topic measu
 
 | 文件 | 内容 |
 |---|---|
-| `references/models.md` | 46 个主题模型的输入、构造函数签名、关键输出与不确定性定义 |
+| `references/models.md` | 53 个主题模型的输入、构造函数签名、关键输出与不确定性定义 |
 | `references/causal-empirical.md` | 五类因果角色模块、外部主题模型转换与 `tbci.empirical` 估计器 |
 | `references/viz-export.md` | 结果导出、`tbci.viz` 面板、主题设置与 Dashboard |
 | `references/pitfalls.md` | 常见问题、拒绝条件与诊断顺序 |
@@ -46,7 +46,7 @@ description_en: Manual for pytbci, a text-based causal inference and topic measu
 
 三条适用范围限制：
 
-- `tbci.topics` 与顶层 `tbci` 提供 39 个扩展主题模型，包含通用概率模型、协变量与结构模型、引导与监督模型、短文本模型、层级与动态模型、嵌入模型，以及 `BERTopic`、`Top2Vec`、`SemanticSignalSeparation` 与 `TopicGPT` 等近似或软概率模型；其中 `TensorLDA` 为补充的在线张量主题模型。嵌入模型接受调用方提供的文档嵌入或词嵌入矩阵，核心包不绑定特定嵌入服务。`BERTopic`、`Top2Vec` 与 `TopicGPT` 的 `topic_word` 是 c-TF-IDF 描述权重而非概率；`GSDMM` 的硬分配读取 `doc_cluster`；`TopicGPT` 默认 hard 分配为 one-hot，仅 `assignment="soft"` 时输出软分布。
+- `tbci.topics` 与顶层 `tbci` 提供 40 个扩展主题模型，包含通用概率模型、协变量与结构模型、引导与监督模型、短文本模型、层级与动态模型、嵌入模型，以及 `BERTopic`、`Top2Vec`、`SemanticSignalSeparation` 与 `TopicGPT` 等近似或软概率模型；其中 `TensorLDA` 为补充的在线张量主题模型。嵌入模型接受调用方提供的文档嵌入或词嵌入矩阵，核心包不绑定特定嵌入服务。`BERTopic`、`Top2Vec` 与 `TopicGPT` 的 `topic_word` 是 c-TF-IDF 描述权重而非概率；`GSDMM` 的硬分配读取 `doc_cluster`；`TopicGPT` 默认 hard 分配为 one-hot，仅 `assignment="soft"` 时输出软分布。
 - `tbci.viz` 与 `tbci.export` 不随 `import tbci` 自动加载；绘图还要求安装 `viz` 依赖组。
 - `tbci.empirical` 对形式上合法但当前不支持的操作返回 `UnsupportedOperation`，不抛出异常，也不生成数值结果或置信区间。
 
@@ -132,7 +132,7 @@ print(model.model_family)
 - 同一语料在更换 `K` 或预处理方式后会改变主题边界；`K` 是研究者的粒度选择，不应由单一指标自动决定。
 - 应先检查主题健康度、相似度与代表文档，再确定主题命名与是否合并主题。
 
-## 四、46 个内置模型的选择
+## 四、53 个内置模型的选择
 
 | 目标 | 首选模型 | 关键输入 | 主题比例不确定性 |
 |---|---|---|---|
@@ -188,7 +188,7 @@ docs = [tok("本文讨论基层治理与人工智能政策")]
 
 ## 六、五类因果角色模块
 
-`tbci.causal` 将 46 个模型的输出整理为五类因果角色的测量结果与设计矩阵：暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism。该分类用于组织主题测量在因果分析中的常见用途，不替代识别假设与估计方法。该模块仅提供矩阵、抽样、设计表、折编号与分层结果，不拟合外部因果估计器，也不为无后验抽样的模型生成区间。
+`tbci.causal` 将 53 个模型的输出整理为五类因果角色的测量结果与设计矩阵：暴露 exposure、结局 outcome、中介 mediator、混杂 confounder 与机制 mechanism。该分类用于组织主题测量在因果分析中的常见用途，不替代识别假设与估计方法。该模块仅提供矩阵、抽样、设计表、折编号与分层结果，不拟合外部因果估计器，也不为无后验抽样的模型生成区间。
 
 ```python
 import tbci

@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 from .capability import capabilities
 
@@ -29,7 +30,7 @@ def _per_group_topic_word(model, cap):
                 "to use the per-group wording view."
             ) from exc
     else:
-        arr = np.asarray(model.topic_word, dtype=np.float64)
+        arr = adapters.topic_word(model)
     if arr.ndim != 3:
         raise ValueError(
             f"{cap.name} did not expose a per-group topic-word array; refit with content=."
@@ -54,7 +55,7 @@ class ContentCovariate(Panel):
             )
         self.n = int(n)
         phi = arr[self.topic]
-        vocab = list(model.vocabulary)
+        vocab = adapters.vocabulary(model)
 
         seen, ids = set(), []
         for group_index in range(phi.shape[0]):

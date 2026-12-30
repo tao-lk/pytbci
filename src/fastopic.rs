@@ -77,30 +77,35 @@ pub fn pairwise_sqdist(x: &[Vec<f64>], y: &[Vec<f64>]) -> Vec<f64> {
     cost
 }
 
-/// A converged (or iteration-capped) Sinkhorn solve, retaining the dual-variable
-/// trajectory so [`Sinkhorn::backward`] can replay the iterations exactly.
-///
-/// The plan satisfies `pi 1 = a` and `pi^T 1 = b` (to the iteration tolerance),
-/// with `pi[i,k] = exp(log_u[i] + log_k[i,k] + log_v[k])` and the entropic kernel
-/// `log_k = -alpha * cost`.
+/// A converged (or iteration-capped) Sinkhorn solve, retaining block checkpoints
+/// and the final scaling state so [`Sinkhorn::backward`] can replay the reference
+/// schedule exactly. The reference absorbs `log_u`/`log_v` into the cost matrix
+/// every 50 iterations, resets the dual variables, and tests the joint row/column
+/// marginal error at those absorption points (BobXWu/FASTopic `_ETP.py`).
 pub struct Sinkhorn {
     pub plan: Vec<f64>,
     pub n: usize,
     pub m: usize,
     alpha: f64,
-    log_k: Vec<f64>,
-    // log_u[t] is the row scaling after iteration t (log_u[0] is the zero init);
-    // log_v[t] is the column scaling produced in iteration t (t = 1..=iters).
-    log_u_traj: Vec<Vec<f64>>,
-    log_v_traj: Vec<Vec<f64>>,
+    base_log_k: Vec<f64>,
+    log_a_val: f64,
+    log_b: Vec<f64>,
+    checkpoints_a: Vec<Vec<f64>>,
+    checkpoints_b: Vec<Vec<f64>>,
+    block_ids: Vec<usize>,
+    u_starts: Vec<Vec<f64>>,
+    absorbed: Vec<bool>,
 }
 
-/// Run log-domain Sinkhorn-Knopp on `cost` (n×m, row-major) toward marginals
-/// `exp(log_a)` (rows) and `exp(log_b)` (columns). `alpha` is the inverse entropic
-/// regularization (the reference's `DT_alpha` / `TW_alpha`); larger is sharper.
+/// Run log-domain Sinkhorn-Knopp on `cost` (n×m, row-major) toward uniform
+/// marginals. `alpha` is the inverse entropic regularization (the reference's
+/// `DT_alpha` / `TW_alpha`). `stop_thr <= 0` disables the convergence test and
+/// forces `max_iter` iterations.
 ///
-/// With `tol <= 0` it always runs `max_iter` iterations, which makes the solve a
-/// fixed function of its inputs (used by the finite-difference gradient tests).
+/// The schedule matches the reference: at iteration 1 and then every 50
+/// iterations, absorb the accumulated dual variables into the kernel, reset the
+/// dual variables, and stop when `max(row_err, col_err) <= stop_thr` where row
+/// and column errors are L1 marginal errors.
 pub fn sinkhorn_forward(
     cost: &[f64],
     n: usize,
@@ -111,58 +116,85 @@ pub fn sinkhorn_forward(
     max_iter: usize,
     tol: f64,
 ) -> Sinkhorn {
-    let log_k: Vec<f64> = cost.iter().map(|&c| -alpha * c).collect();
-    let mut log_u = vec![0.0f64; n];
-    let mut log_v = vec![0.0f64; m];
-    let mut log_u_traj: Vec<Vec<f64>> = Vec::with_capacity(max_iter + 1);
-    let mut log_v_traj: Vec<Vec<f64>> = Vec::with_capacity(max_iter);
-    log_u_traj.push(log_u.clone());
+    let base_log_k: Vec<f64> = cost.iter().map(|&c| -alpha * c).collect();
+    let log_a_val = log_a[0];
+    let mut a = vec![0.0f64; n];
+    let mut b = vec![0.0f64; m];
+    let mut u = vec![0.0f64; n];
+    let mut v = vec![0.0f64; m];
+    let mut ckpt_a = vec![a.clone()];
+    let mut ckpt_b = vec![b.clone()];
+    let mut block = 0usize;
+    let mut block_ids: Vec<usize> = Vec::with_capacity(max_iter);
+    let mut u_starts: Vec<Vec<f64>> = Vec::with_capacity(max_iter);
+    let mut absorbed: Vec<bool> = Vec::with_capacity(max_iter);
 
+    let mut log_u_new = vec![0.0f64; n];
+    let mut log_v_new = vec![0.0f64; m];
     let mut col = vec![0.0f64; n];
     let mut row = vec![0.0f64; m];
-    for _ in 0..max_iter {
-        // log_v[k] = log_b[k] - logsumexp_i(log_k[i,k] + log_u[i])
-        for k in 0..m {
+    for iter in 0..max_iter {
+        block_ids.push(block);
+        u_starts.push(u.clone());
+        for j in 0..m {
             for i in 0..n {
-                col[i] = log_k[i * m + k] + log_u[i];
+                col[i] = base_log_k[i * m + j] + a[i] + b[j] + u[i];
             }
-            log_v[k] = log_b[k] - logsumexp(&col);
+            log_v_new[j] = log_b[j] - logsumexp(&col);
         }
-        // log_u[i] = log_a[i] - logsumexp_k(log_k[i,k] + log_v[k])
         for i in 0..n {
-            for k in 0..m {
-                row[k] = log_k[i * m + k] + log_v[k];
+            for j in 0..m {
+                row[j] = base_log_k[i * m + j] + a[i] + b[j] + log_v_new[j];
             }
-            log_u[i] = log_a[i] - logsumexp(&row);
+            log_u_new[i] = log_a_val - logsumexp(&row);
         }
-        log_v_traj.push(log_v.clone());
-        log_u_traj.push(log_u.clone());
-
-        if tol > 0.0 {
-            // L1 column-marginal error ||P^T 1 - b||_1. Rows are exact after the
-            // u-update, so this equals the reference's stop test max(||row - a||_1,
-            // ||col - b||_1) (BobXWu/FASTopic `_ETP.py`, `stop_thr`). The reference
-            // default 5e-3 is reachable; the previous topica default 1e-4 was ~50x
-            // tighter, below the residual floor at large V, so the topic-word plan
-            // always ran to the iteration cap and stayed under-converged.
-            let mut err = 0.0f64;
-            for k in 0..m {
-                let mut s = 0.0;
+        let cpt = iter + 1;
+        if cpt % 50 == 1 {
+            for i in 0..n {
+                a[i] += log_u_new[i];
+            }
+            for j in 0..m {
+                b[j] += log_v_new[j];
+            }
+            u.fill(0.0);
+            v.fill(0.0);
+            absorbed.push(true);
+            block = ckpt_a.len();
+            ckpt_a.push(a.clone());
+            ckpt_b.push(b.clone());
+            if tol > 0.0 {
+                let row_target = log_a_val.exp();
+                let mut row_err = 0.0f64;
                 for i in 0..n {
-                    s += (log_u[i] + log_k[i * m + k] + log_v[k]).exp();
+                    let mut s = 0.0f64;
+                    for j in 0..m {
+                        s += (base_log_k[i * m + j] + a[i] + b[j]).exp();
+                    }
+                    row_err += (s - row_target).abs();
                 }
-                err += (s - log_b[k].exp()).abs();
+                let mut col_err = 0.0f64;
+                for j in 0..m {
+                    let mut s = 0.0f64;
+                    for i in 0..n {
+                        s += (base_log_k[i * m + j] + a[i] + b[j]).exp();
+                    }
+                    col_err += (s - log_b[j].exp()).abs();
+                }
+                if row_err.max(col_err) <= tol {
+                    break;
+                }
             }
-            if err < tol {
-                break;
-            }
+        } else {
+            u.copy_from_slice(&log_u_new);
+            v.copy_from_slice(&log_v_new);
+            absorbed.push(false);
         }
     }
 
     let mut plan = vec![0.0f64; n * m];
     for i in 0..n {
-        for k in 0..m {
-            plan[i * m + k] = (log_u[i] + log_k[i * m + k] + log_v[k]).exp();
+        for j in 0..m {
+            plan[i * m + j] = (base_log_k[i * m + j] + a[i] + b[j] + u[i] + v[j]).exp();
         }
     }
 
@@ -171,79 +203,136 @@ pub fn sinkhorn_forward(
         n,
         m,
         alpha,
-        log_k,
-        log_u_traj,
-        log_v_traj,
+        base_log_k,
+        log_a_val,
+        log_b: log_b.to_vec(),
+        checkpoints_a: ckpt_a,
+        checkpoints_b: ckpt_b,
+        block_ids,
+        u_starts,
+        absorbed,
     }
 }
 
 impl Sinkhorn {
-    /// Reverse-mode through the stored iterations. Given the upstream gradient on
+    /// Reverse-mode through the recorded schedule. Given the upstream gradient on
     /// the plan, returns `(g_cost, g_log_b)`: the gradient w.r.t. the cost matrix
-    /// (n×m) and the column-marginal log-weights (m). The row marginals `log_a`
-    /// are a fixed uniform constant here, so their gradient is dropped.
+    /// (n×m) and the column-marginal log-weights (m). The row marginals are a
+    /// fixed uniform constant, so their gradient is dropped.
     pub fn backward(&self, g_plan: &[f64]) -> (Vec<f64>, Vec<f64>) {
         let (n, m) = (self.n, self.m);
-        let iters = self.log_v_traj.len();
-        let mut g_log_k = vec![0.0f64; n * m];
+        let iters = self.block_ids.len();
+        let mut g_base = vec![0.0f64; n * m];
         let mut g_log_b = vec![0.0f64; m];
 
-        // Seed adjoints at the plan: log_pi = log_u_T + log_k + log_v_T.
-        let mut g_log_u = vec![0.0f64; n];
-        let mut g_log_v = vec![0.0f64; m];
+        // Adjoint of the final plan w.r.t. the final absorbed state and the
+        // final residual dual variables.
+        let mut g_a_post = vec![0.0f64; n];
+        let mut g_b_post = vec![0.0f64; m];
+        let mut g_u_post = vec![0.0f64; n];
+        let mut g_v_post = vec![0.0f64; m];
         for i in 0..n {
-            for k in 0..m {
-                let p = self.plan[i * m + k];
-                let g_log_pi = g_plan[i * m + k] * p;
-                g_log_u[i] += g_log_pi;
-                g_log_v[k] += g_log_pi;
-                g_log_k[i * m + k] += g_log_pi;
+            for j in 0..m {
+                let g = g_plan[i * m + j] * self.plan[i * m + j];
+                g_base[i * m + j] += g;
+                g_a_post[i] += g;
+                g_b_post[j] += g;
+                g_u_post[i] += g;
+                g_v_post[j] += g;
             }
         }
 
-        // Replay iterations T..1. Each did v_t = f(u_{t-1}); u_t = g(v_t).
+        let mut g_a_pre = vec![0.0f64; n];
+        let mut g_b_pre = vec![0.0f64; m];
+        let mut g_u_new = vec![0.0f64; n];
+        let mut g_v_new = vec![0.0f64; m];
+        let mut g_u_pre = vec![0.0f64; n];
+        let mut v_new = vec![0.0f64; m];
+        let mut u_new = vec![0.0f64; n];
         let mut col = vec![0.0f64; n];
         let mut row = vec![0.0f64; m];
-        for t in (1..=iters).rev() {
-            let log_u_prev = &self.log_u_traj[t - 1];
-            let log_v_t = &self.log_v_traj[t - 1];
 
-            // Reverse u_t[i] = log_a[i] - logsumexp_k(log_k[i,k] + log_v_t[k]).
-            // P[i,k] = softmax_k(log_k[i,k] + log_v_t[k]).
+        for t in (0..iters).rev() {
+            let a_pre = &self.checkpoints_a[self.block_ids[t]];
+            let b_pre = &self.checkpoints_b[self.block_ids[t]];
+            let u_start = &self.u_starts[t];
+
+            if self.absorbed[t] {
+                // A_post = A_pre + u_new, B_post = B_pre + v_new, and the
+                // residual dual variables are reset to zero.
+                g_a_pre.copy_from_slice(&g_a_post);
+                g_b_pre.copy_from_slice(&g_b_post);
+                g_u_new.copy_from_slice(&g_a_post);
+                g_v_new.copy_from_slice(&g_b_post);
+            } else {
+                g_a_pre.copy_from_slice(&g_a_post);
+                g_b_pre.copy_from_slice(&g_b_post);
+                g_u_new.copy_from_slice(&g_u_post);
+                g_v_new.copy_from_slice(&g_v_post);
+            }
+
+            // Recompute v_new and u_new for this iteration.
+            for j in 0..m {
+                for i in 0..n {
+                    col[i] = self.base_log_k[i * m + j] + a_pre[i] + b_pre[j] + u_start[i];
+                }
+                v_new[j] = self.log_b[j] - logsumexp(&col);
+            }
             for i in 0..n {
-                for k in 0..m {
-                    row[k] = self.log_k[i * m + k] + log_v_t[k];
+                for j in 0..m {
+                    row[j] = self.base_log_k[i * m + j] + a_pre[i] + b_pre[j] + v_new[j];
+                }
+                u_new[i] = self.log_a_val - logsumexp(&row);
+            }
+            let _ = &u_new;
+
+            g_u_pre.fill(0.0);
+            // Backprop through u_new = log_a - logsumexp_j(logits2), where
+            // logits2 = base + A_pre[i] + B_pre[j] + v_new[j].
+            for i in 0..n {
+                for j in 0..m {
+                    row[j] = self.base_log_k[i * m + j] + a_pre[i] + b_pre[j] + v_new[j];
                 }
                 let lse = logsumexp(&row);
-                let gu = g_log_u[i];
-                for k in 0..m {
-                    let p = (row[k] - lse).exp();
-                    g_log_v[k] -= gu * p;
-                    g_log_k[i * m + k] -= gu * p;
+                let gu = g_u_new[i];
+                for j in 0..m {
+                    let p = (row[j] - lse).exp();
+                    let contrib = gu * p;
+                    g_base[i * m + j] -= contrib;
+                    g_v_new[j] -= contrib;
+                    g_b_pre[j] -= contrib;
+                    g_a_pre[i] -= contrib;
                 }
-                g_log_u[i] = 0.0;
             }
-
-            // Reverse v_t[k] = log_b[k] - logsumexp_i(log_k[i,k] + log_u_prev[i]).
-            // Q[i,k] = softmax_i(log_k[i,k] + log_u_prev[i]).
-            for k in 0..m {
+            // Backprop through v_new = log_b - logsumexp_i(logits1), where
+            // logits1 = base + A_pre[i] + B_pre[j] + u_start[i].
+            for j in 0..m {
                 for i in 0..n {
-                    col[i] = self.log_k[i * m + k] + log_u_prev[i];
+                    col[i] = self.base_log_k[i * m + j] + a_pre[i] + b_pre[j] + u_start[i];
                 }
                 let lse = logsumexp(&col);
-                let gv = g_log_v[k];
-                g_log_b[k] += gv;
+                let gv = g_v_new[j];
+                g_log_b[j] += gv;
                 for i in 0..n {
-                    let q = (col[i] - lse).exp();
-                    g_log_u[i] -= gv * q;
-                    g_log_k[i * m + k] -= gv * q;
+                    let p = (col[i] - lse).exp();
+                    let contrib = gv * p;
+                    g_base[i * m + j] -= contrib;
+                    g_u_pre[i] -= contrib;
+                    g_a_pre[i] -= contrib;
+                    g_b_pre[j] -= contrib;
                 }
-                g_log_v[k] = 0.0;
             }
+
+            // State entering this iteration becomes the "post" state for the
+            // previous iteration.
+            g_a_post.copy_from_slice(&g_a_pre);
+            g_b_post.copy_from_slice(&g_b_pre);
+            g_u_post.copy_from_slice(&g_u_pre);
+            g_v_post.fill(0.0);
         }
 
-        // log_k = -alpha * cost.
-        let g_cost: Vec<f64> = g_log_k.iter().map(|&g| -self.alpha * g).collect();
+        // base_log_k = -alpha * cost.
+        let g_cost: Vec<f64> = g_base.iter().map(|&g| -self.alpha * g).collect();
         (g_cost, g_log_b)
     }
 }
@@ -527,6 +616,14 @@ fn theta_scale_grad(g_theta: f64, scale: usize) -> f64 {
 /// `tw_alpha` are the inverse entropic regularizations for the doc-topic and
 /// topic-word transport (reference defaults 3.0 and 2.0); `theta_temp` is the
 /// inference temperature (Eq. 9). `em_tol` stops on the relative loss change.
+/// Optional shared initial state for parity with an external reference run.
+pub struct FastopicInit {
+    pub topic_embeddings: Option<Vec<Vec<f64>>>,
+    pub word_embeddings: Option<Vec<Vec<f64>>>,
+    pub topic_logits: Option<Vec<f64>>,
+    pub word_logits: Option<Vec<f64>>,
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn fit_fastopic<R: Rng, F: FnMut(usize, usize, f64) -> bool>(
     docs: &[Vec<u32>],
@@ -541,6 +638,7 @@ pub fn fit_fastopic<R: Rng, F: FnMut(usize, usize, f64) -> bool>(
     em_tol: f64,
     sinkhorn_iters: usize,
     sinkhorn_tol: f64,
+    init: Option<FastopicInit>,
     mut on_progress: F,
     rng: &mut R,
 ) -> FastopicModel {
@@ -553,10 +651,19 @@ pub fn fit_fastopic<R: Rng, F: FnMut(usize, usize, f64) -> bool>(
     };
     let bow: Vec<Vec<(usize, f64)>> = docs.iter().map(|d| doc_bow(d)).collect();
 
-    let mut topic_emb = init_embeddings(k, h, rng);
-    let mut word_emb = init_embeddings(v, h, rng);
-    let mut topic_logit = vec![0.0f64; k]; // uniform softmax = 1/K
-    let mut word_logit = vec![0.0f64; v];
+    let (init_te, init_we, init_tl, init_wl) = match init {
+        Some(init) => (
+            init.topic_embeddings,
+            init.word_embeddings,
+            init.topic_logits,
+            init.word_logits,
+        ),
+        None => (None, None, None, None),
+    };
+    let mut topic_emb = init_te.unwrap_or_else(|| init_embeddings(k, h, rng));
+    let mut word_emb = init_we.unwrap_or_else(|| init_embeddings(v, h, rng));
+    let mut topic_logit = init_tl.unwrap_or_else(|| vec![0.0f64; k]); // uniform softmax = 1/K
+    let mut word_logit = init_wl.unwrap_or_else(|| vec![0.0f64; v]);
 
     let mut a_te = Adam::new(k * h, lr);
     let mut a_we = Adam::new(v * h, lr);
@@ -907,6 +1014,7 @@ mod tests {
             1e-6,
             50,
             1e-4,
+            None,
             |_, _, _| true,
             &mut rng,
         );
@@ -965,6 +1073,7 @@ mod tests {
             1e-6,
             50,
             1e-4,
+            None,
             |_, _, _| true,
             &mut rng,
         );

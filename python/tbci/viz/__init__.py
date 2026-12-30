@@ -65,6 +65,12 @@ from .model_views import (
     gdmr_response,
     dynamic_prevalence,
 )
+from .special import (
+    CrossLingualTermComparison,
+    HierarchicalTopicMatrix,
+    cross_lingual_term_comparison as _cross_lingual_term_comparison,
+    hierarchical_topic_matrix as _hierarchical_topic_matrix,
+)
 from .health import TopicHealth
 from .groups import PrevalenceHeatmap
 from .temporal import TopicsOverTime
@@ -123,6 +129,16 @@ from .diagnostics import (
     sensitivity_contour_plot,
     sensitivity_plot,
 )
+
+
+def cross_lingual_term_comparison(model, **kwargs) -> CrossLingualTermComparison:
+    """Compare leading words of one aligned topic across languages."""
+    return CrossLingualTermComparison(model, **kwargs)
+
+
+def hierarchical_topic_matrix(model) -> HierarchicalTopicMatrix:
+    """Super-topic to sub-topic distribution matrix for PA."""
+    return HierarchicalTopicMatrix(model)
 
 
 def coherence_frontier(model, texts=None, *, n=10, coherence_type=None, **kwargs) -> CoherenceFrontier:
@@ -275,6 +291,8 @@ __all__ = [
     "DocumentMap",
     "DocumentInspector",
     "ContentCovariate",
+    "CrossLingualTermComparison",
+    "HierarchicalTopicMatrix",
     "coherence_frontier",
     "search_k",
     "effect_plot",
@@ -288,6 +306,8 @@ __all__ = [
     "document_map",
     "document_inspector",
     "content_covariate",
+    "cross_lingual_term_comparison",
+    "hierarchical_topic_matrix",
     "term_topic_browser",
     "Dashboard",
     "dashboard",

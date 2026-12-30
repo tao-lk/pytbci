@@ -494,7 +494,7 @@ class AnchorLDA:
         beta = self._topic_word
         vocab = self._vocab
         if method == "frex":
-            from .validation import frex as _frex
+            from ..shared.inspect import frex as _frex
             pairs = _frex(beta, vocab, w=self.frex_w, n=n,
                           word_counts=self._word_count_vector())
             result = pairs[int(topic)] if topic is not None else pairs

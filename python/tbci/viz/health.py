@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 from .capability import capabilities
 from .terms import _topic_word
@@ -33,7 +34,7 @@ class TopicHealth(Panel):
         self.min_mass_frac = float(min_mass_frac)
         self.dup_threshold = float(dup_threshold)
 
-        theta = np.asarray(model.doc_topic, dtype=np.float64)
+        theta = adapters.doc_topic(model)
         mass = theta.sum(axis=0)
         size = np.bincount(
             theta.argmax(axis=1), minlength=theta.shape[1],

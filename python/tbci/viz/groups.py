@@ -5,6 +5,7 @@ from __future__ import annotations
 import numpy as np
 
 from . import theme
+from . import adapters
 from .base import Panel
 from .capability import capabilities
 
@@ -27,7 +28,7 @@ class PrevalenceHeatmap(Panel):
         self.ci_level = float(ci)
         strata = (
             by_strata(model, groups, ci=ci, corpus=corpus, nsims=nsims, seed=seed)
-            if nsims else by_strata(model.doc_topic, groups, ci=ci)
+            if nsims else by_strata(adapters.doc_topic(model), groups, ci=ci)
         )
         self._strata = strata
         self._groups = [stratum.stratum for stratum in strata]

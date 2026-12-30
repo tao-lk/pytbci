@@ -27,42 +27,38 @@ pub fn labels(points: &[Vec<f64>], min_cluster_size: usize, min_samples: usize) 
     }
     let dim = points[0].len();
 
-    // 1. Dense pairwise Euclidean distances.
-    let mut dist = vec![0.0f64; n * n];
+    // 1. Core distance: stream one pairwise-distance row at a time and keep only
+    // the row buffer. Memory stays O(n); the O(n^2) time and the k-th order
+    // statistic match the previous dense-matrix implementation exactly.
+    let k = ms.min(n - 1);
+    let mut core = vec![0.0f64; n];
+    let mut row = vec![0.0f64; n];
     for i in 0..n {
-        for j in (i + 1)..n {
-            let mut s = 0.0;
-            for d in 0..dim {
-                let df = points[i][d] - points[j][d];
-                s += df * df;
+        for j in 0..n {
+            if j == i {
+                row[j] = 0.0;
+            } else {
+                let mut s = 0.0;
+                for d in 0..dim {
+                    let df = points[i][d] - points[j][d];
+                    s += df * df;
+                }
+                row[j] = s.sqrt();
             }
-            let v = s.sqrt();
-            dist[i * n + j] = v;
-            dist[j * n + i] = v;
         }
+        row.select_nth_unstable_by(k, |a, b| a.partial_cmp(b).unwrap());
+        core[i] = row[k];
     }
 
-    // 2. Core distance = the `min_samples`-th smallest distance in the row (self
-    //    counts as index 0, matching `np.partition(D, min_samples)[min_samples]`).
-    let core: Vec<f64> = (0..n)
-        .map(|i| {
-            let mut row: Vec<f64> = (0..n).map(|j| dist[i * n + j]).collect();
-            let k = ms.min(n - 1);
-            row.select_nth_unstable_by(k, |a, b| a.partial_cmp(b).unwrap());
-            row[k]
-        })
-        .collect();
-
-    // 3. Mutual-reachability MST via Prim's algorithm (dense). mreach(i,j) =
-    //    max(core[i], core[j], dist(i,j)). Edges are (a, b, weight).
-    let mreach = |i: usize, j: usize| core[i].max(core[j]).max(dist[i * n + j]);
+    // 2. Mutual-reachability MST via Prim's algorithm without a distance matrix.
+    //    mreach(i,j) = max(core[i], core[j], dist(i,j)). If the core-distance
+    //    floor already cannot improve `best[v]`, the Euclidean term is skipped.
     let mut in_tree = vec![false; n];
     let mut best = vec![f64::INFINITY; n];
     let mut best_from = vec![usize::MAX; n];
     best[0] = 0.0;
     let mut mst: Vec<(usize, usize, f64)> = Vec::with_capacity(n - 1);
     for _ in 0..n {
-        // Pick the closest not-yet-in-tree vertex.
         let mut u = usize::MAX;
         let mut bd = f64::INFINITY;
         for v in 0..n {
@@ -78,13 +74,24 @@ pub fn labels(points: &[Vec<f64>], min_cluster_size: usize, min_samples: usize) 
         if best_from[u] != usize::MAX {
             mst.push((best_from[u], u, best[u]));
         }
+        let cu = core[u];
         for v in 0..n {
-            if !in_tree[v] {
-                let w = mreach(u, v);
-                if w < best[v] {
-                    best[v] = w;
-                    best_from[v] = u;
-                }
+            if in_tree[v] {
+                continue;
+            }
+            let floor = cu.max(core[v]);
+            if floor >= best[v] {
+                continue;
+            }
+            let mut s = 0.0;
+            for d in 0..dim {
+                let df = points[u][d] - points[v][d];
+                s += df * df;
+            }
+            let w = floor.max(s.sqrt());
+            if w < best[v] {
+                best[v] = w;
+                best_from[v] = u;
             }
         }
     }
